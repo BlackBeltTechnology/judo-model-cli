@@ -14,6 +14,7 @@ import java.util.*;
 import java.util.function.Supplier;
 
 import static graphql.Scalars.*;
+import static graphql.schema.FieldCoordinates.coordinates;
 import static graphql.schema.GraphQLArgument.newArgument;
 import static graphql.schema.GraphQLFieldDefinition.newFieldDefinition;
 import static graphql.schema.GraphQLInputObjectField.newInputObjectField;
@@ -88,9 +89,10 @@ public class EsmMutations {
     /**
      * Builds the GraphQL mutation type for ESM operations.
      *
+     * @param codeRegistryBuilder the code registry builder to register data fetchers
      * @return the mutation type
      */
-    public GraphQLObjectType buildMutationType() {
+    public GraphQLObjectType buildMutationType(GraphQLCodeRegistry.Builder codeRegistryBuilder) {
         // Input type for create/update operations
         GraphQLInputObjectType inputType = newInputObject()
                 .name("EsmInput")
@@ -174,7 +176,7 @@ public class EsmMutations {
                         .build())
                 .build();
 
-        return newObject()
+        GraphQLObjectType mutationType = newObject()
                 .name("Mutation")
                 .description("ESM model mutations (create, update, delete)")
 
@@ -193,7 +195,6 @@ public class EsmMutations {
                                 .type(GraphQLNonNull.nonNull(inputType))
                                 .description("Element properties")
                                 .build())
-                        .dataFetcher(this::handleCreate)
                         .build())
 
                 // Update mutation
@@ -211,7 +212,6 @@ public class EsmMutations {
                                 .type(GraphQLNonNull.nonNull(inputType))
                                 .description("Properties to update")
                                 .build())
-                        .dataFetcher(this::handleUpdate)
                         .build())
 
                 // Delete mutation
@@ -230,10 +230,16 @@ public class EsmMutations {
                                 .defaultValueProgrammatic(false)
                                 .description("Force deletion even if referenced")
                                 .build())
-                        .dataFetcher(this::handleDelete)
                         .build())
 
                 .build();
+
+        // Register data fetchers in the code registry
+        codeRegistryBuilder.dataFetcher(coordinates("Mutation", "create"), this::handleCreate);
+        codeRegistryBuilder.dataFetcher(coordinates("Mutation", "update"), this::handleUpdate);
+        codeRegistryBuilder.dataFetcher(coordinates("Mutation", "delete"), this::handleDelete);
+
+        return mutationType;
     }
 
     /**

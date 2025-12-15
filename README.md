@@ -1,293 +1,228 @@
 # JUDO Model CLI
 
-Unified CLI for JUDO model operations with cross-model querying.
+Command-line interface for querying and modifying JUDO metamodels.
 
 ## Overview
 
-The JUDO Model CLI provides a unified interface for:
-
-- **CRUD operations on ESM** (Entity Schema Model) - create, read, update, delete
+- **CRUD operations on ESM** - create, read, update, delete entities
 - **Read-only queries across all models** - ESM, PSM, ASM, RDBMS, UI
-- **Dual interface** - Simple query syntax and GraphQL
-- **FQN-only addressing** - Human-readable Fully Qualified Names, no xmi:id or XML internals
+- **GraphQL interface** - unified query language
+- **FQN-only addressing** - human-readable Fully Qualified Names
+- **Daemon architecture** - fast repeated queries with in-memory model
+
+## Quick Start
+
+```bash
+CLI_JAR=model-cli-core/target/judo-model-cli-1.0.0-SNAPSHOT-standalone.jar
+MODEL=~/myproject/model/app.model
+
+# Check server status (auto-starts if needed)
+java -jar $CLI_JAR -m $MODEL server status
+
+# Query entities
+java -jar $CLI_JAR -m $MODEL graphql '{ entities { fqn name } }'
+
+# Create entity
+java -jar $CLI_JAR -m $MODEL create -t EntityType -n Customer --ns demo::entities
+
+# Save changes
+java -jar $CLI_JAR -m $MODEL save
+```
 
 ## Installation
 
-### Maven Dependency
-
-```xml
-<dependency>
-    <groupId>hu.blackbelt.judo</groupId>
-    <artifactId>judo-model-cli</artifactId>
-    <version>1.0.0-SNAPSHOT</version>
-</dependency>
-```
-
-### Standalone JAR
-
-Build the standalone JAR:
-
 ```bash
+# Build
 cd models/model-cli
 mvn clean package
+
+# Standalone JAR location
+model-cli-core/target/judo-model-cli-1.0.0-SNAPSHOT-standalone.jar
 ```
 
-The shaded JAR will be at `target/judo-model-cli-*-standalone.jar`
+## Commands
 
-## Usage
-
-### Command Overview
+### Server Management
 
 ```bash
-judo-model-cli --help
-
-# Available commands:
-#   query    - Query models using simple syntax
-#   graphql  - Execute GraphQL queries
-#   create   - Create a new ESM element
-#   update   - Update an existing ESM element
-#   delete   - Delete an ESM element
-#   help     - Display help information
+server status [--json]     # Show server and dirty state
+server stop [--force]      # Stop server
 ```
 
-### Simple Query Syntax
-
-Query models using the format: `model:package:Type --select fields --where filters`
+### Queries
 
 ```bash
-# Query ESM entities
-judo-model-cli query esm:structure:EntityType --select fqn,name,createable
-
-# Query with filter
-judo-model-cli query esm:structure:EntityType --select fqn,name --where name=Address
-
-# Query PSM (if built)
-judo-model-cli query psm:structure:EntityType --select fqn,name
-
-# Query RDBMS tables (if built)
-judo-model-cli query rdbms:rdbms:RdbmsTable --select fqn,sqlName
-
-# Count results only
-judo-model-cli query esm:structure:EntityType --count
+graphql '<query>'          # Execute GraphQL query
+graphql --file query.graphql
+graphql --schema           # Print schema
 ```
 
-### GraphQL Interface
-
-Execute GraphQL queries against all loaded models:
+### ESM Mutations
 
 ```bash
-# Query ESM entities (default model)
-judo-model-cli graphql "{ entities { fqn name createable } }"
+create -t <type> -n <name> --ns <namespace> [--set key=value]
+update -f <fqn> [--name <new>] [--set key=value]
+delete -f <fqn> [--force] [--yes]
+```
 
-# Query specific model with nested selection
-judo-model-cli graphql "{ psm { entities { fqn name } } }"
-judo-model-cli graphql "{ rdbms { tables { fqn sqlName } } }"
-judo-model-cli graphql "{ ui { pages { fqn name } } }"
+### State Management
+
+```bash
+save                       # Save to original file
+discard [--force]          # Discard changes, reload from file
+validate [--strict]        # Validate ESM model
+```
+
+## GraphQL Features
+
+### Schema Introspection
+
+Standard GraphQL introspection is fully supported:
+
+```bash
+# List all types in the schema
+graphql '{ __schema { types { name } } }'
+
+# Get query and mutation type info
+graphql '{ __schema { queryType { name } mutationType { name } } }'
+
+# Inspect a specific type
+graphql '{ __type(name: "EsmQuery") { name fields { name type { name } } } }'
+
+# Get mutation fields
+graphql '{ __schema { mutationType { fields { name args { name type { name } } } } } }'
+```
+
+### Helper Fields
+
+```bash
+# List available model types (esm, psm, asm, rdbms, ui)
+graphql '{ _models }'
+```
+
+### Model Queries
+
+Each model has its own query namespace with common operations:
+
+```bash
+# ESM queries
+graphql '{ esm { count(type: "EntityType") } }'
+graphql '{ esm { elements(type: "EntityType") { fqn name } } }'
+graphql '{ esm { resolve(fqn: "demo::entities::Customer") { name } } }'
+graphql '{ esm { fqns(pattern: "*Customer*") } }'
+
+# PSM queries (same structure)
+graphql '{ psm { count(type: "EntityType") } }'
+graphql '{ psm { elements(type: "EntityType") { fqn } } }'
+
+# ASM queries
+graphql '{ asm { count(type: "EClass") } }'
+graphql '{ asm { elements(type: "EClass") { fqn name } } }'
+
+# RDBMS queries
+graphql '{ rdbms { count(type: "RdbmsTable") } }'
+graphql '{ rdbms { elements(type: "RdbmsTable") { fqn } } }'
+
+# UI queries
+graphql '{ ui { count(type: "Application") } }'
+```
+
+### ESM-Specific Fields
+
+The `esm` query has additional convenience fields:
+
+```bash
+# List all entity types
+graphql '{ entities { fqn name } }'
+
+# List all namespaces
+graphql '{ namespaces { fqn name } }'
+
+# Alias for esm query
+graphql '{ esm { entities { fqn } } }'
+```
+
+### Mutations (ESM Only)
+
+ESM is the only mutable model. Other models are read-only derived artifacts.
+
+```bash
+# Create a new entity
+graphql 'mutation {
+  create(type: "EntityType", input: {name: "Customer", namespace: "demo::entities"}) {
+    success fqn message
+  }
+}'
+
+# Update an entity
+graphql 'mutation {
+  update(fqn: "demo::entities::Customer", input: {name: "User"}) {
+    success fqn message
+  }
+}'
+
+# Delete an entity
+graphql 'mutation {
+  delete(fqn: "demo::entities::Customer") {
+    success message
+  }
+}'
+
+# Force delete (ignores references)
+graphql 'mutation {
+  delete(fqn: "demo::entities::Customer", force: true) {
+    success message
+  }
+}'
+```
+
+### Query Examples
+
+```bash
+# List entities
+graphql '{ entities { fqn name } }'
+
+# Query specific model
+graphql '{ rdbms { elements(type: "RdbmsTable") { fqn } } }'
 
 # Resolve by FQN
-judo-model-cli graphql "{ resolve(fqn: \"demo::types::Person\") { fqn type attributes } }"
+graphql '{ esm { resolve(fqn: "demo::entities::Customer") { name attributes } } }'
 
-# List available models
-judo-model-cli graphql "{ _models }"
+# Pattern matching (glob)
+graphql '{ esm { fqns(pattern: "*Customer*") } }'
 
-# Introspection
-judo-model-cli graphql --introspect
-
-# From file
-judo-model-cli graphql --file query.graphql
-
-# With variables
-judo-model-cli graphql --file query.graphql --variables '{"name": "Person"}'
+# Cross-model query
+graphql '{ esm { count(type: "EntityType") } psm { count(type: "EntityType") } }'
 ```
 
-#### GraphQL Mutations (ESM only)
+## FQN Formats
 
-```bash
-# Create
-judo-model-cli graphql "mutation { create(type: \"EntityType\", input: {name: \"Person\", namespace: \"demo::types\"}) { fqn } }"
+| Model | Example |
+|-------|---------|
+| ESM/PSM | `demo::entities::Customer.name` |
+| ASM | `demo.entities.Customer#name` |
+| RDBMS | `T_CUSTOMER#NAME` |
 
-# Update
-judo-model-cli graphql "mutation { update(fqn: \"demo::types::Person\", input: {name: \"User\"}) { fqn } }"
-
-# Delete
-judo-model-cli graphql "mutation { delete(fqn: \"demo::types::Person\") { success message } }"
-```
-
-### ESM CRUD Commands
-
-Convenience commands for common ESM operations:
-
-```bash
-# Create entity
-judo-model-cli create --type EntityType --name Person --namespace demo::types
-judo-model-cli create --type EntityType --name Address --namespace demo::types --set createable=true
-
-# Update by FQN
-judo-model-cli update --fqn "demo::types::Person" --set name=User
-judo-model-cli update --fqn "demo::types::Person" --set createable=true,updateable=true
-
-# Delete by FQN
-judo-model-cli delete --fqn "demo::types::Person"
-judo-model-cli delete --fqn "demo::types::Person" --force  # Delete even if referenced
-```
-
-### Common Options
-
-```bash
-# Enable verbose logging
-judo-model-cli -v query esm:structure:EntityType
-
-# Specify model path
-judo-model-cli --model-path ./custom/model/path query ...
-
-# Dry run (don't actually modify)
-judo-model-cli create --type EntityType --name Test --namespace demo --dry-run
-
-# Quiet mode (minimal output)
-judo-model-cli delete --fqn "demo::Test" --quiet
-```
-
-## Model Loading
-
-### Default Paths
-
-- **Generated models**: `./application/model/target/generated-resources/model`
-- **ESM source**: Auto-discovered from `./model/*.model`
-
-### Model Availability
-
-| Model | When Available |
-|-------|----------------|
-| ESM | Always (source model) |
-| PSM | After `./judo.sh build-model` |
-| ASM | After `./judo.sh build-model` |
-| RDBMS | After `./judo.sh build-model` |
-| UI | After `./judo.sh build-model` |
-
-When querying a non-ESM model that's not available:
+## Module Structure
 
 ```
-Error: PSM model not found. Please save your ESM model and run './judo.sh build-model' to generate derived models.
+model-cli/
+├── model-cli-api/           # Shared interfaces
+│   └── ModelSchema.java     # Core interface for model operations
+│   └── FqnResolver.java     # FQN resolution interface
+│
+└── model-cli-core/          # Implementation
+    ├── JudoModelCli.java    # Thin client entry point
+    ├── MainCommand.java     # Server daemon
+    ├── daemon/              # Session, persistence, file watcher
+    ├── graphql/             # Schema builder, mutations
+    └── commands/            # CLI commands
 ```
 
-## Architecture
+## Documentation
 
-### Module Structure
-
-```
-judo-model-cli/
-├── pom.xml
-└── src/main/java/hu/blackbelt/judo/cli/
-    ├── JudoModelCommand.java        # Main Picocli entry point
-    ├── commands/
-    │   ├── QueryCommand.java        # Simple query syntax
-    │   ├── GraphqlCommand.java      # GraphQL interface
-    │   ├── CreateCommand.java       # ESM create
-    │   ├── UpdateCommand.java       # ESM update
-    │   └── DeleteCommand.java       # ESM delete
-    ├── mixins/
-    │   └── LoggingMixin.java        # Verbose logging support
-    ├── util/
-    │   └── SessionMetadata.java     # Session file POJO
-    ├── resolver/
-    │   ├── FqnResolver.java         # FQN resolution interface
-    │   └── FqnResolverRegistry.java # Registry for model resolvers
-    ├── validation/
-    │   ├── Validator.java           # Validation interface
-    │   ├── ValidatorRegistry.java   # Registry for validators
-    │   └── ModelValidationException.java
-    ├── query/
-    │   ├── SimpleQueryParser.java   # Parse query syntax
-    │   └── QueryExecutor.java       # Execute queries
-    └── graphql/
-        ├── CrossModelSchema.java    # GraphQL schema builder
-        └── EsmMutations.java        # ESM CRUD mutations
-```
-
-### Key Design Decisions
-
-1. **ESM-Centric**: Only ESM supports CRUD; other models are read-only
-2. **FQN-Only Interface**: Users never see xmi:id or XML internals
-3. **Dual Interface**: Simple queries for quick lookups, GraphQL for complex operations
-4. **JSON Output**: All output is JSON for easy parsing by tools and AI agents
-
-## Implementing FqnResolvers
-
-Each model type needs a manually implemented `FqnResolver`:
-
-```java
-public class EsmFqnResolver implements FqnResolver {
-    private ResourceSet resourceSet;
-    
-    @Override
-    public void bind(ResourceSet resourceSet) {
-        this.resourceSet = resourceSet;
-    }
-    
-    @Override
-    public Optional<EObject> resolve(String fqn) {
-        // Use EsmUtils.getNamespaceElementFQName() and similar
-        // to resolve FQNs to EObjects
-    }
-    
-    @Override
-    public Optional<String> getFqn(EObject eObject) {
-        // Use generated runtime code to compute FQN
-    }
-    
-    @Override
-    public Stream<String> getFqnCollection() {
-        // Return stream of all FQNs in the model
-    }
-    
-    @Override
-    public String getModelType() {
-        return "esm";
-    }
-    
-    @Override
-    public boolean isBound() {
-        return resourceSet != null;
-    }
-    
-    @Override
-    public void unbind() {
-        resourceSet = null;
-    }
-}
-```
-
-## Implementing Validator Adapters
-
-Wrap existing validators with the common `Validator` interface:
-
-```java
-public class EsmValidatorAdapter implements Validator {
-    private final EsmValidator delegate = new EsmValidator();
-    
-    @Override
-    public void validate(Logger logger, Object model) throws ModelValidationException {
-        try {
-            delegate.validateEsm(logger, (EsmModel) model);
-        } catch (Exception e) {
-            throw new ModelValidationException("esm", e.getMessage(), e);
-        }
-    }
-    
-    @Override
-    public String getModelType() {
-        return "esm";
-    }
-}
-```
-
-## Dependencies
-
-- Picocli 4.7.5 - CLI framework
-- Jackson 2.15.3 - JSON processing
-- GraphQL Java 21.3 - GraphQL execution
-- SLF4J 2.0.9 + Logback 1.4.11 - Logging
-- EMF 2.35.0 - Eclipse Modeling Framework
+- [ARCHITECTURE.md](./ARCHITECTURE.md) - Technical design and implementation
+- [TRACING.md](./TRACING.md) - Cross-model transformation tracing
 
 ## License
 

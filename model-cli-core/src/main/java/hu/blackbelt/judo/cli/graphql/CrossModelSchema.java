@@ -7,7 +7,6 @@ import graphql.ExecutionInput;
 import graphql.ExecutionResult;
 import graphql.GraphQL;
 import graphql.schema.*;
-import hu.blackbelt.judo.cli.MainCommand;
 import hu.blackbelt.judo.cli.api.ModelSchema;
 import org.eclipse.emf.ecore.*;
 import org.slf4j.Logger;
@@ -18,6 +17,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 import static graphql.Scalars.*;
+import static graphql.schema.FieldCoordinates.coordinates;
 import static graphql.schema.GraphQLFieldDefinition.newFieldDefinition;
 import static graphql.schema.GraphQLObjectType.newObject;
 
@@ -35,6 +35,10 @@ import static graphql.schema.GraphQLObjectType.newObject;
  * <b>Unified ModelSchema Design (Decision 26)</b>: This class uses the unified
  * {@link ModelSchemaRegistry} which combines FQN resolution, validation, and GraphQL
  * schema contribution in a single registry.
+ * <p>
+ * <b>Data Fetching Pattern</b>: Uses {@link GraphQLCodeRegistry} to wire data fetchers
+ * to field coordinates, following the recommended graphql-java pattern instead of the
+ * deprecated {@code dataFetcher()} method on field builders.
  *
  * <h2>Usage Example</h2>
  * <pre>{@code
@@ -49,6 +53,26 @@ import static graphql.schema.GraphQLObjectType.newObject;
 public class CrossModelSchema {
 
     private static final Logger LOG = LoggerFactory.getLogger(CrossModelSchema.class);
+
+    // =========================================================================
+    // Record Types for GraphQL Output
+    // =========================================================================
+
+    /**
+     * Generic element representation for GraphQL output.
+     * GraphQL-Java reads these fields directly via PropertyDataFetcher.
+     *
+     * @param fqn        fully qualified name
+     * @param type       element type name (EClass name)
+     * @param name       element name (if available)
+     * @param attributes all attributes as a map
+     */
+    public record ElementRecord(
+        String fqn,
+        String type,
+        String name,
+        Map<String, Object> attributes
+    ) {}
 
     private final ModelSchemaRegistry schemaRegistry;
     private final ObjectMapper objectMapper;
@@ -213,26 +237,30 @@ public class CrossModelSchema {
     /**
      * Builds the GraphQL schema based on registered schemas.
      * <p>
-     * Note: This method builds the schema structure without loading models.
-     * Models are loaded lazily when their fields are actually queried.
+     * Uses {@link GraphQLCodeRegistry} to wire data fetchers to field coordinates,
+     * following the recommended graphql-java pattern.
      */
     private void buildSchema() {
         LOG.debug("Building GraphQL schema for models: {}", schemaRegistry.getRegisteredModelTypes());
 
+        GraphQLCodeRegistry.Builder codeRegistryBuilder = GraphQLCodeRegistry.newCodeRegistry();
         GraphQLObjectType.Builder queryTypeBuilder = newObject().name("Query");
 
         // Build model-specific query types for each registered model
         for (String modelType : schemaRegistry.getRegisteredModelTypes()) {
-            // Build the model query type structure (doesn't require the schema to be bound)
-            GraphQLObjectType modelQueryType = buildModelQueryType(modelType);
+            // Build the model query type structure
+            GraphQLObjectType modelQueryType = buildModelQueryType(modelType, codeRegistryBuilder);
 
-            // Add nested model query (e.g., psm { ... }, rdbms { ... })
-            // The data fetcher will trigger lazy loading when actually queried
+            // Add nested model query field (e.g., psm { ... }, rdbms { ... })
             queryTypeBuilder.field(newFieldDefinition()
                     .name(modelType)
                     .type(modelQueryType)
-                    .dataFetcher(env -> {
-                        // Lazy load the model when queried
+                    .build());
+
+            // Register data fetcher for the model field
+            codeRegistryBuilder.dataFetcher(
+                    coordinates("Query", modelType),
+                    (DataFetcher<ModelContext>) env -> {
                         Optional<ModelSchema> schemaOpt = schemaRegistry.get(modelType);
                         if (schemaOpt.isEmpty()) {
                             LOG.warn("Model {} is not registered, skipping", modelType);
@@ -244,14 +272,13 @@ public class CrossModelSchema {
                             return null;
                         }
                         return new ModelContext(modelType, modelSchema);
-                    })
-                    .build());
+                    });
         }
 
         // Add default ESM fields at root level if ESM is available
         Optional<ModelSchema> esmSchemaOpt = schemaRegistry.get("esm");
         if (esmSchemaOpt.isPresent() && esmSchemaOpt.get().isBound()) {
-            addDefaultEsmFields(queryTypeBuilder, esmSchemaOpt.get());
+            addDefaultEsmFields(queryTypeBuilder, esmSchemaOpt.get(), codeRegistryBuilder);
         }
 
         // Add introspection helpers
@@ -259,8 +286,11 @@ public class CrossModelSchema {
                 .name("_models")
                 .description("List of available model types")
                 .type(GraphQLList.list(GraphQLString))
-                .dataFetcher(env -> new ArrayList<>(schemaRegistry.getRegisteredModelTypes()))
                 .build());
+
+        codeRegistryBuilder.dataFetcher(
+                coordinates("Query", "_models"),
+                (DataFetcher<List<String>>) env -> new ArrayList<>(schemaRegistry.getRegisteredModelTypes()));
 
         GraphQLObjectType queryType = queryTypeBuilder.build();
 
@@ -291,11 +321,14 @@ public class CrossModelSchema {
         Optional<ModelSchema> esmForMutation = schemaRegistry.get("esm");
         if (esmForMutation.isPresent()) {
             EsmMutations esmMutations = new EsmMutations(esmForMutation.get());
-            mutationType = esmMutations.buildMutationType();
+            mutationType = esmMutations.buildMutationType(codeRegistryBuilder);
         }
+
+        GraphQLCodeRegistry codeRegistry = codeRegistryBuilder.build();
 
         GraphQLSchema.Builder schemaBuilder = GraphQLSchema.newSchema()
                 .query(queryType)
+                .codeRegistry(codeRegistry)
                 .additionalType(jsonScalar);
 
         if (mutationType != null) {
@@ -313,11 +346,17 @@ public class CrossModelSchema {
     /**
      * Builds a GraphQL query type for a specific model.
      * <p>
-     * The data fetchers in this type will lazily load the model when queried.
+     * Registers data fetchers via the {@link GraphQLCodeRegistry.Builder}.
+     *
+     * @param modelType           the model type name
+     * @param codeRegistryBuilder the code registry builder to register data fetchers
+     * @return the built GraphQL object type
      */
-    private GraphQLObjectType buildModelQueryType(String modelType) {
+    private GraphQLObjectType buildModelQueryType(String modelType, GraphQLCodeRegistry.Builder codeRegistryBuilder) {
+        String typeName = modelType.toUpperCase() + "Query";
+
         GraphQLObjectType.Builder builder = newObject()
-                .name(modelType.toUpperCase() + "Query")
+                .name(typeName)
                 .description("Query type for " + modelType.toUpperCase() + " model");
 
         // Add generic element type
@@ -338,11 +377,14 @@ public class CrossModelSchema {
                         .type(GraphQLString)
                         .description("Filter by FQN pattern (glob-style)")
                         .build())
-                .dataFetcher(env -> {
+                .build());
+
+        codeRegistryBuilder.dataFetcher(
+                coordinates(typeName, "elements"),
+                (DataFetcher<List<ElementRecord>>) env -> {
                     ModelSchema schema = schemaRegistry.getOrThrow(modelType);
                     return fetchElements(env, modelType, schema);
-                })
-                .build());
+                });
 
         // Add resolve field - resolve a single element by FQN
         builder.field(newFieldDefinition()
@@ -354,14 +396,17 @@ public class CrossModelSchema {
                         .type(GraphQLNonNull.nonNull(GraphQLString))
                         .description("The fully qualified name to resolve")
                         .build())
-                .dataFetcher(env -> {
+                .build());
+
+        codeRegistryBuilder.dataFetcher(
+                coordinates(typeName, "resolve"),
+                (DataFetcher<ElementRecord>) env -> {
                     String fqn = env.getArgument("fqn");
                     ModelSchema schema = schemaRegistry.getOrThrow(modelType);
                     return schema.resolve(fqn)
-                            .map(obj -> createElementMap(obj, schema))
+                            .map(obj -> createElementRecord(obj, schema))
                             .orElse(null);
-                })
-                .build());
+                });
 
         // Add fqns field - list all FQNs
         builder.field(newFieldDefinition()
@@ -373,15 +418,18 @@ public class CrossModelSchema {
                         .type(GraphQLString)
                         .description("Filter by FQN pattern (glob-style)")
                         .build())
-                .dataFetcher(env -> {
+                .build());
+
+        codeRegistryBuilder.dataFetcher(
+                coordinates(typeName, "fqns"),
+                (DataFetcher<List<String>>) env -> {
                     ModelSchema schema = schemaRegistry.getOrThrow(modelType);
                     String pattern = env.getArgument("pattern");
                     if (pattern != null && !pattern.isEmpty()) {
                         return schema.findByPattern(pattern).collect(Collectors.toList());
                     }
                     return schema.getFqnCollection().collect(Collectors.toList());
-                })
-                .build());
+                });
 
         // Add count field
         builder.field(newFieldDefinition()
@@ -393,16 +441,19 @@ public class CrossModelSchema {
                         .type(GraphQLString)
                         .description("Filter by element type name")
                         .build())
-                .dataFetcher(env -> {
+                .build());
+
+        codeRegistryBuilder.dataFetcher(
+                coordinates(typeName, "count"),
+                (DataFetcher<Integer>) env -> {
                     ModelSchema schema = schemaRegistry.getOrThrow(modelType);
-                    String typeName = env.getArgument("type");
+                    String typeNameFilter = env.getArgument("type");
                     return (int) schema.getFqnCollection()
                             .map(fqn -> schema.resolve(fqn).orElse(null))
                             .filter(Objects::nonNull)
-                            .filter(obj -> typeName == null || obj.eClass().getName().equals(typeName))
+                            .filter(obj -> typeNameFilter == null || obj.eClass().getName().equals(typeNameFilter))
                             .count();
-                })
-                .build());
+                });
 
         return builder.build();
     }
@@ -439,8 +490,16 @@ public class CrossModelSchema {
 
     /**
      * Adds default ESM query fields at the root level for convenience.
+     * <p>
+     * Registers data fetchers via the {@link GraphQLCodeRegistry.Builder}.
+     *
+     * @param builder             the query type builder
+     * @param esmSchema           the ESM model schema
+     * @param codeRegistryBuilder the code registry builder to register data fetchers
      */
-    private void addDefaultEsmFields(GraphQLObjectType.Builder builder, ModelSchema esmSchema) {
+    private void addDefaultEsmFields(GraphQLObjectType.Builder builder,
+                                     ModelSchema esmSchema,
+                                     GraphQLCodeRegistry.Builder codeRegistryBuilder) {
         GraphQLObjectType elementType = buildGenericElementType("esm_default");
 
         // Add entities field - convenience for ESM EntityType
@@ -453,7 +512,11 @@ public class CrossModelSchema {
                         .type(GraphQLString)
                         .description("Filter by entity name")
                         .build())
-                .dataFetcher(env -> {
+                .build());
+
+        codeRegistryBuilder.dataFetcher(
+                coordinates("Query", "entities"),
+                (DataFetcher<List<ElementRecord>>) env -> {
                     String nameFilter = env.getArgument("name");
                     return esmSchema.getFqnCollection()
                             .map(fqn -> esmSchema.resolve(fqn).orElse(null))
@@ -464,10 +527,9 @@ public class CrossModelSchema {
                                 Object name = getAttributeValue(obj, "name");
                                 return nameFilter.equals(name);
                             })
-                            .map(obj -> createElementMap(obj, esmSchema))
+                            .map(obj -> createElementRecord(obj, esmSchema))
                             .collect(Collectors.toList());
-                })
-                .build());
+                });
 
         // Add resolve field at root level (defaults to ESM)
         builder.field(newFieldDefinition()
@@ -484,23 +546,26 @@ public class CrossModelSchema {
                         .defaultValueProgrammatic("esm")
                         .description("Model to search in (default: esm)")
                         .build())
-                .dataFetcher(env -> {
+                .build());
+
+        codeRegistryBuilder.dataFetcher(
+                coordinates("Query", "resolve"),
+                (DataFetcher<ElementRecord>) env -> {
                     String fqn = env.getArgument("fqn");
                     String model = env.getArgumentOrDefault("model", "esm");
                     ModelSchema schema = schemaRegistry.get(model).orElse(esmSchema);
                     return schema.resolve(fqn)
-                            .map(obj -> createElementMap(obj, schema))
+                            .map(obj -> createElementRecord(obj, schema))
                             .orElse(null);
-                })
-                .build());
+                });
     }
 
     /**
      * Fetches elements based on query arguments.
      */
-    private List<Map<String, Object>> fetchElements(DataFetchingEnvironment env,
-                                                      String modelType,
-                                                      ModelSchema schema) {
+    private List<ElementRecord> fetchElements(DataFetchingEnvironment env,
+                                              String modelType,
+                                              ModelSchema schema) {
         String typeFilter = env.getArgument("type");
         String fqnPattern = env.getArgument("fqnPattern");
 
@@ -509,27 +574,20 @@ public class CrossModelSchema {
                 .map(fqn -> schema.resolve(fqn).orElse(null))
                 .filter(Objects::nonNull)
                 .filter(obj -> typeFilter == null || obj.eClass().getName().equals(typeFilter))
-                .map(obj -> createElementMap(obj, schema))
+                .map(obj -> createElementRecord(obj, schema))
                 .collect(Collectors.toList());
     }
 
     /**
-     * Creates a map representation of an EObject for GraphQL output.
+     * Creates an ElementRecord from an EObject for GraphQL output.
+     * GraphQL-Java reads record fields directly via PropertyDataFetcher.
      */
-    private Map<String, Object> createElementMap(EObject obj, ModelSchema schema) {
-        Map<String, Object> map = new LinkedHashMap<>();
+    private ElementRecord createElementRecord(EObject obj, ModelSchema schema) {
+        String fqn = schema.getFqn(obj).orElse(null);
+        String type = obj.eClass().getName();
+        String name = (String) getAttributeValue(obj, "name");
 
-        // Add FQN
-        map.put("fqn", schema.getFqn(obj).orElse(null));
-
-        // Add type
-        map.put("type", obj.eClass().getName());
-
-        // Add name if available
-        Object name = getAttributeValue(obj, "name");
-        map.put("name", name);
-
-        // Add all attributes as JSON-like structure
+        // Build attributes map
         Map<String, Object> attributes = new LinkedHashMap<>();
         for (EAttribute attr : obj.eClass().getEAllAttributes()) {
             if (!attr.isDerived() && !attr.isTransient()) {
@@ -543,9 +601,8 @@ public class CrossModelSchema {
                 }
             }
         }
-        map.put("attributes", attributes);
 
-        return map;
+        return new ElementRecord(fqn, type, name, attributes);
     }
 
     /**
@@ -591,22 +648,12 @@ public class CrossModelSchema {
 
     /**
      * Context object passed to nested model queries.
+     *
+     * @param modelType the model type name
+     * @param schema    the model schema instance
      */
-    private static class ModelContext {
-        private final String modelType;
-        private final ModelSchema schema;
-
-        public ModelContext(String modelType, ModelSchema schema) {
-            this.modelType = modelType;
-            this.schema = schema;
-        }
-
-        public String getModelType() {
-            return modelType;
-        }
-
-        public ModelSchema getSchema() {
-            return schema;
-        }
-    }
+    public record ModelContext(
+        String modelType,
+        ModelSchema schema
+    ) {}
 }
