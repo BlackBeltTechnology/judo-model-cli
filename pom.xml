@@ -43,6 +43,10 @@
         <asm-model.version>1.1.4-SNAPSHOT</asm-model.version>
         <rdbms-model.version>1.0.2-SNAPSHOT</rdbms-model.version>
         <ui-model.version>1.1.0-SNAPSHOT</ui-model.version>
+
+        <!-- JUDO Tatami versions -->
+        <tatami-core.version>1.1.4-SNAPSHOT</tatami-core.version>
+        <tatami-util.version>1.0.0-SNAPSHOT</tatami-util.version>
     </properties>
 
     <dependencyManagement>
@@ -137,6 +141,18 @@
                 <groupId>hu.blackbelt.judo.meta</groupId>
                 <artifactId>hu.blackbelt.judo.meta.ui.model</artifactId>
                 <version>${ui-model.version}</version>
+            </dependency>
+
+            <!-- JUDO Tatami -->
+            <dependency>
+                <groupId>hu.blackbelt.judo.tatami</groupId>
+                <artifactId>judo-tatami-core</artifactId>
+                <version>${tatami-core.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hu.blackbelt.judo.tatami</groupId>
+                <artifactId>judo-tatami-util</artifactId>
+                <version>${tatami-util.version}</version>
             </dependency>
 
             <!-- Test -->

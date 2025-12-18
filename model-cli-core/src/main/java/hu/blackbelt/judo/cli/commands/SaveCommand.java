@@ -1,6 +1,6 @@
 package hu.blackbelt.judo.cli.commands;
 
-import hu.blackbelt.judo.cli.MainCommand;
+import hu.blackbelt.judo.cli.JudoModelServer;
 import hu.blackbelt.judo.cli.daemon.PersistenceThread;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.resource.Resource;
@@ -24,7 +24,7 @@ public class SaveCommand implements Callable<Integer> {
 
     @Override
     public Integer call() {
-        MainCommand server = MainCommand.getInstance();
+        JudoModelServer server = JudoModelServer.getInstance();
         if (server == null) {
             LOG.error("Server not initialized");
             return 1;

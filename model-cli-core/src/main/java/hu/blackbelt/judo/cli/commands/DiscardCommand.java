@@ -1,6 +1,6 @@
 package hu.blackbelt.judo.cli.commands;
 
-import hu.blackbelt.judo.cli.MainCommand;
+import hu.blackbelt.judo.cli.JudoModelServer;
 import hu.blackbelt.judo.cli.daemon.PersistenceThread;
 import java.util.concurrent.Callable;
 import org.slf4j.Logger;
@@ -28,7 +28,7 @@ public class DiscardCommand implements Callable<Integer> {
 
     @Override
     public Integer call() {
-        MainCommand server = MainCommand.getInstance();
+        JudoModelServer server = JudoModelServer.getInstance();
         if (server == null) {
             LOG.error("Server not initialized");
             return 1;

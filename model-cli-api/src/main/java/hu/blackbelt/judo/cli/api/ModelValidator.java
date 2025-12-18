@@ -14,6 +14,8 @@ import org.slf4j.Logger;
 @FunctionalInterface
 public interface ModelValidator {
 
+    //TODO: Validator should parse better error message with fqn
+
     /**
      * Validates the given model.
      *

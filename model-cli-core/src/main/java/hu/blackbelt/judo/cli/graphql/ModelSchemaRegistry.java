@@ -68,6 +68,11 @@ public class ModelSchemaRegistry {
     private final Map<String, Object> loadingInProgress = new ConcurrentHashMap<>();
 
     /**
+     * Tracks source file paths for loaded models (for file watching).
+     */
+    private final Map<String, java.nio.file.Path> modelFilePaths = new ConcurrentHashMap<>();
+
+    /**
      * Default constructor creating an empty registry.
      */
     public ModelSchemaRegistry() {
@@ -186,6 +191,52 @@ public class ModelSchemaRegistry {
         return loadedModels.contains(normalizeModelType(modelType));
     }
 
+    /**
+     * Registers the source file path for a model.
+     * Used for file watching to detect when derived models are regenerated.
+     *
+     * @param modelType the model type identifier
+     * @param filePath  the path to the model file
+     */
+    public void registerFilePath(String modelType, java.nio.file.Path filePath) {
+        modelFilePaths.put(normalizeModelType(modelType), filePath);
+    }
+
+    /**
+     * Gets the registered file path for a model type.
+     *
+     * @param modelType the model type identifier
+     * @return the file path, or null if not registered
+     */
+    public java.nio.file.Path getFilePath(String modelType) {
+        return modelFilePaths.get(normalizeModelType(modelType));
+    }
+
+    /**
+     * Invalidates a lazily-loaded model, causing it to be reloaded on next access.
+     * Used when a derived model file is regenerated.
+     *
+     * @param modelType the model type identifier
+     */
+    public void invalidate(String modelType) {
+        String normalized = normalizeModelType(modelType);
+        loadedModels.remove(normalized);
+        modelFilePaths.remove(normalized);
+        ModelSchema schema = schemas.get(normalized);
+        if (schema != null) {
+            schema.unbind();
+        }
+    }
+
+    /**
+     * Returns all registered model file paths.
+     *
+     * @return unmodifiable map of model type to file path
+     */
+    public Map<String, java.nio.file.Path> getAllFilePaths() {
+        return Collections.unmodifiableMap(new HashMap<>(modelFilePaths));
+    }
+
     // ========================================================================
     // Lookup Methods
     // ========================================================================
@@ -202,6 +253,20 @@ public class ModelSchemaRegistry {
     public Optional<ModelSchema> get(String modelType) {
         String normalized = normalizeModelType(modelType);
         ensureLoaded(normalized);
+        return Optional.ofNullable(schemas.get(normalized));
+    }
+
+    /**
+     * Gets the schema for a specific model type WITHOUT triggering lazy loading.
+     * <p>
+     * This is useful for checking schema availability during operations that
+     * should not cause expensive model loading (e.g., tracer setup during startup).
+     *
+     * @param modelType the model type identifier (e.g., "esm", "psm")
+     * @return an Optional containing the schema, or empty if not registered or not yet loaded
+     */
+    public Optional<ModelSchema> getWithoutLoading(String modelType) {
+        String normalized = normalizeModelType(modelType);
         return Optional.ofNullable(schemas.get(normalized));
     }
 
@@ -400,7 +465,7 @@ public class ModelSchemaRegistry {
      * Searches for FQNs matching a pattern in a specific model.
      *
      * @param modelType the model type identifier
-     * @param pattern   the glob pattern to match
+     * @param pattern   the regex pattern to match
      * @return a Stream of matching FQNs
      */
     public Stream<String> findByPattern(String modelType, String pattern) {
@@ -410,7 +475,7 @@ public class ModelSchemaRegistry {
     /**
      * Searches for FQNs matching a pattern across all bound models.
      *
-     * @param pattern the glob pattern to match
+     * @param pattern the regex pattern to match
      * @return a Stream of matching FQNs, prefixed with model type
      */
     public Stream<String> findByPatternAcrossModels(String pattern) {
@@ -508,6 +573,7 @@ public class ModelSchemaRegistry {
         schemas.clear();
         lazyLoaders.clear();
         loadedModels.clear();
+        modelFilePaths.clear();
     }
 
     /**

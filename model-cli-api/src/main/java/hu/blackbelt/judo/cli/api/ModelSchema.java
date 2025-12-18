@@ -1,13 +1,16 @@
 package hu.blackbelt.judo.cli.api;
 
+import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EObject;
+import org.eclipse.emf.ecore.EPackage;
+import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.slf4j.Logger;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
 
 /**
  * Interface for model schema implementations.
@@ -16,7 +19,7 @@ import java.util.stream.Stream;
  * <ul>
  *   <li>FQN resolution (resolve FQN to EObject, get FQN for EObject)</li>
  *   <li>Model validation</li>
- *   <li>GraphQL schema contribution via OperationsProviders</li>
+ *   <li>EPackage and EClass access for GraphQL schema building</li>
  * </ul>
  * <p>
  * This interface is in a separate API module to avoid circular dependencies.
@@ -58,6 +61,64 @@ public interface ModelSchema {
      */
     boolean isBound();
 
+    /**
+     * Returns the bound ResourceSet.
+     *
+     * @return the ResourceSet, or null if not bound
+     */
+    ResourceSet getResourceSet();
+
+    /**
+     * Returns the primary Resource containing the model.
+     *
+     * @return the Resource, or null if not bound
+     */
+    default Resource getResource() {
+        ResourceSet rs = getResourceSet();
+        if (rs == null || rs.getResources().isEmpty()) {
+            return null;
+        }
+        return rs.getResources().get(0);
+    }
+
+    // =========================================================================
+    // EPackage and EClass Access
+    // =========================================================================
+
+    /**
+     * Returns the EPackages for this model's metamodel.
+     * <p>
+     * Implementations should override this to return the actual metamodel EPackages
+     * (e.g., StructurePackage.eINSTANCE, NamespacePackage.eINSTANCE for ESM).
+     *
+     * @return stream of EPackages from the metamodel
+     */
+    Stream<EPackage> getEPackages();
+
+    /**
+     * Returns all concrete (non-abstract) EClasses from this model's EPackages.
+     */
+    default Stream<EClass> getConcreteEClasses() {
+        return getEPackages()
+            .flatMap(pkg -> pkg.getEClassifiers().stream())
+            .filter(EClass.class::isInstance)
+            .map(EClass.class::cast)
+            .filter(ec -> !ec.isAbstract() && !ec.isInterface());
+    }
+
+    /**
+     * Streams all instances of a given EClass in the model.
+     */
+    default Stream<EObject> streamInstances(EClass eClass) {
+        Resource resource = getResource();
+        if (resource == null) {
+            return Stream.empty();
+        }
+        Iterable<EObject> iterable = resource::getAllContents;
+        return StreamSupport.stream(iterable.spliterator(), false)
+            .filter(eClass::isInstance);
+    }
+
     // =========================================================================
     // FQN Resolution
     // =========================================================================
@@ -86,17 +147,16 @@ public interface ModelSchema {
     Stream<String> getFqnCollection();
 
     /**
-     * Returns a stream of FQNs matching a glob pattern.
+     * Returns a stream of FQNs matching a regex pattern.
      *
-     * @param pattern the glob pattern to match (* for any sequence)
+     * @param pattern the regex pattern to match (e.g., ".*Customer.*" for any FQN containing "Customer")
      * @return a Stream of matching FQNs
      */
     default Stream<String> findByPattern(String pattern) {
-        String regex = pattern
-                .replace(".", "\\.")
-                .replace("*", ".*")
-                .replace("?", ".");
-        return getFqnCollection().filter(fqn -> fqn.matches(regex));
+        if (pattern == null || pattern.isEmpty()) {
+            return getFqnCollection();
+        }
+        return getFqnCollection().filter(fqn -> fqn.matches(pattern));
     }
 
     /**
@@ -147,41 +207,9 @@ public interface ModelSchema {
         return false;
     }
 
-    /**
-     * Returns all element types with their streaming capabilities.
-     * <p>
-     * Each entry provides: EClass, type name, and a function to stream elements as Maps.
-     *
-     * @return stream of OperationsEntry instances
-     */
-    Stream<OperationsEntry> getOperationsProviders();
-
     // =========================================================================
     // Nested Types
     // =========================================================================
-
-    /**
-     * Entry describing an Operations class for GraphQL schema building.
-     */
-    interface OperationsEntry {
-        /**
-         * Returns the EClass this entry handles.
-         */
-        org.eclipse.emf.ecore.EClass getEClass();
-
-        /**
-         * Returns the lowercase type name (e.g., "entitytype").
-         */
-        String getTypeName();
-
-        /**
-         * Streams all instances as Map descriptions for GraphQL.
-         *
-         * @param model the model object to stream from
-         * @return stream of element descriptions as Maps
-         */
-        Stream<Map<String, Object>> streamAsMaps(Object model);
-    }
 
     /**
      * Validation result.

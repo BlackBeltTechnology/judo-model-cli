@@ -2,22 +2,25 @@ package hu.blackbelt.judo.cli.commands;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import hu.blackbelt.judo.cli.MainCommand;
+import graphql.schema.idl.SchemaPrinter;
+import hu.blackbelt.judo.cli.JudoModelServer;
 import hu.blackbelt.judo.cli.graphql.CrossModelSchema;
-import hu.blackbelt.judo.cli.graphql.ModelSchemaRegistry;
 import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import picocli.CommandLine.Command;
+import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
+import picocli.CommandLine.Spec;
 
 /**
  * Command for executing GraphQL queries against JUDO models.
@@ -29,7 +32,10 @@ import picocli.CommandLine.Parameters;
 )
 public class GraphqlCommand implements Callable<Integer> {
 
-    private static final Logger LOG = LoggerFactory.getLogger(GraphqlCommand.class);
+    private static final org.slf4j.Logger LOG = LoggerFactory.getLogger(GraphqlCommand.class);
+
+    @Spec
+    CommandSpec spec;
 
     @Parameters(
         index = "0",
@@ -64,9 +70,9 @@ public class GraphqlCommand implements Callable<Integer> {
 
     @Option(
         names = { "--schema" },
-        description = "Print the GraphQL schema and exit"
+        description = "Export the GraphQL schema in SDL format and exit"
     )
-    private boolean printSchema;
+    private boolean exportSchema;
 
     @Option(
         names = { "--introspect" },
@@ -79,19 +85,22 @@ public class GraphqlCommand implements Callable<Integer> {
     @Override
     public Integer call() {
         try {
-            // Get the schema registry
-            ModelSchemaRegistry registry = getSchemaRegistry();
-            if (registry == null || registry.isEmpty()) {
+            // Get the server's CrossModelSchema (includes tracer if available)
+            JudoModelServer server = JudoModelServer.getInstance();
+            if (server == null) {
+                LOG.error("Server not initialized. Please ensure the server is running.");
+                return 1;
+            }
+
+            CrossModelSchema schema = server.getCrossModelSchema();
+            if (schema == null) {
                 LOG.error("No model schemas available. Please ensure models are loaded before querying.");
                 return 1;
             }
 
-            // Create the schema
-            CrossModelSchema schema = new CrossModelSchema(registry);
-
-            // Handle schema printing
-            if (printSchema) {
-                printGraphQLSchema(schema, registry);
+            // Handle schema export (SDL format)
+            if (exportSchema) {
+                printGraphQLSchema(schema);
                 return 0;
             }
 
@@ -118,7 +127,9 @@ public class GraphqlCommand implements Callable<Integer> {
                 variables,
                 operationName
             );
-            LOG.info(result);
+
+            // Output result to stdout (clean formatting)
+            spec.commandLine().getOut().println(result);
 
             return 0;
         } catch (Exception e) {
@@ -180,9 +191,7 @@ public class GraphqlCommand implements Callable<Integer> {
             );
         } catch (Exception e) {
             throw new IOException(
-                "Failed to parse variables JSON: " + e.getMessage(),
-                e
-            );
+                "Failed to parse variables JSON: " + e.getMessage(), e);
         }
     }
 
@@ -193,15 +202,7 @@ public class GraphqlCommand implements Callable<Integer> {
         if (!file.exists()) {
             throw new IOException("File not found: " + file.getAbsolutePath());
         }
-
-        StringBuilder content = new StringBuilder();
-        try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                content.append(line).append("\n");
-            }
-        }
-        return content.toString().trim();
+        return Files.readString(file.toPath(), StandardCharsets.UTF_8).trim();
     }
 
     /**
@@ -223,38 +224,11 @@ public class GraphqlCommand implements Callable<Integer> {
     }
 
     /**
-     * Prints the GraphQL schema.
+     * Prints the GraphQL schema in SDL format using graphql-java's SchemaPrinter.
      */
-    private void printGraphQLSchema(CrossModelSchema schema, ModelSchemaRegistry registry) {
-        LOG.info("# JUDO Model CLI GraphQL Schema");
-        LOG.info("#");
-        LOG.info("# Available models: {}", String.join(", ", registry.getRegisteredModelTypes()));
-        LOG.info("#");
-        LOG.info("# Query examples:");
-        LOG.info("#   {{ entities {{ fqn name }} }}  - Query ESM entities (default)");
-        LOG.info("#   {{ psm {{ elements {{ fqn type }} }} }}  - Query PSM elements");
-        LOG.info("#   {{ resolve(fqn: \"demo::Person\") {{ fqn type attributes }} }}");
-        LOG.info("#   {{ _models }}  - List available models");
-        LOG.info("");
-
-        LOG.info("type Query {{");
-        LOG.info("  # Default ESM queries");
-        LOG.info("  entities(name: String): [Element]");
-        LOG.info("  resolve(fqn: String!, model: String = \"esm\"): Element");
-        LOG.info("  _models: [String]");
-        LOG.info("");
-        LOG.info("  # Model-specific queries (available for each loaded model)");
-        for (String model : registry.getRegisteredModelTypes()) {
-            LOG.info("  {}: {}Query", model, model.toUpperCase());
-        }
-        LOG.info("}}");
-        LOG.info("");
-        LOG.info("type Element {{");
-        LOG.info("  fqn: String");
-        LOG.info("  type: String");
-        LOG.info("  name: String");
-        LOG.info("  attributes: JSON");
-        LOG.info("}}");
+    private void printGraphQLSchema(CrossModelSchema schema) {
+        SchemaPrinter printer = new SchemaPrinter();
+        spec.commandLine().getOut().println(printer.print(schema.getSchema()));
     }
 
     /**
@@ -282,19 +256,8 @@ public class GraphqlCommand implements Callable<Integer> {
             """;
 
         String result = schema.execute(introspectionQuery);
-        LOG.info(result);
+        spec.commandLine().getOut().println(result);
         return 0;
-    }
-
-    /**
-     * Gets the ModelSchemaRegistry from the server.
-     */
-    private ModelSchemaRegistry getSchemaRegistry() {
-        MainCommand server = MainCommand.getInstance();
-        if (server != null) {
-            return server.getModelSchemaRegistry();
-        }
-        return new ModelSchemaRegistry();
     }
 
     /**

@@ -3,7 +3,7 @@ package hu.blackbelt.judo.cli.commands;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import hu.blackbelt.judo.cli.MainCommand;
+import hu.blackbelt.judo.cli.JudoModelServer;
 import hu.blackbelt.judo.cli.daemon.PersistenceThread;
 import java.util.concurrent.Callable;
 import org.slf4j.Logger;
@@ -27,9 +27,14 @@ import picocli.CommandLine.Option;
 )
 public class ServerCommand implements Callable<Integer> {
 
+    private static final Logger LOG = LoggerFactory.getLogger(ServerCommand.class);
+
     @Override
     public Integer call() {
-        CommandLine.usage(this, System.out);
+        // Show help - picocli will handle this via mixinStandardHelpOptions
+        LOG.info("Usage: server <command>");
+        LOG.info("Commands: status, stop");
+        LOG.info("Run 'server --help' for more information.");
         return 0;
     }
 
@@ -56,7 +61,7 @@ public class ServerCommand implements Callable<Integer> {
 
         @Override
         public Integer call() {
-            MainCommand server = MainCommand.getInstance();
+            JudoModelServer server = JudoModelServer.getInstance();
             if (server == null) {
                 if (jsonOutput) {
                     LOG.info("{{\"running\": false}}");
@@ -124,7 +129,7 @@ public class ServerCommand implements Callable<Integer> {
 
         @Override
         public Integer call() {
-            MainCommand server = MainCommand.getInstance();
+            JudoModelServer server = JudoModelServer.getInstance();
             if (server == null) {
                 LOG.info("No server is running.");
                 return 0;

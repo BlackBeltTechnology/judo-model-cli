@@ -1,20 +1,24 @@
 package hu.blackbelt.judo.cli.commands;
 
-import hu.blackbelt.judo.cli.MainCommand;
 import hu.blackbelt.judo.cli.graphql.CrossModelSchema;
 import hu.blackbelt.judo.cli.graphql.ModelSchemaRegistry;
 import picocli.CommandLine.Command;
+import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
+import picocli.CommandLine.Spec;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.Callable;
-import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import static hu.blackbelt.judo.cli.commands.CommandUtils.escapeGraphQL;
+import static hu.blackbelt.judo.cli.commands.CommandUtils.getSchemaRegistry;
+import static hu.blackbelt.judo.cli.commands.CommandUtils.getServer;
+import static hu.blackbelt.judo.cli.commands.CommandUtils.parseAttributeValue;
 
 /**
  * Command for creating new ESM elements.
@@ -27,6 +31,9 @@ import org.slf4j.LoggerFactory;
 public class CreateCommand implements Callable<Integer> {
 
     private static final Logger LOG = LoggerFactory.getLogger(CreateCommand.class);
+
+    @Spec
+    CommandSpec spec;
 
     @Option(
         names = {"--type", "-t"},
@@ -142,11 +149,11 @@ public class CreateCommand implements Callable<Integer> {
                 if (data != null && data.has("create")) {
                     var fqn = data.get("create").get("fqn");
                     if (fqn != null) {
-                        LOG.info(fqn.asText());
+                        spec.commandLine().getOut().println(fqn.asText());
                     }
                 }
             } else {
-                LOG.info(result);
+                spec.commandLine().getOut().println(result);
             }
 
             // Check for errors
@@ -169,43 +176,6 @@ public class CreateCommand implements Callable<Integer> {
             LOG.debug("Stack trace:", e);
             return 1;
         }
-    }
-
-    /**
-     * Parses an attribute value, attempting to convert to appropriate types.
-     *
-     * @param value the string value
-     * @return the parsed value (Boolean, Integer, or String)
-     */
-    private Object parseAttributeValue(String value) {
-        if (value == null) {
-            return null;
-        }
-
-        // Try boolean
-        if ("true".equalsIgnoreCase(value)) {
-            return Boolean.TRUE;
-        }
-        if ("false".equalsIgnoreCase(value)) {
-            return Boolean.FALSE;
-        }
-
-        // Try integer
-        try {
-            return Integer.parseInt(value);
-        } catch (NumberFormatException e) {
-            // Not an integer
-        }
-
-        // Try double
-        try {
-            return Double.parseDouble(value);
-        } catch (NumberFormatException e) {
-            // Not a double
-        }
-
-        // Return as string
-        return value;
     }
 
     /**
@@ -236,35 +206,6 @@ public class CreateCommand implements Callable<Integer> {
 
         mutation.append("}) { success fqn type message } }");
         return mutation.toString();
-    }
-
-    /**
-     * Escapes special characters for GraphQL strings.
-     */
-    private String escapeGraphQL(String value) {
-        return value.replace("\\", "\\\\").replace("\"", "\\\"");
-    }
-
-    /**
-     * Gets the server instance.
-     */
-    private MainCommand getServer() {
-        MainCommand server = MainCommand.getInstance();
-        if (server == null) {
-            throw new IllegalStateException("Server not running");
-        }
-        return server;
-    }
-
-    /**
-     * Gets the ModelSchemaRegistry from the server.
-     */
-    private ModelSchemaRegistry getSchemaRegistry() {
-        MainCommand server = MainCommand.getInstance();
-        if (server != null) {
-            return server.getModelSchemaRegistry();
-        }
-        return new ModelSchemaRegistry();
     }
 
     /**

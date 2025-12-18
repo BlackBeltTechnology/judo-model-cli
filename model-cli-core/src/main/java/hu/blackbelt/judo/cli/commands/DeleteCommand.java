@@ -1,16 +1,21 @@
 package hu.blackbelt.judo.cli.commands;
 
-import hu.blackbelt.judo.cli.MainCommand;
 import hu.blackbelt.judo.cli.graphql.CrossModelSchema;
 import hu.blackbelt.judo.cli.graphql.ModelSchemaRegistry;
 import picocli.CommandLine.Command;
+import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
+import picocli.CommandLine.Spec;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.util.concurrent.Callable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import static hu.blackbelt.judo.cli.commands.CommandUtils.escapeGraphQL;
+import static hu.blackbelt.judo.cli.commands.CommandUtils.getSchemaRegistry;
+import static hu.blackbelt.judo.cli.commands.CommandUtils.getServer;
 
 /**
  * Command for deleting ESM elements.
@@ -24,6 +29,9 @@ public class DeleteCommand implements Callable<Integer> {
 
     private static final Logger LOG = LoggerFactory.getLogger(DeleteCommand.class);
 
+    @Spec
+    CommandSpec spec;
+
     @Option(
         names = {"--fqn", "-f"},
         required = true,
@@ -36,12 +44,6 @@ public class DeleteCommand implements Callable<Integer> {
         description = "Force deletion even if the element is referenced by other elements"
     )
     private boolean force;
-
-    @Option(
-        names = {"--recursive", "-r"},
-        description = "Recursively delete all contained elements"
-    )
-    private boolean recursive;
 
     @Option(
         names = {"--dry-run"},
@@ -83,7 +85,6 @@ public class DeleteCommand implements Callable<Integer> {
                 LOG.info("Dry run - would delete:");
                 LOG.info("  FQN: {}", fqn);
                 LOG.info("  Force: {}", force);
-                LOG.info("  Recursive: {}", recursive);
                 return 0;
             }
 
@@ -106,11 +107,11 @@ public class DeleteCommand implements Callable<Integer> {
                 if (data != null && data.has("delete")) {
                     var success = data.get("delete").get("success");
                     if (success != null && success.asBoolean()) {
-                        LOG.info("OK");
+                        spec.commandLine().getOut().println("OK");
                     }
                 }
             } else {
-                LOG.info(result);
+                spec.commandLine().getOut().println(result);
             }
 
             // Check for errors
@@ -136,28 +137,6 @@ public class DeleteCommand implements Callable<Integer> {
     }
 
     /**
-     * Gets the server instance.
-     */
-    private MainCommand getServer() {
-        MainCommand server = MainCommand.getInstance();
-        if (server == null) {
-            throw new IllegalStateException("Server not running");
-        }
-        return server;
-    }
-
-    /**
-     * Gets the ModelSchemaRegistry from the server.
-     */
-    private ModelSchemaRegistry getSchemaRegistry() {
-        MainCommand server = MainCommand.getInstance();
-        if (server != null) {
-            return server.getModelSchemaRegistry();
-        }
-        return new ModelSchemaRegistry();
-    }
-
-    /**
      * Builds the GraphQL delete mutation.
      */
     private String buildDeleteMutation() {
@@ -168,13 +147,6 @@ public class DeleteCommand implements Callable<Integer> {
         }
         mutation.append(") { success deletedFqn message } }");
         return mutation.toString();
-    }
-
-    /**
-     * Escapes special characters for GraphQL strings.
-     */
-    private String escapeGraphQL(String value) {
-        return value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     /**
@@ -193,15 +165,6 @@ public class DeleteCommand implements Callable<Integer> {
      */
     public boolean isForce() {
         return force;
-    }
-
-    /**
-     * Checks if recursive deletion is enabled.
-     *
-     * @return true if recursive
-     */
-    public boolean isRecursive() {
-        return recursive;
     }
 
     /**

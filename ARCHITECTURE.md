@@ -151,7 +151,7 @@ model-cli/
         ├── MainCommand.java          # Server daemon
         │
         ├── daemon/
-        │   ├── DaemonManager.java    # Session lifecycle
+        │   ├── ServerManager.java    # Session lifecycle
         │   ├── PersistenceThread.java # Background dirty state persistence
         │   └── FileWatcher.java      # External file change detection
         │

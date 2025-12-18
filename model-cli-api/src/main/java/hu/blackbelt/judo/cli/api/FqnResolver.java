@@ -68,19 +68,26 @@ public interface FqnResolver {
     Stream<String> getFqnCollection();
 
     /**
-     * Finds FQNs matching a pattern (glob-style with * and ? wildcards).
+     * Finds FQNs matching a regex pattern.
      *
-     * @param pattern the pattern to match
+     * @param pattern the regex pattern to match (e.g., ".*Customer.*" for any FQN containing "Customer")
      * @return stream of matching FQN strings
      */
     default Stream<String> findByPattern(String pattern) {
         if (pattern == null || pattern.isEmpty()) {
             return getFqnCollection();
         }
-        String regex = pattern
-                .replace(".", "\\.")
-                .replace("*", ".*")
-                .replace("?", ".");
-        return getFqnCollection().filter(fqn -> fqn.matches(regex));
+        return getFqnCollection().filter(fqn -> fqn.matches(pattern));
     }
+
+    /**
+     * Resolves an XMI ID to an EObject.
+     * <p>
+     * This is useful for transformation tracing where elements are identified
+     * by their composite XMI IDs rather than FQNs.
+     *
+     * @param xmiId the XMI ID (URI fragment) to resolve
+     * @return an Optional containing the resolved EObject, or empty if not found
+     */
+    Optional<EObject> resolveByXmiId(String xmiId);
 }
