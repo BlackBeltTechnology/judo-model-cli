@@ -6,21 +6,20 @@ Command-line interface for querying and modifying JUDO metamodels.
 
 - **CRUD operations on ESM** - create, read, update, delete entities
 - **Read-only queries across all models** - ESM, PSM, ASM, RDBMS, UI
-- **GraphQL interface** - unified query language
+- **GraphQL interface** - unified query language with standard introspection
 - **FQN-only addressing** - human-readable Fully Qualified Names
 - **Daemon architecture** - fast repeated queries with in-memory model
+- **Transformation tracing** - track elements across model transformations
 
 ## Quick Start
 
 ```bash
+# Set up
 CLI_JAR=model-cli-core/target/judo-model-cli-1.0.0-SNAPSHOT-standalone.jar
 MODEL=~/myproject/model/app.model
 
-# Check server status (auto-starts if needed)
-java -jar $CLI_JAR -m $MODEL server status
-
 # Query entities
-java -jar $CLI_JAR -m $MODEL graphql '{ esm { entities { fqn name } } }'
+java -jar $CLI_JAR -m $MODEL graphql '{ esm { count(type: "EntityType") } }'
 
 # Create entity
 java -jar $CLI_JAR -m $MODEL create -t EntityType -n Customer --ns demo::entities
@@ -34,350 +33,646 @@ java -jar $CLI_JAR -m $MODEL save
 ```bash
 # Build
 cd models/judo-model-cli
-mvn clean package
+mvn clean package -DskipTests
 
 # Standalone JAR location
 model-cli-core/target/judo-model-cli-1.0.0-SNAPSHOT-standalone.jar
 ```
 
+---
+
 ## Global Options
 
 ```
-Usage: judo-model-cli [-hvV] [--db=<provider>] [--idle-timeout=<minutes>] [-m=<path>]
+Usage: judo-model-cli [OPTIONS] [COMMAND]
 
 Options:
-  -m, --model-path=<path>     Path to model file or directory (auto-discovers if not specified)
-      --db=<provider>         Database provider for RDBMS model (e.g., postgresql, hsqldb)
-      --idle-timeout=<mins>   Server idle timeout in minutes (0 = disabled, default: 15)
+  -m, --model-path <path>     Path to model file (required for most commands)
+      --db <provider>         Database provider for RDBMS model (postgresql, hsqldb)
+      --idle-timeout <mins>   Server idle timeout in minutes (0=disabled, default: 15)
   -v, --verbose               Enable verbose (DEBUG) logging
-  -h, --help                  Show this help message and exit
-  -V, --version               Print version information and exit
+  -h, --help                  Show help message
+  -V, --version               Print version
 ```
+
+**Examples:**
+```bash
+# Explicit model path (recommended)
+java -jar $CLI_JAR -m ~/project/model/app.model graphql '{ _models }'
+
+# With database provider for RDBMS queries
+java -jar $CLI_JAR -m ~/project/model/app.model --db postgresql graphql '{ rdbms { count(type: "RdbmsTable") } }'
+
+# Verbose output for debugging
+java -jar $CLI_JAR -m $MODEL -v graphql '{ esm { entities { fqn } } }'
+
+# Extended idle timeout (1 hour)
+java -jar $CLI_JAR -m $MODEL --idle-timeout 60 server status
+```
+
+---
 
 ## Commands
 
-### Server Management
+### graphql - Execute GraphQL Queries
 
-```bash
-server status [--json]     # Show server and dirty state
-server stop [--force]      # Stop server (--force ignores unsaved changes)
+Execute GraphQL queries against loaded JUDO models.
+
 ```
+Usage: judo-model-cli graphql [OPTIONS] [QUERY]
 
-### GraphQL Queries
-
-```bash
-graphql '<query>'                    # Execute GraphQL query
-graphql --file query.graphql         # Read query from file
-graphql --schema                     # Export GraphQL schema (SDL format)
-graphql --introspect                 # Run introspection query
-
-# With variables
-graphql '<query>' --vars '{"id": "123"}'
-graphql '<query>' --variables-file vars.json
-
-# Multi-operation documents
-graphql '<query>' --operation MyOperation
-```
-
-**GraphQL Options:**
-| Option | Description |
-|--------|-------------|
-| `--file, -f` | Read query from file |
-| `--variables, --vars` | JSON string containing query variables |
-| `--variables-file` | Read variables from JSON file |
-| `--operation, -o` | Operation name (for multi-operation documents) |
-| `--schema` | Export GraphQL schema in SDL format |
-| `--introspect` | Run introspection query |
-
-### ESM Mutations
-
-**Create:**
-```bash
-create -t <type> -n <name> --ns <namespace> [options]
+Arguments:
+  [QUERY]                     GraphQL query string
 
 Options:
-  -t, --type        Type of element (required: EntityType, DataMember, etc.)
-  -n, --name        Name of the new element (required)
-  --ns, --namespace Namespace FQN where element will be created (required)
-  -s, --set         Additional attributes (format: key=value, repeatable)
-  -d, --description Description for the new element
-  --dry-run         Validate without creating
-  -q, --quiet       Only output the FQN (or error)
+  -f, --file <file>           Read query from file
+      --variables, --vars <json>  JSON string containing query variables
+      --variables-file <file>     Read variables from JSON file
+  -o, --operation <name>      Operation name (for multi-operation documents)
+      --schema                Export GraphQL schema in SDL format
+      --introspect            Run introspection query
+  -h, --help                  Show help
 ```
 
-**Update:**
-```bash
-update -f <fqn> [options]
+**Use Cases:**
+
+1. **Simple query**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL graphql '{ esm { count(type: "EntityType") } }'
+   ```
+
+2. **Query from file**
+   ```bash
+   echo '{ esm { entities { fqn name } } }' > query.graphql
+   java -jar $CLI_JAR -m $MODEL graphql -f query.graphql
+   ```
+
+3. **Query with variables**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL graphql \
+     '{ esm { get(fqn: $fqn) { name } } }' \
+     --vars '{"fqn": "demo::entities::Customer"}'
+   ```
+
+4. **Export schema (SDL)**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL graphql --schema > schema.graphql
+   ```
+
+5. **Standard introspection**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL graphql '{ __schema { types { name } } }'
+   java -jar $CLI_JAR -m $MODEL graphql --introspect
+   ```
+
+6. **Cross-model queries**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL graphql '{
+     esm { count(type: "EntityType") }
+     psm { count(type: "EntityType") }
+     rdbms { count(type: "RdbmsTable") }
+   }'
+   ```
+
+7. **Pipe to jq**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL graphql '{ esm { entities { fqn } } }' \
+     | jq '.data.esm.entities[].fqn'
+   ```
+
+---
+
+### query - Simple Query Syntax
+
+Query models using simplified syntax (alternative to GraphQL).
+
+```
+Usage: judo-model-cli query [OPTIONS] <TARGET>
+
+Arguments:
+  <TARGET>                    Query target: model:package:Type or model:Type
 
 Options:
-  -f, --fqn         FQN of element to update (required)
-  -n, --name        New name for the element
-  -d, --description New description
-  -s, --set         Attributes to update (format: key=value, repeatable)
-  -u, --unset       Attributes to clear/unset (repeatable)
-  --dry-run         Validate without updating
-  -q, --quiet       Only output the FQN (or error)
+  -s, --select <fields>       Comma-separated fields to select
+  -w, --where <conditions>    Filter as key=value pairs
+  -h, --help                  Show help
 ```
 
-**Delete:**
-```bash
-delete -f <fqn> [options]
+**Use Cases:**
+
+1. **List all entities**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL query esm:EntityType
+   ```
+
+2. **Select specific fields**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL query esm:EntityType -s fqn,name,abstract
+   ```
+
+3. **Filter results**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL query esm:EntityType -w abstract=true
+   ```
+
+4. **Query RDBMS tables**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL query rdbms:RdbmsTable -s fqn,sqlName
+   ```
+
+---
+
+### create - Create ESM Elements
+
+Create new elements in the ESM model.
+
+```
+Usage: judo-model-cli create [OPTIONS]
+
+Required Options:
+  -t, --type <type>           Element type (EntityType, DataMember, EnumType, etc.)
+  -n, --name <name>           Name of the new element
+      --ns, --namespace <fqn> Namespace FQN where element will be created
 
 Options:
-  -f, --fqn         FQN of element to delete (required)
-  --force           Force deletion even if element is referenced
-  -y, --yes         Skip confirmation prompt
-  --dry-run         Validate without deleting
-  -q, --quiet       Only output success/failure
+  -s, --set <key=value>       Additional attributes (repeatable)
+  -d, --description <text>    Description for the element
+      --dry-run               Validate without creating
+  -q, --quiet                 Only output the FQN (or error)
+  -h, --help                  Show help
 ```
 
-### State Management
+**Use Cases:**
 
-```bash
-save                       # Save to original file
-discard [--force]          # Discard changes, reload from file
-```
+1. **Create entity type**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL create \
+     -t EntityType \
+     -n Customer \
+     --ns demo::entities
+   ```
 
-### Validation
+2. **Create abstract entity**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL create \
+     -t EntityType \
+     -n BaseEntity \
+     --ns demo::entities \
+     -s abstract=true
+   ```
 
-```bash
-validate                         # Validate ESM model (default)
-validate --model psm             # Validate specific model (esm, psm, asm, rdbms, ui)
-validate --all                   # Validate all loaded models
-validate --all --strict          # Fail on warnings (not just errors)
-validate --all -q                # Quiet mode: only show summary
-```
+3. **Create data member**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL create \
+     -t DataMember \
+     -n email \
+     --ns demo::entities::Customer \
+     -s dataType=demo::types::String \
+     -d "Customer email address"
+   ```
 
-**Validate Options:**
-| Option | Description |
-|--------|-------------|
-| `--model` | Model to validate: esm (default), psm, asm, rdbms, ui |
-| `--all, -a` | Validate all loaded models |
-| `--strict` | Fail on warnings (not just errors) |
-| `--quiet, -q` | Only show summary, not individual issues |
+4. **Create enum type**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL create \
+     -t EnumerationType \
+     -n Status \
+     --ns demo::types
+   ```
 
-## GraphQL Features
+5. **Create enum member**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL create \
+     -t EnumerationMember \
+     -n ACTIVE \
+     --ns demo::types::Status \
+     -s ordinal=0
+   ```
 
-### Output Formatting
+6. **Dry run validation**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL create \
+     -t EntityType \
+     -n Test \
+     --ns demo::entities \
+     --dry-run
+   ```
 
-GraphQL query results are output as clean JSON without log formatting, making them pipeable to tools like `jq`:
+7. **Quiet mode for scripting**
+   ```bash
+   FQN=$(java -jar $CLI_JAR -m $MODEL create -t EntityType -n Foo --ns demo::entities -q)
+   echo "Created: $FQN"
+   ```
 
-```bash
-# Clean JSON output (no timestamps)
-java -jar $CLI_JAR -m $MODEL graphql '{ _models }'
-# Output: { "data": { "_models": ["asm", "esm", "psm", "rdbms", "ui"] } }
-
-# Pipe to jq
-java -jar $CLI_JAR -m $MODEL graphql '{ esm { entities { fqn } } }' | jq '.data.esm.entities[0].fqn'
-
-# Redirect to file
-java -jar $CLI_JAR -m $MODEL graphql '{ esm { entities { fqn name } } }' > entities.json
-```
-
-**Signal messages** (loading progress, errors) are logged with timestamps to stderr and won't interfere with piped output.
-
-### Schema Introspection
-
-Standard GraphQL introspection is fully supported:
-
-```bash
-# List all types in the schema
-graphql '{ __schema { types { name } } }'
-
-# Get query and mutation type info
-graphql '{ __schema { queryType { name } mutationType { name } } }'
-
-# Inspect a specific type
-graphql '{ __type(name: "EsmQuery") { name fields { name type { name } } } }'
-
-# Export full SDL schema
-graphql --schema > schema.graphql
-```
-
-### Helper Fields
-
-```bash
-# List available model types (esm, psm, asm, rdbms, ui)
-graphql '{ _models }'
-```
-
-### Model Queries
-
-Each model has its own query namespace with common operations:
-
-```bash
-# ESM queries
-graphql '{ esm { count(type: "EntityType") } }'
-graphql '{ esm { elements(type: "EntityType") { fqn name } } }'
-graphql '{ esm { resolve(fqn: "demo::entities::Customer") { name } } }'
-graphql '{ esm { fqns(pattern: ".*Customer.*") } }'
-
-# PSM queries (same structure)
-graphql '{ psm { count(type: "EntityType") } }'
-graphql '{ psm { elements(type: "EntityType") { fqn } } }'
-
-# ASM queries
-graphql '{ asm { count(type: "EClass") } }'
-graphql '{ asm { elements(type: "EClass") { fqn name } } }'
-
-# RDBMS queries
-graphql '{ rdbms { count(type: "RdbmsTable") } }'
-
-# UI queries
-graphql '{ ui { count(type: "Application") } }'
-```
-
-### ESM-Specific Fields
-
-The `esm` query has additional convenience fields:
-
-```bash
-# List all entity types
-graphql '{ esm { entities { fqn name } } }'
-
-# List all namespaces
-graphql '{ esm { namespaces { fqn name } } }'
-```
-
-### Mutations (ESM Only)
-
-ESM is the only mutable model. Other models are read-only derived artifacts.
-
-The `create`, `update`, and `delete` mutations work with **any ESM type** using generic inputs:
-
-```bash
-# Create an EntityType
-graphql 'mutation {
-  create(type: "EntityType", input: {name: "Customer", namespace: "demo::entities"}) {
-    success fqn message
-  }
-}'
-
-# Create a DataMember with reference to a type
-graphql 'mutation {
-  create(type: "DataMember", input: {
-    name: "email",
-    namespace: "demo::entities::Customer",
-    dataType: "demo::types::String"
-  }) { success fqn }
-}'
-
-# Update an entity (rename)
-graphql 'mutation {
-  update(fqn: "demo::entities::Customer", input: {name: "User"}) {
-    success fqn message
-  }
-}'
-
-# Delete an entity
-graphql 'mutation {
-  delete(fqn: "demo::entities::Customer") {
-    success message
-  }
-}'
-
-# Force delete (ignores references)
-graphql 'mutation {
-  delete(fqn: "demo::entities::Customer", force: true) {
-    success message
-  }
-}'
-```
-
-**Supported Types**: Any concrete ESM EClass works, including:
+**Supported Types:**
 - `EntityType`, `TransferObjectType`, `Package`
 - `DataMember`, `OneWayRelationMember`, `TwoWayRelationMember`
 - `Operation`, `Parameter`
 - `EnumerationType`, `EnumerationMember`
-- `Generalization`, `Mapping`
-- Primitive types: `NumericType`, `StringType`, `BooleanType`, etc.
+- `NumericType`, `StringType`, `BooleanType`, `DateType`, `TimestampType`
 
-**Input Fields**:
-- `name`: Element name
-- `namespace`: Parent container FQN where element will be created
-- Reference fields (like `dataType`): Use FQN of target element
+---
 
-## Transformation Tracing
+### update - Update ESM Elements
 
-Track elements across model transformations (ESM -> PSM -> ASM -> RDBMS/UI) using composite XMI IDs.
+Update existing elements in the ESM model.
 
-### Chain Query
+```
+Usage: judo-model-cli update [OPTIONS]
 
-Extract the full transformation chain for any element:
+Required Options:
+  -f, --fqn <fqn>             FQN of element to update
+
+Options:
+  -n, --name <name>           New name for the element
+  -d, --description <text>    New description
+  -s, --set <key=value>       Attributes to update (repeatable)
+  -u, --unset <attr>          Attributes to clear/unset (repeatable)
+      --dry-run               Validate without updating
+  -q, --quiet                 Only output the FQN (or error)
+  -h, --help                  Show help
+```
+
+**Use Cases:**
+
+1. **Rename element**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL update \
+     -f "demo::entities::Customer" \
+     -n "Client"
+   ```
+
+2. **Change description**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL update \
+     -f "demo::entities::Customer" \
+     -d "Represents a client in the system"
+   ```
+
+3. **Set multiple attributes**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL update \
+     -f "demo::entities::Customer" \
+     -s abstract=true \
+     -s createable=false
+   ```
+
+4. **Clear/unset attribute**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL update \
+     -f "demo::entities::Customer" \
+     -u description
+   ```
+
+5. **Dry run**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL update \
+     -f "demo::entities::Customer" \
+     -n "NewName" \
+     --dry-run
+   ```
+
+---
+
+### delete - Delete ESM Elements
+
+Delete elements from the ESM model.
+
+```
+Usage: judo-model-cli delete [OPTIONS]
+
+Required Options:
+  -f, --fqn <fqn>             FQN of element to delete
+
+Options:
+      --force                 Force deletion even if element is referenced
+  -y, --yes                   Skip confirmation prompt
+      --dry-run               Validate without deleting
+  -q, --quiet                 Only output success/failure
+  -h, --help                  Show help
+```
+
+**Use Cases:**
+
+1. **Delete with confirmation**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL delete \
+     -f "demo::entities::Customer" \
+     --yes
+   ```
+
+2. **Force delete (ignore references)**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL delete \
+     -f "demo::entities::Customer" \
+     --force --yes
+   ```
+
+3. **Dry run (check what would be deleted)**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL delete \
+     -f "demo::entities::Customer" \
+     --dry-run
+   ```
+
+4. **Quiet mode**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL delete -f "demo::entities::Test" --yes -q && echo "Deleted"
+   ```
+
+---
+
+### validate - Validate Models
+
+Validate JUDO models for consistency and correctness.
+
+```
+Usage: judo-model-cli validate [OPTIONS]
+
+Options:
+      --model <type>          Model to validate (esm, psm, asm, rdbms, ui). Default: esm
+  -a, --all                   Validate all loaded models
+      --strict                Fail on warnings (not just errors)
+  -q, --quiet                 Only show summary, not individual issues
+      --designer-constraints  Validate designer constraints for ESM (default: true)
+      --no-designer-constraints  Skip designer constraint validation
+  -h, --help                  Show help
+```
+
+**Designer Constraints:**
+
+Designer constraints are additional validation rules enforced by the JUDO Designer UI:
+- EntityType relations cannot use AGGREGATION (only ASSOCIATION or COMPOSITION)
+- EntityType members must use STORED or DERIVED (not TRANSIENT or MAPPED)
+- EntityType operations cannot use MAPPED
+- TransferObjectType relations cannot use COMPOSITION (only ASSOCIATION or AGGREGATION)
+- TransferObjectType members cannot use STORED (only MAPPED, DERIVED, or TRANSIENT)
+- TransferObjectType operations cannot use ABSTRACT
+- TwoWayRelationMember can only exist in EntityType
+- Unmapped TransferObjectType can only have STATIC operations
+
+**Use Cases:**
+
+1. **Validate ESM (default)**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL validate
+   ```
+
+2. **Validate specific model**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL validate --model psm
+   java -jar $CLI_JAR -m $MODEL validate --model rdbms
+   ```
+
+3. **Validate all models**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL validate --all
+   ```
+
+4. **Strict mode (fail on warnings)**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL validate --all --strict
+   ```
+
+5. **Quiet summary only**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL validate --all -q
+   ```
+
+6. **Skip designer constraints (for programmatically created models)**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL validate --no-designer-constraints
+   ```
+
+7. **Validate all with strict mode but skip designer constraints**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL validate --all --strict --no-designer-constraints
+   ```
+
+---
+
+### save - Save Model Changes
+
+Save in-memory model changes to the original file.
+
+```
+Usage: judo-model-cli save [OPTIONS]
+
+Options:
+  -h, --help                  Show help
+```
+
+**Use Cases:**
+
+1. **Save after mutations**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL create -t EntityType -n Test --ns demo::entities
+   java -jar $CLI_JAR -m $MODEL save
+   ```
+
+2. **Save in script**
+   ```bash
+   # Make multiple changes
+   java -jar $CLI_JAR -m $MODEL create -t EntityType -n Order --ns demo::entities
+   java -jar $CLI_JAR -m $MODEL create -t EntityType -n OrderLine --ns demo::entities
+
+   # Validate
+   java -jar $CLI_JAR -m $MODEL validate
+
+   # Save all changes
+   java -jar $CLI_JAR -m $MODEL save
+   ```
+
+---
+
+### discard - Discard Changes
+
+Discard unsaved changes and reload from the original file.
+
+```
+Usage: judo-model-cli discard [OPTIONS]
+
+Options:
+  -f, --force                 Skip confirmation prompt
+  -h, --help                  Show help
+```
+
+**Use Cases:**
+
+1. **Discard with confirmation**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL discard --force
+   ```
+
+2. **Check then discard**
+   ```bash
+   # Check if dirty
+   java -jar $CLI_JAR -m $MODEL server status --json | jq '.isDirty'
+
+   # Discard if needed
+   java -jar $CLI_JAR -m $MODEL discard --force
+   ```
+
+---
+
+### server - Server Management
+
+Manage the background server process.
+
+```
+Usage: judo-model-cli server [COMMAND]
+
+Commands:
+  status                      Show server and model status
+  stop                        Stop the running server
+  help                        Show help
+```
+
+#### server status
+
+```
+Usage: judo-model-cli server status [OPTIONS]
+
+Options:
+      --json                  Output as JSON
+  -h, --help                  Show help
+```
+
+**Use Cases:**
+
+1. **Human-readable status**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL server status
+   ```
+   Output:
+   ```
+   Server Status
+   =============
+
+   Running:      true
+   Port:         54321
+   Model Path:   /home/user/project/model/app.model
+
+   Unsaved Changes: YES
+   Dirty File:      /home/user/project/model/.app.model.dirty
+   ```
+
+2. **JSON status (for scripting)**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL server status --json
+   ```
+   Output:
+   ```json
+   {
+     "running": true,
+     "port": 54321,
+     "modelPath": "/home/user/project/model/app.model",
+     "isDirty": true,
+     "dirtyFilePath": "/home/user/project/model/.app.model.dirty"
+   }
+   ```
+
+3. **Check dirty state**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL server status --json | jq '.isDirty'
+   ```
+
+#### server stop
+
+```
+Usage: judo-model-cli server stop [OPTIONS]
+
+Options:
+  -f, --force                 Stop even if there are unsaved changes
+  -h, --help                  Show help
+```
+
+**Use Cases:**
+
+1. **Stop server (checks for unsaved changes)**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL server stop
+   ```
+
+2. **Force stop (ignores unsaved changes)**
+   ```bash
+   java -jar $CLI_JAR -m $MODEL server stop --force
+   ```
+
+---
+
+## GraphQL Schema
+
+### Available Models
 
 ```bash
-# Trace an RDBMS table back to its ESM source
-graphql '{
+# List loaded models
+graphql '{ _models }'
+# Output: ["esm", "psm", "asm", "rdbms", "ui"]
+```
+
+### Model Query Operations
+
+Each model namespace supports:
+
+| Operation | Description | Example |
+|-----------|-------------|---------|
+| `count(type)` | Count elements of type | `esm { count(type: "EntityType") }` |
+| `list(type, limit, offset)` | List elements with pagination | `esm { list(type: "EntityType", limit: 10) { __fqn } }` |
+| `get(fqn)` | Get single element by FQN | `esm { get(fqn: "demo::entities::Customer") { name } }` |
+
+### ESM Mutations
+
+```graphql
+# Create
+mutation {
+  create(type: "EntityType", input: {
+    name: "Customer"
+    namespace: "demo::entities"
+  }) {
+    success fqn type message
+  }
+}
+
+# Update
+mutation {
+  update(fqn: "demo::entities::Customer", input: {
+    name: "Client"
+  }) {
+    success fqn type message
+  }
+}
+
+# Delete
+mutation {
+  delete(fqn: "demo::entities::Customer", force: false) {
+    success deletedFqn message
+  }
+}
+```
+
+### Transformation Tracing
+
+```graphql
+# Trace backward (find ESM source)
+{
   trace {
-    chain(fqn: "rackinspect.entities.Country", modelType: "rdbms") {
+    chain(fqn: "app.entities.Customer", modelType: "rdbms") {
       targetFqn
       targetModelType
-      targetXmiId
       hops {
         modelType
-        xmiId
         fqn
         rule
       }
     }
   }
-}'
-```
-
-**Example Output:**
-```json
-{
-  "targetFqn": "rackinspect.entities.Country",
-  "targetModelType": "rdbms",
-  "targetXmiId": "(asm/(psm/(esm/_8PafIHHSEe-ioL1NC0oO1A)/EntityType)/EntityClass)/Table",
-  "hops": [
-    {
-      "modelType": "esm",
-      "xmiId": "_8PafIHHSEe-ioL1NC0oO1A",
-      "fqn": "rackinspect::entities::Country",
-      "rule": null
-    },
-    {
-      "modelType": "psm",
-      "xmiId": "(esm/_8PafIHHSEe-ioL1NC0oO1A)/EntityType",
-      "fqn": "rackinspect::entities::Country",
-      "rule": "EntityType"
-    },
-    {
-      "modelType": "asm",
-      "xmiId": "(psm/(esm/_8PafIHHSEe-ioL1NC0oO1A)/EntityType)/EntityClass",
-      "fqn": "rackinspect.entities.Country",
-      "rule": "EntityClass"
-    },
-    {
-      "modelType": "rdbms",
-      "xmiId": "(asm/(psm/(esm/_8PafIHHSEe-ioL1NC0oO1A)/EntityType)/EntityClass)/Table",
-      "fqn": "rackinspect.entities.Country",
-      "rule": "Table"
-    }
-  ]
 }
-```
 
-**Key Features:**
-- **FQN resolution for all hops**: Each hop shows the FQN in that model's native format
-- **Lightweight parsing**: No trace file loading, parses composite XMI IDs directly
-- **Fast**: O(1) lookup per hop using EMF's internal ID index
-- **Complete chain**: Shows all hops from ESM to target with transformation rules
-- **Native FQN formats**: ESM/PSM use `::`, ASM/RDBMS use `.`
-
-### Forward Trace Query (fromEsm)
-
-Find ALL elements in a target model that were derived from a given ESM element. Useful for entities that generate multiple artifacts (tables, fields, join tables, UI components).
-
-```bash
-# Find all RDBMS elements derived from an ESM entity
-graphql '{
+# Trace forward (find derived elements)
+{
   trace {
-    fromEsm(fqn: "rackinspect::entities::Country", targetModel: "rdbms") {
+    fromEsm(fqn: "app::entities::Customer", targetModel: "rdbms") {
       sourceFqn
-      sourceXmiId
-      targetModelType
       derivedElements {
         fqn
         type
@@ -385,55 +680,22 @@ graphql '{
       }
     }
   }
-}'
-```
-
-**Example Output:**
-```json
-{
-  "sourceFqn": "rackinspect::entities::Country",
-  "sourceXmiId": "_8PafIHHSEe-ioL1NC0oO1A",
-  "targetModelType": "rdbms",
-  "derivedElements": [
-    { "fqn": "rackinspect.entities.Country", "type": "RdbmsTable", "rule": "Table" },
-    { "fqn": "rackinspect.entities.Country#...#_id", "type": "RdbmsIdentifierField", "rule": "TableIdField" },
-    { "fqn": "rackinspect.entities.Country#...#_type", "type": "RdbmsValueField", "rule": "TableTypeField" },
-    { "fqn": "rackinspect.entities.Country#...#_version", "type": "RdbmsValueField", "rule": "TableVersionField" },
-    { "fqn": "rackinspect.entities.Country#...#_create_username", "type": "RdbmsValueField", "rule": "TableCreateUsernameField" },
-    { "fqn": "rackinspect.entities.Country#...#_create_timestamp", "type": "RdbmsValueField", "rule": "TableCreateTimestampField" }
-  ]
 }
 ```
 
-**Also works for individual members:**
-```bash
-# Trace a single attribute to its RDBMS field
-graphql '{
-  trace {
-    fromEsm(fqn: "rackinspect::entities::Country.name", targetModel: "rdbms") {
-      derivedElements { fqn type rule }
-    }
-  }
-}'
-# Returns: { "fqn": "...#name", "type": "RdbmsValueField", "rule": "TableValueField" }
-```
-
-### Use Cases
-
-1. **Find ESM source for database tables** (backward): Use `chain` - start with RDBMS FQN, get ESM entity
-2. **Find all generated artifacts** (forward): Use `fromEsm` - start with ESM element, find all derived elements
-3. **Track validation errors**: Trace derived model errors back to ESM source for fixes
-4. **Understand transformations**: See which rules created each derived element
-5. **Debug generation issues**: Identify transformation rule that caused a problem
-6. **Impact analysis**: Find all RDBMS/UI elements affected by an ESM change
+---
 
 ## FQN Formats
 
-| Model | Namespace Sep | Feature Sep | Example |
-|-------|---------------|-------------|---------|
-| ESM/PSM | `::` | `.` | `demo::entities::Customer.name` |
+| Model | Namespace Separator | Feature Separator | Example |
+|-------|---------------------|-------------------|---------|
+| ESM | `::` | `.` | `demo::entities::Customer.name` |
+| PSM | `::` | `.` | `demo::entities::Customer.name` |
 | ASM | `.` | `#` | `demo.entities.Customer#name` |
-| RDBMS | `.` | `#` | `rackinspect.entities.Country` |
+| RDBMS | `.` | `#` | `demo.entities.Customer` |
+| UI | `.` | `#` | `demo.Customer.CustomerListPage` |
+
+---
 
 ## Module Structure
 
@@ -442,22 +704,25 @@ judo-model-cli/
 ├── model-cli-api/           # Shared interfaces
 │   ├── ModelSchema.java     # Core interface for model operations
 │   ├── FqnResolver.java     # FQN resolution interface
-│   └── ValidationResult     # Validation result type
+│   └── ModelValidator.java  # Validation interface
 │
 ├── model-cli-core/          # Implementation
 │   ├── JudoModelClient.java # Thin client entry point
 │   ├── JudoModelServer.java # Server daemon
 │   ├── daemon/              # Session, persistence, file watcher
 │   ├── graphql/             # Schema builder, mutations, tracing
-│   └── commands/            # CLI commands (graphql, create, update, etc.)
+│   └── commands/            # CLI commands
 │
-└── model-cli-standalone/    # Packages the CLI into a standalone executable
+└── model-cli-standalone/    # Packages into standalone executable
 ```
+
+---
 
 ## Documentation
 
+- [WORKFLOW.md](./WORKFLOW.md) - Agent workflow guide and best practices
 - [ARCHITECTURE.md](./ARCHITECTURE.md) - Technical design and implementation
-- [TRACING.md](./TRACING.md) - Cross-model transformation tracing
+- [AGENTS.md](./AGENTS.md) - Comprehensive project documentation
 
 ## License
 

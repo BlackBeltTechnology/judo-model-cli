@@ -18,10 +18,12 @@ import picocli.CommandLine.Option;
 )
 public class DiscardCommand implements Callable<Integer> {
 
-    private static final Logger LOG = LoggerFactory.getLogger(DiscardCommand.class);
+    private static final Logger LOG = LoggerFactory.getLogger(
+        DiscardCommand.class
+    );
 
     @Option(
-        names = {"-f", "--force"},
+        names = { "-f", "--force" },
         description = "Skip confirmation prompt"
     )
     private boolean force;
@@ -61,9 +63,11 @@ public class DiscardCommand implements Callable<Integer> {
             persistence.clearDirty();
             persistence.deleteDirtyFile();
 
-            LOG.info("Changes discarded, model reloaded from: {}", server.getModelPath());
+            LOG.info(
+                "Changes discarded, model reloaded from: {}",
+                server.getModelPath()
+            );
             return 0;
-
         } catch (Exception e) {
             LOG.error("Failed to discard changes: {}", e.getMessage());
             return 1;

@@ -1,24 +1,22 @@
 package hu.blackbelt.judo.cli.commands;
 
-import hu.blackbelt.judo.cli.graphql.CrossModelSchema;
-import hu.blackbelt.judo.cli.graphql.ModelSchemaRegistry;
-import picocli.CommandLine.Command;
-import picocli.CommandLine.Model.CommandSpec;
-import picocli.CommandLine.Option;
-import picocli.CommandLine.Spec;
+import static hu.blackbelt.judo.cli.util.CommandUtils.escapeGraphQL;
+import static hu.blackbelt.judo.cli.util.CommandUtils.getSchemaRegistry;
+import static hu.blackbelt.judo.cli.util.CommandUtils.getServer;
+import static hu.blackbelt.judo.cli.util.CommandUtils.parseAttributeValue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-
+import hu.blackbelt.judo.cli.graphql.CrossModelSchema;
+import hu.blackbelt.judo.cli.graphql.ModelSchemaRegistry;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
-import static hu.blackbelt.judo.cli.commands.CommandUtils.escapeGraphQL;
-import static hu.blackbelt.judo.cli.commands.CommandUtils.getSchemaRegistry;
-import static hu.blackbelt.judo.cli.commands.CommandUtils.getServer;
-import static hu.blackbelt.judo.cli.commands.CommandUtils.parseAttributeValue;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.Model.CommandSpec;
+import picocli.CommandLine.Option;
+import picocli.CommandLine.Spec;
 
 /**
  * Command for updating existing ESM elements.
@@ -30,52 +28,54 @@ import static hu.blackbelt.judo.cli.commands.CommandUtils.parseAttributeValue;
 )
 public class UpdateCommand implements Callable<Integer> {
 
-    private static final Logger LOG = LoggerFactory.getLogger(UpdateCommand.class);
+    private static final Logger LOG = LoggerFactory.getLogger(
+        UpdateCommand.class
+    );
 
     @Spec
     CommandSpec spec;
 
     @Option(
-        names = {"--fqn", "-f"},
+        names = { "--fqn", "-f" },
         required = true,
         description = "Fully Qualified Name of the element to update (e.g., demo::types::Person)"
     )
     private String fqn;
 
     @Option(
-        names = {"--set", "-s"},
+        names = { "--set", "-s" },
         description = "Attributes to update (format: key=value). Can be specified multiple times.",
         split = ","
     )
     private Map<String, String> attributes;
 
     @Option(
-        names = {"--name", "-n"},
+        names = { "--name", "-n" },
         description = "New name for the element (shorthand for --set name=...)"
     )
     private String newName;
 
     @Option(
-        names = {"--description", "-d"},
+        names = { "--description", "-d" },
         description = "New description for the element"
     )
     private String description;
 
     @Option(
-        names = {"--unset", "-u"},
+        names = { "--unset", "-u" },
         description = "Attributes to unset/clear. Can be specified multiple times.",
         split = ","
     )
     private String[] unsetAttributes;
 
     @Option(
-        names = {"--dry-run"},
+        names = { "--dry-run" },
         description = "Validate the operation without actually updating the element"
     )
     private boolean dryRun;
 
     @Option(
-        names = {"--quiet", "-q"},
+        names = { "--quiet", "-q" },
         description = "Only output the FQN of the updated element (or error)"
     )
     private boolean quiet;
@@ -92,20 +92,25 @@ public class UpdateCommand implements Callable<Integer> {
             }
 
             // Check that at least one update is specified
-            boolean hasUpdates = (attributes != null && !attributes.isEmpty())
-                    || (newName != null && !newName.isBlank())
-                    || (description != null)
-                    || (unsetAttributes != null && unsetAttributes.length > 0);
+            boolean hasUpdates =
+                (attributes != null && !attributes.isEmpty()) ||
+                (newName != null && !newName.isBlank()) ||
+                (description != null) ||
+                (unsetAttributes != null && unsetAttributes.length > 0);
 
             if (!hasUpdates) {
-                LOG.error("No updates specified. Use --set, --name, --description, or --unset to specify changes.");
+                LOG.error(
+                    "No updates specified. Use --set, --name, --description, or --unset to specify changes."
+                );
                 return 1;
             }
 
             // Get the schema registry
             ModelSchemaRegistry registry = getSchemaRegistry();
             if (registry == null || !registry.hasSchema("esm")) {
-                LOG.error("ESM model is not loaded. Please ensure the ESM model is available.");
+                LOG.error(
+                    "ESM model is not loaded. Please ensure the ESM model is available."
+                );
                 return 1;
             }
 
@@ -123,7 +128,10 @@ public class UpdateCommand implements Callable<Integer> {
             // Add additional attributes
             if (attributes != null) {
                 for (Map.Entry<String, String> entry : attributes.entrySet()) {
-                    input.put(entry.getKey(), parseAttributeValue(entry.getValue()));
+                    input.put(
+                        entry.getKey(),
+                        parseAttributeValue(entry.getValue())
+                    );
                 }
             }
 
@@ -141,7 +149,10 @@ public class UpdateCommand implements Callable<Integer> {
                     LOG.info("  Set attributes: {}", input);
                 }
                 if (unsetAttributes != null && unsetAttributes.length > 0) {
-                    LOG.info("  Unset attributes: {}", String.join(", ", unsetAttributes));
+                    LOG.info(
+                        "  Unset attributes: {}",
+                        String.join(", ", unsetAttributes)
+                    );
                 }
                 return 0;
             }
@@ -180,7 +191,6 @@ public class UpdateCommand implements Callable<Integer> {
             }
 
             return 0;
-
         } catch (Exception e) {
             LOG.error("Update failed: {}", e.getMessage());
             LOG.debug("Stack trace:", e);
@@ -193,7 +203,10 @@ public class UpdateCommand implements Callable<Integer> {
      */
     private String buildUpdateMutation(Map<String, Object> input) {
         StringBuilder mutation = new StringBuilder();
-        mutation.append("mutation { update(fqn: \"").append(escapeGraphQL(fqn)).append("\", input: {");
+        mutation
+            .append("mutation { update(fqn: \"")
+            .append(escapeGraphQL(fqn))
+            .append("\", input: {");
 
         boolean first = true;
         for (Map.Entry<String, Object> entry : input.entrySet()) {
@@ -210,7 +223,11 @@ public class UpdateCommand implements Callable<Integer> {
             } else if (value instanceof Number) {
                 mutation.append(entry.getKey()).append(": ").append(value);
             } else {
-                mutation.append(entry.getKey()).append(": \"").append(escapeGraphQL(value.toString())).append("\"");
+                mutation
+                    .append(entry.getKey())
+                    .append(": \"")
+                    .append(escapeGraphQL(value.toString()))
+                    .append("\"");
             }
         }
 

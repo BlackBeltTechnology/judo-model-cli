@@ -3,6 +3,7 @@ package hu.blackbelt.judo.cli.commands;
 import hu.blackbelt.judo.cli.JudoModelServer;
 import hu.blackbelt.judo.cli.api.ModelSchema;
 import hu.blackbelt.judo.cli.graphql.ModelSchemaRegistry;
+import hu.blackbelt.judo.meta.esm.cli.EsmValidatorImpl;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Callable;
@@ -23,35 +24,48 @@ import picocli.CommandLine.Option;
 )
 public class ValidateCommand implements Callable<Integer> {
 
-    private static final Logger LOG = LoggerFactory.getLogger(ValidateCommand.class);
+    private static final Logger LOG = LoggerFactory.getLogger(
+        ValidateCommand.class
+    );
 
     @Option(
-        names = {"--model"},
+        names = { "--model" },
         description = "Model to validate (esm, psm, asm, rdbms, ui). Default: esm",
         defaultValue = "esm"
     )
     private String model;
 
     @Option(
-        names = {"--all", "-a"},
+        names = { "--all", "-a" },
         description = "Validate all loaded models"
     )
     private boolean all;
 
     @Option(
-        names = {"--strict"},
+        names = { "--strict" },
         description = "Fail on warnings (not just errors)"
     )
     private boolean strict;
 
     @Option(
-        names = {"--quiet", "-q"},
+        names = { "--quiet", "-q" },
         description = "Only show summary, not individual issues"
     )
     private boolean quiet;
 
+    @Option(
+        names = { "--designer-constraints" },
+        description = "Validate designer constraints for ESM (default: false)"
+    )
+    private boolean designerConstraints;
+
     @Override
     public Integer call() {
+        // Configure designer constraints validation globally
+        // This affects ESM validation including mutations
+        EsmValidatorImpl.setGlobalDesignerConstraintsEnabled(
+            designerConstraints
+        );
         JudoModelServer server = JudoModelServer.getInstance();
         if (server == null) {
             LOG.error("Server not initialized");
@@ -79,12 +93,20 @@ public class ValidateCommand implements Callable<Integer> {
     /**
      * Validates a single model.
      */
-    private int validateSingleModel(ModelSchemaRegistry registry, Logger logger, String modelType) {
+    private int validateSingleModel(
+        ModelSchemaRegistry registry,
+        Logger logger,
+        String modelType
+    ) {
         String normalizedModel = modelType.toLowerCase();
 
         // Check if model is registered
         if (!registry.hasSchema(normalizedModel)) {
-            LOG.error("Unknown model type: {}. Available: {}", modelType, registry.getRegisteredModelTypes());
+            LOG.error(
+                "Unknown model type: {}. Available: {}",
+                modelType,
+                registry.getRegisteredModelTypes()
+            );
             return 1;
         }
 
@@ -97,7 +119,9 @@ public class ValidateCommand implements Callable<Integer> {
 
         LOG.info("Validating {} model...", modelType.toUpperCase());
 
-        ModelSchema.ValidationResult result = schemaOpt.get().validateSafely(logger);
+        ModelSchema.ValidationResult result = schemaOpt
+            .get()
+            .validateSafely(logger);
 
         return processValidationResult(result, modelType);
     }
@@ -115,7 +139,8 @@ public class ValidateCommand implements Callable<Integer> {
 
         LOG.info("Validating all models: {}", registeredTypes);
 
-        Map<String, ModelSchema.ValidationResult> results = registry.validateAll(logger);
+        Map<String, ModelSchema.ValidationResult> results =
+            registry.validateAll(logger);
 
         if (results.isEmpty()) {
             LOG.error("No models were validated (none are bound/loaded)");
@@ -125,7 +150,10 @@ public class ValidateCommand implements Callable<Integer> {
         int totalErrors = 0;
         int failedModels = 0;
 
-        for (Map.Entry<String, ModelSchema.ValidationResult> entry : results.entrySet()) {
+        for (Map.Entry<
+            String,
+            ModelSchema.ValidationResult
+        > entry : results.entrySet()) {
             String modelType = entry.getKey();
             ModelSchema.ValidationResult result = entry.getValue();
 
@@ -135,7 +163,11 @@ public class ValidateCommand implements Callable<Integer> {
                 int errorCount = result.getErrors().size();
                 totalErrors += errorCount;
                 failedModels++;
-                LOG.warn("[{}] {} issue(s) found", modelType.toUpperCase(), errorCount);
+                LOG.warn(
+                    "[{}] {} issue(s) found",
+                    modelType.toUpperCase(),
+                    errorCount
+                );
             }
         }
 
@@ -149,10 +181,18 @@ public class ValidateCommand implements Callable<Integer> {
             return 0;
         } else {
             if (strict) {
-                LOG.error("{} model(s) failed with {} total issue(s)", failedModels, totalErrors);
+                LOG.error(
+                    "{} model(s) failed with {} total issue(s)",
+                    failedModels,
+                    totalErrors
+                );
                 return 1;
             } else {
-                LOG.warn("{} model(s) have warnings ({} total issue(s))", failedModels, totalErrors);
+                LOG.warn(
+                    "{} model(s) have warnings ({} total issue(s))",
+                    failedModels,
+                    totalErrors
+                );
                 return 0;
             }
         }
@@ -161,18 +201,32 @@ public class ValidateCommand implements Callable<Integer> {
     /**
      * Processes a single validation result and returns exit code.
      */
-    private int processValidationResult(ModelSchema.ValidationResult result, String modelType) {
+    private int processValidationResult(
+        ModelSchema.ValidationResult result,
+        String modelType
+    ) {
         if (result.isSuccess()) {
-            LOG.info("[{}] Validation successful - no errors found", modelType.toUpperCase());
+            LOG.info(
+                "[{}] Validation successful - no errors found",
+                modelType.toUpperCase()
+            );
             return 0;
         } else {
             int errorCount = result.getErrors().size();
 
             if (strict) {
-                LOG.error("[{}] Validation failed: {} issue(s) found", modelType.toUpperCase(), errorCount);
+                LOG.error(
+                    "[{}] Validation failed: {} issue(s) found",
+                    modelType.toUpperCase(),
+                    errorCount
+                );
                 return 1;
             } else {
-                LOG.warn("[{}] Validation completed with {} warning(s)", modelType.toUpperCase(), errorCount);
+                LOG.warn(
+                    "[{}] Validation completed with {} warning(s)",
+                    modelType.toUpperCase(),
+                    errorCount
+                );
                 return 0;
             }
         }

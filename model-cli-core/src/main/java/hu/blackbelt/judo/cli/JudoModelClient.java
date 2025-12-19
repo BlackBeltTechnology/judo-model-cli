@@ -1,5 +1,6 @@
 package hu.blackbelt.judo.cli;
 
+import hu.blackbelt.judo.cli.commands.*;
 import hu.blackbelt.judo.cli.daemon.ServerManager;
 import hu.blackbelt.judo.cli.util.SessionMetadata;
 import java.io.BufferedReader;
@@ -39,13 +40,25 @@ import picocli.CommandLine.Unmatched;
  */
 @Command(
     name = "judo-model-cli",
-    mixinStandardHelpOptions = true,
     version = "1.0.0",
     description = "JUDO Model CLI - query and modify JUDO models"
 )
 public class JudoModelClient implements Callable<Integer> {
 
     private static final Logger LOG = LoggerFactory.getLogger(JudoModelClient.class);
+
+    @Option(
+        names = {"-h", "--help"},
+        description = "Show this help message and exit."
+    )
+    private boolean helpRequested;
+
+    @Option(
+        names = {"-V", "--version"},
+        versionHelp = true,
+        description = "Print version information and exit."
+    )
+    private boolean versionRequested;
 
     @Option(
         names = {"-m", "--model-path"},
@@ -128,6 +141,11 @@ public class JudoModelClient implements Callable<Integer> {
             rootLogger.setLevel(ch.qos.logback.classic.Level.DEBUG);
         }
 
+        // Handle help request with conditional subcommands
+        if (helpRequested) {
+            return showHelp();
+        }
+
         try {
             // Discover model path if not specified
             Path modelFile = discoverModelPath();
@@ -162,6 +180,37 @@ public class JudoModelClient implements Callable<Integer> {
             LOG.error("Error: {}", e.getMessage());
             return 1;
         }
+    }
+
+    /**
+     * Shows help with subcommands based on server state.
+     * When server is NOT running: shows server and help commands.
+     * When server IS running: shows all available commands.
+     */
+    private Integer showHelp() {
+        CommandLine cmd = new CommandLine(this);
+
+        // Check if model path is specified and server is running
+        Path modelFile = discoverModelPath();
+        boolean serverRunning = modelFile != null && ServerManager.isDaemonRunning(modelFile);
+
+        // Always add server and help commands
+        cmd.addSubcommand("server", new ServerCommand());
+        cmd.addSubcommand("help", new CommandLine.HelpCommand());
+
+        if (serverRunning) {
+            // Server is running - add all model commands
+            cmd.addSubcommand("graphql", new GraphqlCommand());
+            cmd.addSubcommand("create", new CreateCommand());
+            cmd.addSubcommand("update", new UpdateCommand());
+            cmd.addSubcommand("delete", new DeleteCommand());
+            cmd.addSubcommand("save", new SaveCommand());
+            cmd.addSubcommand("discard", new DiscardCommand());
+            cmd.addSubcommand("validate", new ValidateCommand());
+        }
+
+        cmd.usage(cmd.getOut());
+        return 0;
     }
 
     /**

@@ -1,21 +1,19 @@
 package hu.blackbelt.judo.cli.commands;
 
+import static hu.blackbelt.judo.cli.util.CommandUtils.escapeGraphQL;
+import static hu.blackbelt.judo.cli.util.CommandUtils.getSchemaRegistry;
+import static hu.blackbelt.judo.cli.util.CommandUtils.getServer;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
 import hu.blackbelt.judo.cli.graphql.CrossModelSchema;
 import hu.blackbelt.judo.cli.graphql.ModelSchemaRegistry;
+import java.util.concurrent.Callable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Spec;
-
-import com.fasterxml.jackson.databind.ObjectMapper;
-
-import java.util.concurrent.Callable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
-import static hu.blackbelt.judo.cli.commands.CommandUtils.escapeGraphQL;
-import static hu.blackbelt.judo.cli.commands.CommandUtils.getSchemaRegistry;
-import static hu.blackbelt.judo.cli.commands.CommandUtils.getServer;
 
 /**
  * Command for deleting ESM elements.
@@ -27,40 +25,39 @@ import static hu.blackbelt.judo.cli.commands.CommandUtils.getServer;
 )
 public class DeleteCommand implements Callable<Integer> {
 
-    private static final Logger LOG = LoggerFactory.getLogger(DeleteCommand.class);
+    private static final Logger LOG = LoggerFactory.getLogger(
+        DeleteCommand.class
+    );
 
     @Spec
     CommandSpec spec;
 
     @Option(
-        names = {"--fqn", "-f"},
+        names = { "--fqn", "-f" },
         required = true,
         description = "Fully Qualified Name of the element to delete (e.g., demo::types::Person)"
     )
     private String fqn;
 
     @Option(
-        names = {"--force"},
+        names = { "--force" },
         description = "Force deletion even if the element is referenced by other elements"
     )
     private boolean force;
 
     @Option(
-        names = {"--dry-run"},
+        names = { "--dry-run" },
         description = "Validate the operation without actually deleting the element"
     )
     private boolean dryRun;
 
     @Option(
-        names = {"--quiet", "-q"},
+        names = { "--quiet", "-q" },
         description = "Only output success/failure (no details)"
     )
     private boolean quiet;
 
-    @Option(
-        names = {"--yes", "-y"},
-        description = "Skip confirmation prompt"
-    )
+    @Option(names = { "--yes", "-y" }, description = "Skip confirmation prompt")
     private boolean skipConfirmation;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -77,7 +74,9 @@ public class DeleteCommand implements Callable<Integer> {
             // Get the schema registry
             ModelSchemaRegistry registry = getSchemaRegistry();
             if (registry == null || !registry.hasSchema("esm")) {
-                LOG.error("ESM model is not loaded. Please ensure the ESM model is available.");
+                LOG.error(
+                    "ESM model is not loaded. Please ensure the ESM model is available."
+                );
                 return 1;
             }
 
@@ -128,7 +127,6 @@ public class DeleteCommand implements Callable<Integer> {
             }
 
             return 0;
-
         } catch (Exception e) {
             LOG.error("Delete failed: {}", e.getMessage());
             LOG.debug("Stack trace:", e);
@@ -141,7 +139,10 @@ public class DeleteCommand implements Callable<Integer> {
      */
     private String buildDeleteMutation() {
         StringBuilder mutation = new StringBuilder();
-        mutation.append("mutation { delete(fqn: \"").append(escapeGraphQL(fqn)).append("\"");
+        mutation
+            .append("mutation { delete(fqn: \"")
+            .append(escapeGraphQL(fqn))
+            .append("\"");
         if (force) {
             mutation.append(", force: true");
         }

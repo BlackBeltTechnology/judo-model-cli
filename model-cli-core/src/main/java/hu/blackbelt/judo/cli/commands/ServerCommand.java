@@ -22,12 +22,14 @@ import picocli.CommandLine.Option;
     subcommands = {
         ServerCommand.StatusCommand.class,
         ServerCommand.StopCommand.class,
-        CommandLine.HelpCommand.class
+        CommandLine.HelpCommand.class,
     }
 )
 public class ServerCommand implements Callable<Integer> {
 
-    private static final Logger LOG = LoggerFactory.getLogger(ServerCommand.class);
+    private static final Logger LOG = LoggerFactory.getLogger(
+        ServerCommand.class
+    );
 
     @Override
     public Integer call() {
@@ -48,16 +50,16 @@ public class ServerCommand implements Callable<Integer> {
     )
     public static class StatusCommand implements Callable<Integer> {
 
-        private static final Logger LOG = LoggerFactory.getLogger(StatusCommand.class);
+        private static final Logger LOG = LoggerFactory.getLogger(
+            StatusCommand.class
+        );
 
-        @Option(
-            names = {"--json"},
-            description = "Output as JSON"
-        )
+        @Option(names = { "--json" }, description = "Output as JSON")
         private boolean jsonOutput;
 
-        private final ObjectMapper objectMapper = new ObjectMapper()
-            .enable(SerializationFeature.INDENT_OUTPUT);
+        private final ObjectMapper objectMapper = new ObjectMapper().enable(
+            SerializationFeature.INDENT_OUTPUT
+        );
 
         @Override
         public Integer call() {
@@ -73,8 +75,9 @@ public class ServerCommand implements Callable<Integer> {
 
             PersistenceThread persistence = server.getPersistenceThread();
             // Unsaved = pending changes in memory OR changes already written to .dirty file
-            boolean hasUnsavedChanges = persistence != null &&
-                    (persistence.isDirty() || persistence.dirtyFileExists());
+            boolean hasUnsavedChanges =
+                persistence != null &&
+                (persistence.isDirty() || persistence.dirtyFileExists());
 
             if (jsonOutput) {
                 ObjectNode json = objectMapper.createObjectNode();
@@ -83,7 +86,10 @@ public class ServerCommand implements Callable<Integer> {
                 json.put("modelPath", server.getModelPath().toString());
                 json.put("isDirty", hasUnsavedChanges);
                 if (persistence != null) {
-                    json.put("dirtyFilePath", persistence.getDirtyFilePath().toString());
+                    json.put(
+                        "dirtyFilePath",
+                        persistence.getDirtyFilePath().toString()
+                    );
                 }
                 try {
                     LOG.info(objectMapper.writeValueAsString(json));
@@ -99,9 +105,15 @@ public class ServerCommand implements Callable<Integer> {
                 LOG.info("Port:         {}", server.getPort());
                 LOG.info("Model Path:   {}", server.getModelPath());
                 LOG.info("");
-                LOG.info("Unsaved Changes: {}", hasUnsavedChanges ? "YES" : "no");
+                LOG.info(
+                    "Unsaved Changes: {}",
+                    hasUnsavedChanges ? "YES" : "no"
+                );
                 if (persistence != null) {
-                    LOG.info("Dirty File:      {}", persistence.getDirtyFilePath());
+                    LOG.info(
+                        "Dirty File:      {}",
+                        persistence.getDirtyFilePath()
+                    );
                 }
             }
 
@@ -119,10 +131,12 @@ public class ServerCommand implements Callable<Integer> {
     )
     public static class StopCommand implements Callable<Integer> {
 
-        private static final Logger LOG = LoggerFactory.getLogger(StopCommand.class);
+        private static final Logger LOG = LoggerFactory.getLogger(
+            StopCommand.class
+        );
 
         @Option(
-            names = {"-f", "--force"},
+            names = { "-f", "--force" },
             description = "Stop even if there are unsaved changes"
         )
         private boolean force;
@@ -137,12 +151,15 @@ public class ServerCommand implements Callable<Integer> {
 
             PersistenceThread persistence = server.getPersistenceThread();
             // Unsaved = pending changes in memory OR changes already written to .dirty file
-            boolean hasUnsavedChanges = persistence != null &&
-                    (persistence.isDirty() || persistence.dirtyFileExists());
+            boolean hasUnsavedChanges =
+                persistence != null &&
+                (persistence.isDirty() || persistence.dirtyFileExists());
 
             // Check for unsaved changes unless --force is used
             if (!force && hasUnsavedChanges) {
-                LOG.warn("There are unsaved changes. Use --force to stop anyway, or 'save' first.");
+                LOG.warn(
+                    "There are unsaved changes. Use --force to stop anyway, or 'save' first."
+                );
                 return 1;
             }
 

@@ -1,4 +1,4 @@
-package hu.blackbelt.judo.cli.commands;
+package hu.blackbelt.judo.cli.util;
 
 import hu.blackbelt.judo.cli.JudoModelServer;
 import hu.blackbelt.judo.cli.graphql.ModelSchemaRegistry;

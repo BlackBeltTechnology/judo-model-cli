@@ -3,13 +3,13 @@ package hu.blackbelt.judo.cli.daemon;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.eclipse.emf.ecore.xmi.XMLResource;
-import org.eclipse.emf.ecore.xmi.XMIResource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -33,7 +33,9 @@ import org.slf4j.LoggerFactory;
  */
 public class PersistenceThread implements Runnable {
 
-    private static final Logger LOG = LoggerFactory.getLogger(PersistenceThread.class);
+    private static final Logger LOG = LoggerFactory.getLogger(
+        PersistenceThread.class
+    );
 
     /**
      * Default interval between persistence checks (milliseconds).
@@ -66,7 +68,11 @@ public class PersistenceThread implements Runnable {
      * @param originalModelPath the path to the original model file
      * @param modelLock         the shared lock for model access
      */
-    public PersistenceThread(ResourceSet resourceSet, Path originalModelPath, ReentrantLock modelLock) {
+    public PersistenceThread(
+        ResourceSet resourceSet,
+        Path originalModelPath,
+        ReentrantLock modelLock
+    ) {
         this(resourceSet, originalModelPath, modelLock, DEFAULT_INTERVAL_MS);
     }
 
@@ -103,7 +109,9 @@ public class PersistenceThread implements Runnable {
         Path parent = originalPath.getParent();
         String fileName = originalPath.getFileName().toString();
         String dirtyFileName = DIRTY_FILE_PREFIX + fileName + DIRTY_FILE_SUFFIX;
-        return parent != null ? parent.resolve(dirtyFileName) : Path.of(dirtyFileName);
+        return parent != null
+            ? parent.resolve(dirtyFileName)
+            : Path.of(dirtyFileName);
     }
 
     /**
@@ -120,7 +128,11 @@ public class PersistenceThread implements Runnable {
         persistenceThread.setDaemon(true);
         persistenceThread.start();
 
-        LOG.info("Started persistence thread (interval: {}ms, dirty file: {})", intervalMs, dirtyFilePath);
+        LOG.info(
+            "Started persistence thread (interval: {}ms, dirty file: {})",
+            intervalMs,
+            dirtyFilePath
+        );
     }
 
     /**
@@ -260,7 +272,6 @@ public class PersistenceThread implements Runnable {
                 if (isDirty.get()) {
                     persistDirtyState();
                 }
-
             } catch (InterruptedException e) {
                 if (running.get()) {
                     LOG.debug("Persistence thread interrupted");
@@ -294,30 +305,24 @@ public class PersistenceThread implements Runnable {
 
             Resource resource = resourceSet.getResources().get(0);
 
-            // Save to the dirty file path
-            URI dirtyUri = URI.createFileURI(dirtyFilePath.toString());
-            XMIResource dirtyResource = (XMIResource) resourceSet.createResource(dirtyUri);
-
-            dirtyResource.setEncoding("UTF-8");
-            dirtyResource.getDefaultSaveOptions().put(XMLResource.OPTION_KEEP_DEFAULT_CONTENT, Boolean.TRUE);
-
-            // Copy contents to dirty resource
-            dirtyResource.getContents().addAll(
-                new java.util.ArrayList<>(resource.getContents())
-            );
-
-            // Save the dirty resource
-            dirtyResource.save(null);
-
-            // Move contents back to original resource
-            resource.getContents().addAll(dirtyResource.getContents());
-
-            // Remove the dirty resource from resource set (keep file on disk)
-            resourceSet.getResources().remove(dirtyResource);
+            try (
+                java.io.FileOutputStream fos = new java.io.FileOutputStream(
+                    dirtyFilePath.toFile()
+                )
+            ) {
+                resource.save(
+                    fos,
+                    Map.of(
+                        XMLResource.OPTION_KEEP_DEFAULT_CONTENT,
+                        Boolean.TRUE,
+                        XMLResource.OPTION_ENCODING,
+                        "UTF-8"
+                    )
+                );
+            }
 
             isDirty.set(false);
             LOG.info("Persisted dirty state to: {}", dirtyFilePath);
-
         } catch (Exception e) {
             LOG.error("Failed to persist dirty state: {}", e.getMessage());
             if (LOG.isDebugEnabled()) {

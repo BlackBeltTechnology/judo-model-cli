@@ -14,7 +14,6 @@ import java.nio.file.Files;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.Callable;
-import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Model.CommandSpec;
@@ -32,7 +31,9 @@ import picocli.CommandLine.Spec;
 )
 public class GraphqlCommand implements Callable<Integer> {
 
-    private static final org.slf4j.Logger LOG = LoggerFactory.getLogger(GraphqlCommand.class);
+    private static final org.slf4j.Logger LOG = LoggerFactory.getLogger(
+        GraphqlCommand.class
+    );
 
     @Spec
     CommandSpec spec;
@@ -88,13 +89,17 @@ public class GraphqlCommand implements Callable<Integer> {
             // Get the server's CrossModelSchema (includes tracer if available)
             JudoModelServer server = JudoModelServer.getInstance();
             if (server == null) {
-                LOG.error("Server not initialized. Please ensure the server is running.");
+                LOG.error(
+                    "Server not initialized. Please ensure the server is running."
+                );
                 return 1;
             }
 
             CrossModelSchema schema = server.getCrossModelSchema();
             if (schema == null) {
-                LOG.error("No model schemas available. Please ensure models are loaded before querying.");
+                LOG.error(
+                    "No model schemas available. Please ensure models are loaded before querying."
+                );
                 return 1;
             }
 
@@ -191,7 +196,9 @@ public class GraphqlCommand implements Callable<Integer> {
             );
         } catch (Exception e) {
             throw new IOException(
-                "Failed to parse variables JSON: " + e.getMessage(), e);
+                "Failed to parse variables JSON: " + e.getMessage(),
+                e
+            );
         }
     }
 

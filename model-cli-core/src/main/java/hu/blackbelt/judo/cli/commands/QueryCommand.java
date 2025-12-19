@@ -1,5 +1,7 @@
 package hu.blackbelt.judo.cli.commands;
 
+import static hu.blackbelt.judo.cli.util.CommandUtils.escapeGraphQL;
+
 import hu.blackbelt.judo.cli.JudoModelServer;
 import hu.blackbelt.judo.cli.graphql.CrossModelSchema;
 import hu.blackbelt.judo.cli.graphql.ModelSchemaRegistry;
@@ -15,8 +17,6 @@ import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
 import picocli.CommandLine.Spec;
 
-import static hu.blackbelt.judo.cli.commands.CommandUtils.escapeGraphQL;
-
 /**
  * Command for executing simple query syntax against JUDO models.
  */
@@ -27,7 +27,9 @@ import static hu.blackbelt.judo.cli.commands.CommandUtils.escapeGraphQL;
 )
 public class QueryCommand implements Callable<Integer> {
 
-    private static final Logger LOG = LoggerFactory.getLogger(QueryCommand.class);
+    private static final Logger LOG = LoggerFactory.getLogger(
+        QueryCommand.class
+    );
 
     @Spec
     CommandSpec spec;
@@ -61,13 +63,17 @@ public class QueryCommand implements Callable<Integer> {
             // Get the server's CrossModelSchema (includes tracer if available)
             JudoModelServer server = JudoModelServer.getInstance();
             if (server == null) {
-                LOG.error("Server not initialized. Please ensure the server is running.");
+                LOG.error(
+                    "Server not initialized. Please ensure the server is running."
+                );
                 return 1;
             }
 
             CrossModelSchema schema = server.getCrossModelSchema();
             if (schema == null) {
-                LOG.error("No model schemas available. Please ensure models are loaded before querying.");
+                LOG.error(
+                    "No model schemas available. Please ensure models are loaded before querying."
+                );
                 return 1;
             }
 
@@ -77,10 +83,15 @@ public class QueryCommand implements Callable<Integer> {
             String modelType = queryTarget.modelType;
             if (!registry.hasSchema(modelType)) {
                 LOG.error("Model type '{}' is not available.", modelType);
-                LOG.info("Available model types: {}", String.join(", ", registry.getRegisteredModelTypes()));
+                LOG.info(
+                    "Available model types: {}",
+                    String.join(", ", registry.getRegisteredModelTypes())
+                );
 
                 if (!modelType.equals("esm")) {
-                    LOG.info("Note: Non-ESM models (PSM, ASM, RDBMS, UI) are only available after building.");
+                    LOG.info(
+                        "Note: Non-ESM models (PSM, ASM, RDBMS, UI) are only available after building."
+                    );
                 }
                 return 1;
             }
@@ -94,7 +105,9 @@ public class QueryCommand implements Callable<Integer> {
         } catch (IllegalArgumentException e) {
             LOG.error("Query parse error: {}", e.getMessage());
             LOG.info("Expected format: model:package:Type");
-            LOG.info("Examples: esm:structure:EntityType, psm:structure:EntityType, rdbms:rdbms:RdbmsTable");
+            LOG.info(
+                "Examples: esm:structure:EntityType, psm:structure:EntityType, rdbms:rdbms:RdbmsTable"
+            );
             return 1;
         } catch (Exception e) {
             LOG.error("Query execution error: {}", e.getMessage());
@@ -117,14 +130,22 @@ public class QueryCommand implements Callable<Integer> {
         graphql.append(queryTarget.modelType).append(" { ");
 
         // Elements query with type filter
-        graphql.append("elements(type: \"").append(queryTarget.typeName).append("\"");
+        graphql
+            .append("elements(type: \"")
+            .append(queryTarget.typeName)
+            .append("\"");
 
         // Add filter if where conditions are provided
         if (whereConditions != null && !whereConditions.isEmpty()) {
-            String filter = whereConditions.entrySet().stream()
+            String filter = whereConditions
+                .entrySet()
+                .stream()
                 .map(e -> e.getKey() + "=" + e.getValue())
                 .collect(Collectors.joining(", "));
-            graphql.append(", filter: \"").append(escapeGraphQL(filter)).append("\"");
+            graphql
+                .append(", filter: \"")
+                .append(escapeGraphQL(filter))
+                .append("\"");
         }
 
         graphql.append(") { ");
@@ -141,7 +162,6 @@ public class QueryCommand implements Callable<Integer> {
 
         return graphql.toString();
     }
-
 
     /**
      * Parses the target string into components.
@@ -209,6 +229,7 @@ public class QueryCommand implements Callable<Integer> {
      * Simple record to hold parsed query target components.
      */
     private static class QueryTarget {
+
         final String modelType;
         final String packageName;
         final String typeName;
