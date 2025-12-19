@@ -7,9 +7,9 @@
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
-        <groupId>hu.blackbelt.judo</groupId>
-        <artifactId>judo-model-cli-parent</artifactId>
-        <version>1.0.0-SNAPSHOT</version>
+        <groupId>hu.blackbelt.judo.cli</groupId>
+        <artifactId>judo-model-cli</artifactId>
+        <version>${revision}</version>
     </parent>
 
     <artifactId>judo-model-cli-api</artifactId>

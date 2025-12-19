@@ -7,12 +7,12 @@
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
-        <groupId>hu.blackbelt.judo</groupId>
-        <artifactId>judo-model-cli-parent</artifactId>
-        <version>1.0.0-SNAPSHOT</version>
+        <groupId>hu.blackbelt.judo.cli</groupId>
+        <artifactId>judo-model-cli</artifactId>
+        <version>${revision}</version>
     </parent>
 
-    <artifactId>judo-model-cli</artifactId>
+    <artifactId>judo-model-cli-core</artifactId>
     <packaging>jar</packaging>
     <name>Judo :: Model :: CLI :: Core</name>
     <description>Unified CLI for JUDO model operations with cross-model querying</description>
