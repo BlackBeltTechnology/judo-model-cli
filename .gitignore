@@ -8,6 +8,7 @@ out/
 
 # Package files
 *.jar
+!.mvn/wrapper/maven-wrapper.jar
 *.war
 *.ear
 
