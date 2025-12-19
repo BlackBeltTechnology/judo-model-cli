@@ -78,18 +78,15 @@
 		<emf-ecore-version>2.38.0</emf-ecore-version>
 		<emf-common-version>2.41.0</emf-common-version>
 
-		<!-- JUDO Model versions -->
-		<esm-model-version
-        >1.2.0.20251215_215725_30b713c5_feature_JNG_6349_AddZetaValidatiob</esm-model-version>
-		<psm-model-version
-        >1.3.0.20251215_013231_9f38ba1e_feature_JNG_6349_AddZetaValidatiob
-</psm-model-version>
-		<asm-model-version
-        >1.1.4.20251215_013304_05160c44_feature_JNG_6349_AddZetaValidatiob</asm-model-version>
-		<rdbms-model-version
-        >1.0.2.20251215_013254_54a6a71d_feature_JNG_6349_AddZetaValidatiob</rdbms-model-version>
-		<ui-model-version
-        >1.1.0.20251215_013241_01ff7955_feature_JNG_6349_AddZetaValidatiob</ui-model-version>
+		<!-- CLI API (external repo now) -->
+		<judo-model-cli-api-version>1.0.0.20251219_143715_97906d39_develop</judo-model-cli-api-version>
+
+		<!-- JUDO Model versions (from judo-versions) -->
+		<esm-model-version>1.2.0.20251205_154705_9e1249c8_develop</esm-model-version>
+		<psm-model-version>1.3.0.20251205_154649_2a667f56_develop</psm-model-version>
+		<asm-model-version>1.1.4.20251205_154624_2fdb4716_develop</asm-model-version>
+		<rdbms-model-version>1.0.2.20251205_154633_39018a75_develop</rdbms-model-version>
+		<ui-model-version>1.1.0.20251205_154958_d70cd23d_develop</ui-model-version>
 
 		<platformSystemProperties />
 		<moduleProperties />
@@ -270,11 +267,11 @@
 				<scope>import</scope>
 			</dependency>
 
-			<!-- CLI submodules -->
+			<!-- CLI API (from separate repo) -->
 			<dependency>
 				<groupId>hu.blackbelt.judo.cli</groupId>
 				<artifactId>judo-model-cli-api</artifactId>
-				<version>${project.version}</version>
+				<version>${judo-model-cli-api-version}</version>
 			</dependency>
 
 			<dependency>
@@ -424,7 +421,6 @@
                 </property>
             </activation>
             <modules>
-                <module>model-cli-api</module>
                 <module>model-cli-core</module>
             </modules>
         </profile>

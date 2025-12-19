@@ -18,11 +18,10 @@
     <description>Unified CLI for JUDO model operations with cross-model querying</description>
 
     <dependencies>
-        <!-- API module -->
+        <!-- API module (from separate repo) -->
         <dependency>
             <groupId>hu.blackbelt.judo.cli</groupId>
             <artifactId>judo-model-cli-api</artifactId>
-            <version>${project.version}</version>
         </dependency>
 
         <!-- Picocli for CLI framework -->
@@ -128,7 +127,7 @@
                         <path>
                             <groupId>info.picocli</groupId>
                             <artifactId>picocli-codegen</artifactId>
-                            <version>${picocli.version}</version>
+                            <version>${picocli-version}</version>
                         </path>
                     </annotationProcessorPaths>
                     <compilerArgs>
