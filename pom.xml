@@ -53,7 +53,8 @@
 		<revision>1.0.0-SNAPSHOT</revision>
 		<qualifier>-SNAPSHOT</qualifier>
         <project-shortname>judo-model-cli</project-shortname>
-        <project-repositoryId>BlackBeltTechnology/judo-model-cli</project-repositoryId>
+        <project-repositoryId
+        >BlackBeltTechnology/judo-model-cli</project-repositoryId>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<timestamp>${maven.build.timestamp}</timestamp>
 		<maven.build.timestamp.format>yyyyMMddHHmmss</maven.build.timestamp.format>
@@ -61,7 +62,8 @@
 		<maven.compiler.source>17</maven.compiler.source>
 		<maven.compiler.target>17</maven.compiler.target>
 		<!--suppress UnresolvedMavenProperty -->
-		<logback-test-config>${maven.multiModuleProjectDirectory}/logback-test.xml</logback-test-config>
+		<logback-test-config
+        >${maven.multiModuleProjectDirectory}/logback-test.xml</logback-test-config>
 		<slf4j-version>2.0.16</slf4j-version>
 		<logback-version>1.5.12</logback-version>
 
@@ -77,14 +79,16 @@
 		<emf-common-version>2.41.0</emf-common-version>
 
 		<!-- JUDO Model versions -->
-		<esm-model-version>1.2.0-SNAPSHOT</esm-model-version>
-		<psm-model-version>1.3.0-SNAPSHOT</psm-model-version>
-		<asm-model-version>1.1.4-SNAPSHOT</asm-model-version>
-		<rdbms-model-version>1.0.2-SNAPSHOT</rdbms-model-version>
-		<ui-model-version>1.1.0-SNAPSHOT</ui-model-version>
-
-		<!-- JUDO Tatami versions -->
-		<tatami-core-version>1.1.4-SNAPSHOT</tatami-core-version>
+		<esm-model-version
+        >1.2.0.20251215_215725_30b713c5_feature_JNG_6349_AddZetaValidatiob</esm-model-version>
+		<psm-model-version
+        >1.2.0.20251215_215725_30b713c5_feature_JNG_6349_AddZetaValidatiob</psm-model-version>
+		<asm-model-version
+        >1.1.4.20251215_013304_05160c44_feature_JNG_6349_AddZetaValidatiob</asm-model-version>
+		<rdbms-model-version
+        >1.0.2.20251215_013254_54a6a71d_feature_JNG_6349_AddZetaValidatiob</rdbms-model-version>
+		<ui-model-version
+        >1.1.0.20251215_013241_01ff7955_feature_JNG_6349_AddZetaValidatiob</ui-model-version>
 
 		<platformSystemProperties />
 		<moduleProperties />

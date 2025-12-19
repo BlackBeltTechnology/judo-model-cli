@@ -20,7 +20,7 @@
     <dependencies>
         <!-- API module -->
         <dependency>
-            <groupId>hu.blackbelt.judo</groupId>
+            <groupId>hu.blackbelt.judo.cli</groupId>
             <artifactId>judo-model-cli-api</artifactId>
             <version>${project.version}</version>
         </dependency>
