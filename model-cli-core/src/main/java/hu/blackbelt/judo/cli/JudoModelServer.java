@@ -1,0 +1,860 @@
+package hu.blackbelt.judo.cli;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.encoder.PatternLayoutEncoder;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.OutputStreamAppender;
+import graphql.schema.idl.SchemaPrinter;
+import hu.blackbelt.judo.cli.commands.*;
+import hu.blackbelt.judo.cli.daemon.ServerManager;
+import hu.blackbelt.judo.cli.daemon.DerivedModelWatcher;
+import hu.blackbelt.judo.cli.daemon.FileWatcher;
+import hu.blackbelt.judo.cli.daemon.PersistenceThread;
+import hu.blackbelt.judo.cli.graphql.CrossModelSchema;
+import hu.blackbelt.judo.cli.graphql.ModelSchemaRegistry;
+import hu.blackbelt.judo.cli.graphql.ModelTransformationTracer;
+import hu.blackbelt.judo.cli.util.SessionMetadata;
+import hu.blackbelt.judo.meta.asm.cli.AsmModelSchema;
+import hu.blackbelt.judo.meta.asm.runtime.AsmModel;
+import hu.blackbelt.judo.meta.esm.cli.EsmModelSchema;
+import hu.blackbelt.judo.meta.esm.runtime.EsmModel;
+import hu.blackbelt.judo.meta.psm.cli.PsmModelSchema;
+import hu.blackbelt.judo.meta.psm.runtime.PsmModel;
+import hu.blackbelt.judo.meta.rdbms.cli.RdbmsModelSchema;
+import hu.blackbelt.judo.meta.rdbms.runtime.RdbmsModel;
+import hu.blackbelt.judo.meta.ui.cli.UiModelSchema;
+import hu.blackbelt.judo.meta.ui.runtime.UiModel;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.io.OutputStreamWriter;
+import java.io.PrintWriter;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.SocketTimeoutException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.ReentrantLock;
+import org.eclipse.emf.ecore.resource.ResourceSet;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import picocli.CommandLine;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.Option;
+import picocli.CommandLine.ParseResult;
+import picocli.CommandLine.ScopeType;
+
+/**
+ * Main command for the JUDO Model CLI server.
+ * <p>
+ * The server:
+ * <ul>
+ *   <li>Loads and keeps ESM model in memory</li>
+ *   <li>Handles CLI commands via Picocli (forwarded from thin client)</li>
+ *   <li>Manages dirty state and crash recovery</li>
+ *   <li>Watches for external file changes</li>
+ * </ul>
+ */
+@Command(
+    name = "judo",
+    mixinStandardHelpOptions = true,
+    version = "1.0.0",
+    description = "JUDO Model CLI - unified interface for model operations",
+    subcommands = {
+        QueryCommand.class,
+        GraphqlCommand.class,
+        CreateCommand.class,
+        UpdateCommand.class,
+        DeleteCommand.class,
+        SaveCommand.class,
+        DiscardCommand.class,
+        ValidateCommand.class,
+        ServerCommand.class,
+        CommandLine.HelpCommand.class,
+    }
+)
+public class JudoModelServer implements Callable<Integer> {
+
+    private static final Logger LOG = LoggerFactory.getLogger(JudoModelServer.class);
+
+    private static final int ACCEPT_TIMEOUT_MS = 1000;
+    private static final int CLIENT_TIMEOUT_MS = 30000;
+    private static final int MAX_CLIENTS = 10;
+
+    @Option(
+        names = {"--model-path", "-m"},
+        description = "Path to ESM model file"
+    )
+    private Path modelPath;
+
+    @Option(
+        names = {"--db"},
+        description = "Database provider for RDBMS model (e.g., postgresql, hsqldb)",
+        completionCandidates = DbProviderCandidates.class
+    )
+    private String dbProvider = "postgresql";
+
+    @Option(
+        names = {"--idle-timeout"},
+        description = "Server idle timeout in minutes (0 = disabled, default: 15)"
+    )
+    private int idleTimeoutMinutes = 15;
+
+    @Option(
+        names = {"-v", "--verbose"},
+        scope = ScopeType.INHERIT,
+        description = "Enable verbose (DEBUG) logging"
+    )
+    boolean verbose;
+
+    /**
+     * Completion candidates for --db option.
+     * Dynamically discovers available RDBMS models from the derived models directory.
+     */
+    static class DbProviderCandidates implements Iterable<String> {
+        @Override
+        public java.util.Iterator<String> iterator() {
+            List<String> providers = new ArrayList<>();
+            try {
+                Path currentDir = Path.of("").toAbsolutePath();
+                Path derivedModelsDir = currentDir.resolve("application/model/target/generated-resources/model");
+
+                if (Files.isDirectory(derivedModelsDir)) {
+                    // Pattern: projectname-rdbms_<provider>.model (not asm2rdbms or similar)
+                    java.util.regex.Pattern pattern = java.util.regex.Pattern.compile(".*-rdbms_([^.]+)\\.model$");
+                    Files.list(derivedModelsDir)
+                        .map(p -> p.getFileName().toString())
+                        .filter(name -> !name.contains("2rdbms")) // Exclude transformation models
+                        .forEach(name -> {
+                            java.util.regex.Matcher matcher = pattern.matcher(name);
+                            if (matcher.matches()) {
+                                providers.add(matcher.group(1));
+                            }
+                        });
+                }
+            } catch (Exception e) {
+                // Ignore errors during completion
+            }
+            return providers.iterator();
+        }
+    }
+
+    // Server state
+    private ServerSocket serverSocket;
+    private ServerSocket stdoutServerSocket;
+    private int actualPort;
+    private int stdoutPort;
+    private ExecutorService clientExecutor;
+    private final AtomicBoolean running = new AtomicBoolean(false);
+    private final AtomicBoolean shuttingDown = new AtomicBoolean(false);
+    private volatile long lastActivityTime = System.currentTimeMillis();
+
+    // Model state
+    private final ModelSchemaRegistry modelSchemaRegistry = new ModelSchemaRegistry();
+    private final ReentrantLock modelLock = new ReentrantLock();
+    private EsmModel loadedEsmModel;
+    private ResourceSet resourceSet;
+    private CrossModelSchema crossModelSchema;
+    private final AtomicBoolean schemaExported = new AtomicBoolean(false);
+
+    // Daemon infrastructure
+    private FileWatcher fileWatcher;
+    private PersistenceThread persistenceThread;
+    private DerivedModelWatcher derivedModelWatcher;
+
+    // Singleton for subcommands to access
+    private static JudoModelServer instance;
+
+    public static void main(String[] args) {
+        JudoModelServer app = new JudoModelServer();
+        CommandLine cmd = new CommandLine(app)
+            .setCaseInsensitiveEnumValuesAllowed(true)
+            .setExecutionStrategy(new CommandLine.RunLast() {
+                @Override
+                public int execute(ParseResult parseResult) {
+                    // Configure logging based on verbose flag before command runs
+                    configureLogging(app.verbose);
+                    return super.execute(parseResult);
+                }
+            });
+        int exitCode = cmd.execute(args);
+        System.exit(exitCode);
+    }
+
+    @Override
+    public Integer call() {
+        instance = this;
+
+        // Model path is required when starting the server directly
+        if (modelPath == null) {
+            LOG.error("Missing required option: --model-path");
+            return 1;
+        }
+
+        try {
+            configureLogging(verbose);
+            LOG.info("Starting JUDO Model Server for: {}", modelPath);
+
+            // Load models
+            loadModels();
+
+            // Start server sockets (command + stdout)
+            serverSocket = new ServerSocket(0); // Auto-select port for commands
+            serverSocket.setSoTimeout(ACCEPT_TIMEOUT_MS);
+            actualPort = serverSocket.getLocalPort();
+
+            stdoutServerSocket = new ServerSocket(0); // Auto-select port for stdout
+            stdoutServerSocket.setSoTimeout(5000); // 5 second timeout for stdout connection
+            stdoutPort = stdoutServerSocket.getLocalPort();
+
+            // Write session files
+            writeSessionFiles();
+
+            // Start daemon components
+            startDaemonComponents();
+
+            // Start client executor
+            clientExecutor = Executors.newFixedThreadPool(MAX_CLIENTS);
+
+            running.set(true);
+            LOG.info("Server listening on port {} (stdout: {})", actualPort, stdoutPort);
+
+            // Main loop
+            while (running.get() && !shuttingDown.get()) {
+                try {
+                    Socket clientSocket = serverSocket.accept();
+                    clientSocket.setSoTimeout(CLIENT_TIMEOUT_MS);
+                    lastActivityTime = System.currentTimeMillis();
+                    clientExecutor.submit(() -> handleClient(clientSocket));
+                } catch (SocketTimeoutException e) {
+                    // Check idle timeout
+                    if (idleTimeoutMinutes > 0) {
+                        long idleMs = System.currentTimeMillis() - lastActivityTime;
+                        if (idleMs > idleTimeoutMinutes * 60 * 1000L) {
+                            LOG.info("Server idle for {} minutes, shutting down", idleTimeoutMinutes);
+                            break;
+                        }
+                    }
+                }
+            }
+
+        } catch (Exception e) {
+            LOG.error("Server error: {}", e.getMessage());
+            LOG.debug("Stack trace:", e);
+            return 1;
+        } finally {
+            cleanup();
+        }
+
+        return 0;
+    }
+
+    /**
+     * Handles a client connection.
+     * Protocol for EXEC commands:
+     * 1. Client connects to command socket (this socket)
+     * 2. Client connects to stdout socket
+     * 3. Server accepts stdout connection and pairs it with command connection
+     * 4. Commands are executed with stdout going to stdout socket, logs to command socket
+     *
+     * For PING/SHUTDOWN: Only command socket is used.
+     */
+    private void handleClient(Socket socket) {
+        Socket stdoutSocket = null;
+        try (
+            BufferedReader in = new BufferedReader(
+                new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+            OutputStream outStream = socket.getOutputStream();
+            PrintWriter out = new PrintWriter(
+                new OutputStreamWriter(outStream, StandardCharsets.UTF_8), true)
+        ) {
+            String line;
+            while ((line = in.readLine()) != null) {
+                if (line.startsWith("EXEC ")) {
+                    // Wait for stdout socket connection from this client (only for EXEC)
+                    try {
+                        stdoutSocket = stdoutServerSocket.accept();
+                        stdoutSocket.setSoTimeout(CLIENT_TIMEOUT_MS);
+                    } catch (SocketTimeoutException e) {
+                        LOG.warn("Timeout waiting for stdout socket connection");
+                        out.println("ERROR: Stdout socket connection timeout");
+                        out.println("END");
+                        continue;
+                    }
+
+                    try {
+                        OutputStream stdoutStream = stdoutSocket.getOutputStream();
+
+                        // Forward to Picocli with separate stdout stream
+                        String[] args = parseArgs(line.substring(5));
+                        int exitCode = executeCommand(args, outStream, stdoutStream);
+                        out.flush();
+                        stdoutStream.flush();
+                        out.println("EXIT:" + exitCode);
+                        out.println("END");
+                        out.flush();
+                    } finally {
+                        // Close stdout socket after each command
+                        try { stdoutSocket.close(); } catch (IOException e) { /* ignore */ }
+                        stdoutSocket = null;
+                    }
+                } else if (line.equals("PING")) {
+                    out.println("PONG");
+                    out.println("END");
+                } else if (line.equals("SHUTDOWN")) {
+                    shuttingDown.set(true);
+                    running.set(false);
+                    out.println("OK");
+                    out.println("END");
+                    break;
+                } else {
+                    out.println("ERROR: Unknown command");
+                    out.println("END");
+                }
+
+                if (shuttingDown.get()) break;
+            }
+        } catch (IOException e) {
+            LOG.debug("Client disconnected: {}", e.getMessage());
+        } finally {
+            try { socket.close(); } catch (IOException e) { /* ignore */ }
+            if (stdoutSocket != null) {
+                try { stdoutSocket.close(); } catch (IOException e) { /* ignore */ }
+            }
+        }
+    }
+
+    /**
+     * Executes a Picocli command with separate stdout and stderr streams.
+     *
+     * @param args         the command arguments
+     * @param stderrStream the stream for logs (command socket)
+     * @param stdoutStream the stream for clean output (stdout socket)
+     * @return the exit code
+     */
+    private int executeCommand(String[] args, OutputStream stderrStream, OutputStream stdoutStream) {
+
+        // Check if -v or --verbose is in the args
+        boolean requestVerbose = java.util.Arrays.stream(args)
+            .anyMatch(arg -> "-v".equals(arg) || "--verbose".equals(arg));
+
+        // Configure logger to write to stderr socket with ThresholdFilter
+        OutputStreamAppender<ILoggingEvent> socketAppender = createSocketAppender(stderrStream, requestVerbose);
+
+        ch.qos.logback.classic.Logger rootLogger =
+            (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
+
+        PrintWriter stdoutWriter = null;
+        PrintWriter stderrWriter = null;
+        try {
+            // Add socket appender to capture log output (goes to stderr/command socket)
+            rootLogger.addAppender(socketAppender);
+
+            // Create PrintWriters for stdout and stderr
+            stdoutWriter = new PrintWriter(stdoutStream, true, StandardCharsets.UTF_8);
+            stderrWriter = new PrintWriter(stderrStream, true, StandardCharsets.UTF_8);
+
+            // Create CommandLine with stdout to stdout socket, stderr to command socket
+            CommandLine cmd = new CommandLine(this)
+                .setOut(stdoutWriter)   // Clean output goes to stdout socket
+                .setErr(stderrWriter);  // Errors go to command socket
+
+            return cmd.execute(args);
+
+        } finally {
+            // Remove socket appender (but don't stop it - stopping closes the stream)
+            rootLogger.detachAppender(socketAppender);
+            // Flush outputs after detaching appender
+            if (stdoutWriter != null) {
+                stdoutWriter.flush();
+            }
+            if (stderrWriter != null) {
+                stderrWriter.flush();
+            }
+            try {
+                stdoutStream.flush();
+                stderrStream.flush();
+            } catch (Exception e) {
+                // Ignore flush errors
+            }
+        }
+    }
+
+    /**
+     * Creates a logback appender that writes to the socket output stream.
+     * Uses ThresholdFilter to control log level based on verbose flag.
+     *
+     * @param outStream the output stream to write to
+     * @param verbose   if true, show INFO and above; if false, show WARN and above
+     * @return the configured appender
+     */
+    private OutputStreamAppender<ILoggingEvent> createSocketAppender(OutputStream outStream, boolean verbose) {
+        LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
+
+        PatternLayoutEncoder encoder = new PatternLayoutEncoder();
+        encoder.setContext(context);
+        // Simple format for logs: just the message (no logger prefix needed anymore)
+        encoder.setPattern("%msg%n");
+        encoder.start();
+
+        // Create ThresholdFilter to control log level
+        ch.qos.logback.classic.filter.ThresholdFilter filter = new ch.qos.logback.classic.filter.ThresholdFilter();
+        filter.setLevel(verbose ? "INFO" : "WARN");
+        filter.setContext(context);
+        filter.start();
+
+        OutputStreamAppender<ILoggingEvent> appender = new OutputStreamAppender<>();
+        appender.setContext(context);
+        appender.setEncoder(encoder);
+        appender.setOutputStream(outStream);
+        appender.addFilter(filter);
+        appender.start();
+
+        return appender;
+    }
+
+    /**
+     * Parses command line arguments from a string, respecting quoted strings.
+     */
+    private String[] parseArgs(String line) {
+        java.util.List<String> args = new java.util.ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        boolean inQuotes = false;
+        char quoteChar = 0;
+        boolean escaped = false;
+
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+
+            if (escaped) {
+                current.append(c);
+                escaped = false;
+            } else if (c == '\\') {
+                escaped = true;
+            } else if (!inQuotes && (c == '"' || c == '\'')) {
+                inQuotes = true;
+                quoteChar = c;
+            } else if (inQuotes && c == quoteChar) {
+                inQuotes = false;
+                quoteChar = 0;
+            } else if (!inQuotes && Character.isWhitespace(c)) {
+                if (current.length() > 0) {
+                    args.add(current.toString());
+                    current = new StringBuilder();
+                }
+            } else {
+                current.append(c);
+            }
+        }
+
+        if (current.length() > 0) {
+            args.add(current.toString());
+        }
+
+        return args.toArray(new String[0]);
+    }
+
+    /**
+     * Loads all models.
+     */
+    private void loadModels() {
+        LOG.info("Loading models...");
+
+        // Register schemas
+        modelSchemaRegistry.registerPlainSchema(EsmModelSchema.getInstance());
+        modelSchemaRegistry.registerPlainSchema(PsmModelSchema.getInstance());
+        modelSchemaRegistry.registerPlainSchema(AsmModelSchema.getInstance());
+        modelSchemaRegistry.registerPlainSchema(RdbmsModelSchema.getInstance());
+        modelSchemaRegistry.registerPlainSchema(UiModelSchema.getInstance());
+
+        // Check for dirty file (crash recovery)
+        Path dirtyPath = PersistenceThread.computeDirtyFilePath(modelPath);
+        Path loadPath = modelPath;
+        if (Files.exists(dirtyPath)) {
+            LOG.info("Found dirty file - recovering from: {}", dirtyPath);
+            loadPath = dirtyPath;
+        }
+
+        // Load ESM
+        loadEsmModel(loadPath);
+
+        // Set up lazy loading for other models
+        setupLazyLoading();
+
+        // Create GraphQL schema
+        crossModelSchema = new CrossModelSchema(modelSchemaRegistry);
+
+        // Set up transformation tracer
+        setupTracer();
+
+        LOG.info("Models loaded. Registered: {}", modelSchemaRegistry.getRegisteredModelTypes());
+    }
+
+    /**
+     * Sets up the transformation tracer for cross-model tracing queries.
+     */
+    private void setupTracer() {
+        // Derive project name from ESM model filename (e.g., "rackinspect.model" -> "rackinspect")
+        String modelFileName = modelPath.getFileName().toString();
+        String projectName = modelFileName
+                .replace(".model", "");
+
+        // Derived models are in application/model/target/generated-resources/model/
+        // ESM model is in ~/rackinspect/model/rackinspect.model
+        // Derived models are in ~/rackinspect/application/model/target/generated-resources/model/
+        Path projectRoot = modelPath.getParent().getParent();
+        if (projectRoot == null) {
+            LOG.debug("Cannot set up tracer: unable to determine project root from model path");
+            return;
+        }
+
+        Path derivedModelsPath = projectRoot.resolve("application/model/target/generated-resources/model");
+        if (!Files.isDirectory(derivedModelsPath)) {
+            LOG.debug("Cannot set up tracer: derived models directory does not exist: {}", derivedModelsPath);
+            return;
+        }
+
+        try {
+            ModelTransformationTracer tracer = new ModelTransformationTracer(modelSchemaRegistry);
+
+            // Always set the tracer so the 'trace' field exists in the schema
+            // Traces will be loaded on demand when first queried
+            crossModelSchema.setTracer(tracer);
+            LOG.info("Transformation tracer configured (traces will load on first query)");
+        } catch (Exception e) {
+            LOG.warn("Failed to set up transformation tracer: {}", e.getMessage());
+            LOG.debug("Tracer setup error:", e);
+        }
+    }
+
+    /**
+     * Exports the GraphQL schema to .judo-schema.graphql file for agent documentation.
+     * The schema file is written to the model directory next to the model file.
+     * <p>
+     * This method is idempotent - it only exports once. Subsequent calls are no-ops.
+     * <p>
+     * NOTE: This method triggers lazy loading of all registered models because
+     * building the GraphQL schema requires iterating through OperationsProviders
+     * for each model type to create type-specific queries.
+     */
+    public void exportSchemaFile() {
+        // Only export once
+        if (!schemaExported.compareAndSet(false, true)) {
+            LOG.debug("Schema already exported, skipping");
+            return;
+        }
+
+        try {
+            // Get the model directory (parent of the model file)
+            Path schemaFile = modelPath.getParent().resolve(".judo-schema.graphql");
+
+            // Use SchemaPrinter to generate SDL
+            // NOTE: This triggers lazy loading of all models!
+            SchemaPrinter printer = new SchemaPrinter();
+            String schemaText = printer.print(crossModelSchema.getSchema());
+
+            // Add header comments
+            StringBuilder output = new StringBuilder();
+            output.append("# JUDO Model CLI GraphQL Schema\n");
+            output.append("# Generated: ").append(java.time.LocalDateTime.now()).append("\n");
+            output.append("# Model: ").append(modelPath.getFileName()).append("\n");
+            output.append("#\n");
+            output.append("# This schema provides type-specific queries for all loaded JUDO models.\n");
+            output.append("# Use _modelInfo(model: \"esm\") query for runtime type discovery.\n");
+            output.append("#\n");
+            output.append("# Available models: ").append(String.join(", ", modelSchemaRegistry.getRegisteredModelTypes())).append("\n");
+            output.append("#\n\n");
+            output.append(schemaText);
+
+            // Write to file
+            Files.writeString(schemaFile, output.toString(), StandardCharsets.UTF_8);
+            LOG.info("GraphQL schema exported to: {}", schemaFile);
+        } catch (Exception e) {
+            LOG.warn("Failed to export GraphQL schema file: {}", e.getMessage());
+            LOG.debug("Schema export error:", e);
+            // Reset flag so it can be retried
+            schemaExported.set(false);
+        }
+    }
+
+    /**
+     * Exports the GraphQL schema if it hasn't been exported yet.
+     * Safe to call repeatedly - only exports once.
+     * <p>
+     * Typical usage: Call this after GraphQL queries to ensure the schema file
+     * exists for agent documentation.
+     */
+    public void exportSchemaIfNeeded() {
+        if (!schemaExported.get()) {
+            exportSchemaFile();
+        }
+    }
+
+    private void loadEsmModel(Path path) {
+        try {
+            LOG.info("Loading ESM model from: {}", path);
+
+            loadedEsmModel = EsmModel.loadEsmModel(
+                EsmModel.LoadArguments.esmLoadArgumentsBuilder()
+                    .file(path.toFile())
+                    .validateModel(false)
+                    .build()
+            );
+
+            resourceSet = loadedEsmModel.getResourceSet();
+            EsmModelSchema.setSharedModel(loadedEsmModel);
+            modelSchemaRegistry.bind("esm", resourceSet);
+
+            LOG.info("ESM model loaded");
+        } catch (Exception e) {
+            LOG.error("Failed to load ESM model: {}", e.getMessage());
+            throw new RuntimeException("Failed to load ESM model", e);
+        }
+    }
+
+    private void setupLazyLoading() {
+        // Derived models are in application/model/target/generated-resources/model/
+        // relative to project root (where ./model/ directory is)
+        Path projectRoot = modelPath.getParent() != null ? modelPath.getParent().getParent() : null;
+        if (projectRoot == null) return;
+
+        Path derivedModelsDir = projectRoot.resolve("application/model/target/generated-resources/model");
+        Path frontendModelsDir = projectRoot.resolve("application/frontend-react/model");
+
+        modelSchemaRegistry.setLazyLoader("psm", () -> {
+            try {
+                loadDerivedModel(derivedModelsDir, "-psm.model", "psm");
+            } catch (Exception e) {
+                LOG.warn("Could not load PSM model: {}", e.getMessage());
+            }
+        });
+        modelSchemaRegistry.setLazyLoader("asm", () -> {
+            try {
+                loadDerivedModel(derivedModelsDir, "-asm.model", "asm");
+            } catch (Exception e) {
+                LOG.warn("Could not load ASM model: {}", e.getMessage());
+            }
+        });
+        modelSchemaRegistry.setLazyLoader("rdbms", () -> {
+            try {
+                loadDerivedModel(derivedModelsDir, "-rdbms_" + dbProvider + ".model", "rdbms");
+            } catch (Exception e) {
+                LOG.warn("Could not load RDBMS model: {}", e.getMessage());
+            }
+        });
+        modelSchemaRegistry.setLazyLoader("ui", () -> {
+            try {
+                // UI model can be in frontend-react/model or derived models dir
+                if (Files.isDirectory(frontendModelsDir)) {
+                    loadDerivedModel(frontendModelsDir, "-ui.model", "ui");
+                } else {
+                    loadDerivedModel(derivedModelsDir, "-ui.model", "ui");
+                }
+            } catch (Exception e) {
+                LOG.warn("Could not load UI model: {}", e.getMessage());
+            }
+        });
+    }
+
+    private void loadDerivedModel(Path dir, String suffix, String type) {
+        try {
+            File[] files = dir.toFile().listFiles((d, name) -> name.contains(suffix) && name.endsWith(".model"));
+            if (files == null || files.length == 0) return;
+
+            File file = files[0];
+            LOG.info("Loading {} model from: {}", type, file);
+
+            switch (type) {
+                case "psm" -> {
+                    PsmModel model = PsmModel.loadPsmModel(
+                        PsmModel.LoadArguments.psmLoadArgumentsBuilder().file(file).validateModel(false).build());
+                    PsmModelSchema.setSharedModel(model);
+                    modelSchemaRegistry.bind("psm", model.getResourceSet());
+                }
+                case "asm" -> {
+                    AsmModel model = AsmModel.loadAsmModel(
+                        AsmModel.LoadArguments.asmLoadArgumentsBuilder().file(file).validateModel(false).build());
+                    AsmModelSchema.setSharedModel(model);
+                    modelSchemaRegistry.bind("asm", model.getResourceSet());
+                }
+                case "rdbms" -> {
+                    registerRdbmsPackages();
+                    RdbmsModel model = RdbmsModel.loadRdbmsModel(
+                        RdbmsModel.LoadArguments.rdbmsLoadArgumentsBuilder().file(file).validateModel(false).build());
+                    RdbmsModelSchema.setSharedModel(model);
+                    modelSchemaRegistry.bind("rdbms", model.getResourceSet());
+                }
+                case "ui" -> {
+                    String name = file.getName().replace("-ui.model", "");
+                    UiModel model = UiModel.loadUiModel(
+                        UiModel.LoadArguments.uiLoadArgumentsBuilder().file(file).name(name).validateModel(false).build());
+                    UiModelSchema.setSharedModel(model);
+                    modelSchemaRegistry.bind("ui", model.getResourceSet());
+                }
+            }
+
+            // Register file path for watching - when regenerated, model will be invalidated
+            modelSchemaRegistry.registerFilePath(type, file.toPath());
+
+        } catch (Exception e) {
+            LOG.debug("Failed to load {} model: {}", type, e.getMessage());
+        }
+    }
+
+    private void registerRdbmsPackages() {
+        org.eclipse.emf.ecore.EPackage.Registry.INSTANCE.put(
+            hu.blackbelt.judo.meta.rdbmsNameMapping.RdbmsNameMappingPackage.eINSTANCE.getNsURI(),
+            hu.blackbelt.judo.meta.rdbmsNameMapping.RdbmsNameMappingPackage.eINSTANCE);
+        org.eclipse.emf.ecore.EPackage.Registry.INSTANCE.put(
+            hu.blackbelt.judo.meta.rdbmsDataTypes.RdbmsDataTypesPackage.eINSTANCE.getNsURI(),
+            hu.blackbelt.judo.meta.rdbmsDataTypes.RdbmsDataTypesPackage.eINSTANCE);
+        org.eclipse.emf.ecore.EPackage.Registry.INSTANCE.put(
+            hu.blackbelt.judo.meta.rdbmsRules.RdbmsRulesPackage.eINSTANCE.getNsURI(),
+            hu.blackbelt.judo.meta.rdbmsRules.RdbmsRulesPackage.eINSTANCE);
+    }
+
+    private void writeSessionFiles() throws IOException {
+        long pid = ProcessHandle.current().pid();
+        SessionMetadata metadata = SessionMetadata.builder()
+            .modelPath(modelPath.toAbsolutePath().toString())
+            .port(actualPort)
+            .stdoutPort(stdoutPort)
+            .pid(pid)
+            .timestamp(System.currentTimeMillis())
+            .build();
+
+        ServerManager.writeSession(modelPath, metadata);
+        LOG.debug("Session written to: {}", ServerManager.getSessionDir(modelPath));
+    }
+
+    private void startDaemonComponents() {
+        // File watcher for ESM model
+        fileWatcher = new FileWatcher(modelPath, this::onFileChanged);
+        try {
+            fileWatcher.start();
+        } catch (IOException e) {
+            LOG.warn("Failed to start file watcher: {}", e.getMessage());
+        }
+
+        // Derived model watcher - watches for regenerated PSM/ASM/RDBMS/UI models
+        Path projectRoot = modelPath.getParent() != null ? modelPath.getParent().getParent() : null;
+        if (projectRoot != null) {
+            Path derivedModelsDir = projectRoot.resolve("application/model/target/generated-resources/model");
+            if (Files.isDirectory(derivedModelsDir)) {
+                derivedModelWatcher = new DerivedModelWatcher(derivedModelsDir, modelSchemaRegistry);
+                try {
+                    derivedModelWatcher.start();
+                } catch (IOException e) {
+                    LOG.warn("Failed to start derived model watcher: {}", e.getMessage());
+                }
+            }
+        }
+
+        // Persistence thread
+        if (resourceSet != null) {
+            persistenceThread = new PersistenceThread(resourceSet, modelPath, modelLock);
+            persistenceThread.start();
+        }
+    }
+
+    private void onFileChanged(Path path) {
+        LOG.info("External file change detected: {}", path);
+        modelLock.lock();
+        try {
+            if (persistenceThread != null) {
+                persistenceThread.clearDirty();
+                persistenceThread.deleteDirtyFile();
+            }
+            loadEsmModel(modelPath);
+            LOG.warn("Model reloaded. Unsaved changes were discarded.");
+        } finally {
+            modelLock.unlock();
+        }
+    }
+
+    private void cleanup() {
+        LOG.info("Shutting down server...");
+        running.set(false);
+
+        // Stop accepting new connections
+        if (serverSocket != null && !serverSocket.isClosed()) {
+            try { serverSocket.close(); } catch (IOException e) { /* ignore */ }
+        }
+        if (stdoutServerSocket != null && !stdoutServerSocket.isClosed()) {
+            try { stdoutServerSocket.close(); } catch (IOException e) { /* ignore */ }
+        }
+
+        // Wait for in-flight client requests to complete BEFORE persisting
+        // This ensures any mutations in progress are captured in the final persist
+        if (clientExecutor != null) {
+            clientExecutor.shutdown();
+            try {
+                clientExecutor.awaitTermination(5, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                clientExecutor.shutdownNow();
+            }
+        }
+
+        // Now safe to persist and stop - all clients have finished
+        if (fileWatcher != null) fileWatcher.stop();
+        if (derivedModelWatcher != null) derivedModelWatcher.stop();
+        if (persistenceThread != null) {
+            persistenceThread.forcePersist();
+            persistenceThread.stop();
+        }
+        ServerManager.cleanupSession(modelPath);
+        modelSchemaRegistry.unbindAll();
+
+        LOG.info("Server stopped");
+    }
+
+    private static void configureLogging(boolean verbose) {
+        ch.qos.logback.classic.Logger rootLogger =
+            (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
+        rootLogger.setLevel(verbose ? Level.DEBUG : Level.INFO);
+    }
+
+    public static JudoModelServer getInstance() { return instance; }
+    public ModelSchemaRegistry getModelSchemaRegistry() { return modelSchemaRegistry; }
+    public EsmModel getLoadedEsmModel() { return loadedEsmModel; }
+    public CrossModelSchema getCrossModelSchema() { return crossModelSchema; }
+    public ReentrantLock getModelLock() { return modelLock; }
+    public PersistenceThread getPersistenceThread() { return persistenceThread; }
+    public Path getModelPath() { return modelPath; }
+    public int getPort() { return actualPort; }
+    public boolean isVerbose() { return verbose; }
+
+    public void markDirty() {
+        if (persistenceThread != null) persistenceThread.markDirty();
+    }
+
+    public boolean isDirty() {
+        return persistenceThread != null && persistenceThread.isDirty();
+    }
+
+    /**
+     * Reloads the ESM model from the original file.
+     */
+    public void reloadModel() {
+        loadEsmModel(modelPath);
+    }
+
+    /**
+     * Requests a graceful shutdown of the server.
+     */
+    public void requestShutdown() {
+        shuttingDown.set(true);
+        running.set(false);
+    }
+}

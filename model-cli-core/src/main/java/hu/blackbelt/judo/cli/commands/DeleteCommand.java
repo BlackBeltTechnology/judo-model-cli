@@ -1,16 +1,19 @@
 package hu.blackbelt.judo.cli.commands;
 
-import hu.blackbelt.judo.cli.MainCommand;
-import hu.blackbelt.judo.cli.graphql.CrossModelSchema;
-import hu.blackbelt.judo.cli.graphql.ModelSchemaRegistry;
-import picocli.CommandLine.Command;
-import picocli.CommandLine.Option;
+import static hu.blackbelt.judo.cli.util.CommandUtils.escapeGraphQL;
+import static hu.blackbelt.judo.cli.util.CommandUtils.getSchemaRegistry;
+import static hu.blackbelt.judo.cli.util.CommandUtils.getServer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-
+import hu.blackbelt.judo.cli.graphql.CrossModelSchema;
+import hu.blackbelt.judo.cli.graphql.ModelSchemaRegistry;
 import java.util.concurrent.Callable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.Model.CommandSpec;
+import picocli.CommandLine.Option;
+import picocli.CommandLine.Spec;
 
 /**
  * Command for deleting ESM elements.
@@ -22,43 +25,39 @@ import org.slf4j.LoggerFactory;
 )
 public class DeleteCommand implements Callable<Integer> {
 
-    private static final Logger LOG = LoggerFactory.getLogger(DeleteCommand.class);
+    private static final Logger LOG = LoggerFactory.getLogger(
+        DeleteCommand.class
+    );
+
+    @Spec
+    CommandSpec spec;
 
     @Option(
-        names = {"--fqn", "-f"},
+        names = { "--fqn", "-f" },
         required = true,
         description = "Fully Qualified Name of the element to delete (e.g., demo::types::Person)"
     )
     private String fqn;
 
     @Option(
-        names = {"--force"},
+        names = { "--force" },
         description = "Force deletion even if the element is referenced by other elements"
     )
     private boolean force;
 
     @Option(
-        names = {"--recursive", "-r"},
-        description = "Recursively delete all contained elements"
-    )
-    private boolean recursive;
-
-    @Option(
-        names = {"--dry-run"},
+        names = { "--dry-run" },
         description = "Validate the operation without actually deleting the element"
     )
     private boolean dryRun;
 
     @Option(
-        names = {"--quiet", "-q"},
+        names = { "--quiet", "-q" },
         description = "Only output success/failure (no details)"
     )
     private boolean quiet;
 
-    @Option(
-        names = {"--yes", "-y"},
-        description = "Skip confirmation prompt"
-    )
+    @Option(names = { "--yes", "-y" }, description = "Skip confirmation prompt")
     private boolean skipConfirmation;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -75,7 +74,9 @@ public class DeleteCommand implements Callable<Integer> {
             // Get the schema registry
             ModelSchemaRegistry registry = getSchemaRegistry();
             if (registry == null || !registry.hasSchema("esm")) {
-                LOG.error("ESM model is not loaded. Please ensure the ESM model is available.");
+                LOG.error(
+                    "ESM model is not loaded. Please ensure the ESM model is available."
+                );
                 return 1;
             }
 
@@ -83,7 +84,6 @@ public class DeleteCommand implements Callable<Integer> {
                 LOG.info("Dry run - would delete:");
                 LOG.info("  FQN: {}", fqn);
                 LOG.info("  Force: {}", force);
-                LOG.info("  Recursive: {}", recursive);
                 return 0;
             }
 
@@ -106,11 +106,11 @@ public class DeleteCommand implements Callable<Integer> {
                 if (data != null && data.has("delete")) {
                     var success = data.get("delete").get("success");
                     if (success != null && success.asBoolean()) {
-                        LOG.info("OK");
+                        spec.commandLine().getOut().println("OK");
                     }
                 }
             } else {
-                LOG.info(result);
+                spec.commandLine().getOut().println(result);
             }
 
             // Check for errors
@@ -127,7 +127,6 @@ public class DeleteCommand implements Callable<Integer> {
             }
 
             return 0;
-
         } catch (Exception e) {
             LOG.error("Delete failed: {}", e.getMessage());
             LOG.debug("Stack trace:", e);
@@ -136,45 +135,19 @@ public class DeleteCommand implements Callable<Integer> {
     }
 
     /**
-     * Gets the server instance.
-     */
-    private MainCommand getServer() {
-        MainCommand server = MainCommand.getInstance();
-        if (server == null) {
-            throw new IllegalStateException("Server not running");
-        }
-        return server;
-    }
-
-    /**
-     * Gets the ModelSchemaRegistry from the server.
-     */
-    private ModelSchemaRegistry getSchemaRegistry() {
-        MainCommand server = MainCommand.getInstance();
-        if (server != null) {
-            return server.getModelSchemaRegistry();
-        }
-        return new ModelSchemaRegistry();
-    }
-
-    /**
      * Builds the GraphQL delete mutation.
      */
     private String buildDeleteMutation() {
         StringBuilder mutation = new StringBuilder();
-        mutation.append("mutation { delete(fqn: \"").append(escapeGraphQL(fqn)).append("\"");
+        mutation
+            .append("mutation { delete(fqn: \"")
+            .append(escapeGraphQL(fqn))
+            .append("\"");
         if (force) {
             mutation.append(", force: true");
         }
         mutation.append(") { success deletedFqn message } }");
         return mutation.toString();
-    }
-
-    /**
-     * Escapes special characters for GraphQL strings.
-     */
-    private String escapeGraphQL(String value) {
-        return value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     /**
@@ -193,15 +166,6 @@ public class DeleteCommand implements Callable<Integer> {
      */
     public boolean isForce() {
         return force;
-    }
-
-    /**
-     * Checks if recursive deletion is enabled.
-     *
-     * @return true if recursive
-     */
-    public boolean isRecursive() {
-        return recursive;
     }
 
     /**

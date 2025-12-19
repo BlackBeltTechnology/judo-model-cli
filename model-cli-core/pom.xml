@@ -7,22 +7,21 @@
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
-        <groupId>hu.blackbelt.judo</groupId>
-        <artifactId>judo-model-cli-parent</artifactId>
-        <version>1.0.0-SNAPSHOT</version>
+        <groupId>hu.blackbelt.judo.cli</groupId>
+        <artifactId>judo-model-cli</artifactId>
+        <version>${revision}</version>
     </parent>
 
-    <artifactId>judo-model-cli</artifactId>
+    <artifactId>judo-model-cli-core</artifactId>
     <packaging>jar</packaging>
     <name>Judo :: Model :: CLI :: Core</name>
     <description>Unified CLI for JUDO model operations with cross-model querying</description>
 
     <dependencies>
-        <!-- API module -->
+        <!-- API module (from separate repo) -->
         <dependency>
-            <groupId>hu.blackbelt.judo</groupId>
+            <groupId>hu.blackbelt.judo.cli</groupId>
             <artifactId>judo-model-cli-api</artifactId>
-            <version>${project.version}</version>
         </dependency>
 
         <!-- Picocli for CLI framework -->
@@ -80,6 +79,11 @@
             <groupId>com.graphql-java</groupId>
             <artifactId>graphql-java</artifactId>
         </dependency>
+        <dependency>
+            <groupId>com.graphql-java</groupId>
+            <artifactId>graphql-java-extended-scalars</artifactId>
+            <version>22.0</version>
+        </dependency>
 
         <!-- Guava failureaccess (required for guava cache) -->
         <dependency>
@@ -110,17 +114,6 @@
             <artifactId>hu.blackbelt.judo.meta.ui.model</artifactId>
         </dependency>
 
-        <!-- Test dependencies -->
-        <dependency>
-            <groupId>org.junit.jupiter</groupId>
-            <artifactId>junit-jupiter-api</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.junit.jupiter</groupId>
-            <artifactId>junit-jupiter-engine</artifactId>
-            <scope>test</scope>
-        </dependency>
     </dependencies>
 
     <build>
@@ -134,7 +127,7 @@
                         <path>
                             <groupId>info.picocli</groupId>
                             <artifactId>picocli-codegen</artifactId>
-                            <version>${picocli.version}</version>
+                            <version>${picocli-version}</version>
                         </path>
                     </annotationProcessorPaths>
                     <compilerArgs>
@@ -164,7 +157,7 @@
                         <configuration>
                             <transformers>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
-                                    <mainClass>hu.blackbelt.judo.cli.JudoModelCli</mainClass>
+                                    <mainClass>hu.blackbelt.judo.cli.JudoModelClient</mainClass>
                                 </transformer>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
                             </transformers>
@@ -194,7 +187,7 @@
                 <configuration>
                     <archive>
                         <manifest>
-                            <mainClass>hu.blackbelt.judo.cli.JudoModelCli</mainClass>
+                            <mainClass>hu.blackbelt.judo.cli.JudoModelClient</mainClass>
                             <addDefaultImplementationEntries>true</addDefaultImplementationEntries>
                         </manifest>
                     </archive>

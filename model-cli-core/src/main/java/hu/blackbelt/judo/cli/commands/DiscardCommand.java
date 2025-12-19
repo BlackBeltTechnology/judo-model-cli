@@ -1,6 +1,6 @@
 package hu.blackbelt.judo.cli.commands;
 
-import hu.blackbelt.judo.cli.MainCommand;
+import hu.blackbelt.judo.cli.JudoModelServer;
 import hu.blackbelt.judo.cli.daemon.PersistenceThread;
 import java.util.concurrent.Callable;
 import org.slf4j.Logger;
@@ -18,17 +18,19 @@ import picocli.CommandLine.Option;
 )
 public class DiscardCommand implements Callable<Integer> {
 
-    private static final Logger LOG = LoggerFactory.getLogger(DiscardCommand.class);
+    private static final Logger LOG = LoggerFactory.getLogger(
+        DiscardCommand.class
+    );
 
     @Option(
-        names = {"-f", "--force"},
+        names = { "-f", "--force" },
         description = "Skip confirmation prompt"
     )
     private boolean force;
 
     @Override
     public Integer call() {
-        MainCommand server = MainCommand.getInstance();
+        JudoModelServer server = JudoModelServer.getInstance();
         if (server == null) {
             LOG.error("Server not initialized");
             return 1;
@@ -61,9 +63,11 @@ public class DiscardCommand implements Callable<Integer> {
             persistence.clearDirty();
             persistence.deleteDirtyFile();
 
-            LOG.info("Changes discarded, model reloaded from: {}", server.getModelPath());
+            LOG.info(
+                "Changes discarded, model reloaded from: {}",
+                server.getModelPath()
+            );
             return 0;
-
         } catch (Exception e) {
             LOG.error("Failed to discard changes: {}", e.getMessage());
             return 1;

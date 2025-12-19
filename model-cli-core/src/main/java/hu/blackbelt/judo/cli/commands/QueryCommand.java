@@ -1,6 +1,8 @@
 package hu.blackbelt.judo.cli.commands;
 
-import hu.blackbelt.judo.cli.MainCommand;
+import static hu.blackbelt.judo.cli.util.CommandUtils.escapeGraphQL;
+
+import hu.blackbelt.judo.cli.JudoModelServer;
 import hu.blackbelt.judo.cli.graphql.CrossModelSchema;
 import hu.blackbelt.judo.cli.graphql.ModelSchemaRegistry;
 import java.util.List;
@@ -10,8 +12,10 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import picocli.CommandLine.Command;
+import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
+import picocli.CommandLine.Spec;
 
 /**
  * Command for executing simple query syntax against JUDO models.
@@ -23,7 +27,12 @@ import picocli.CommandLine.Parameters;
 )
 public class QueryCommand implements Callable<Integer> {
 
-    private static final Logger LOG = LoggerFactory.getLogger(QueryCommand.class);
+    private static final Logger LOG = LoggerFactory.getLogger(
+        QueryCommand.class
+    );
+
+    @Spec
+    CommandSpec spec;
 
     @Parameters(
         index = "0",
@@ -45,60 +54,60 @@ public class QueryCommand implements Callable<Integer> {
     )
     private Map<String, String> whereConditions;
 
-    @Option(
-        names = { "--count" },
-        description = "Only return the count of matching elements"
-    )
-    private boolean countOnly;
-
-    @Option(
-        names = { "--limit", "-l" },
-        description = "Limit the number of results"
-    )
-    private Integer limit;
-
-    @Option(
-        names = { "--offset", "-o" },
-        description = "Skip the first N results"
-    )
-    private Integer offset;
-
     @Override
     public Integer call() {
         try {
             // Parse the target
             QueryTarget queryTarget = parseTarget(target);
 
-            // Get the schema registry from the server
-            ModelSchemaRegistry registry = getSchemaRegistry();
-            if (registry == null || registry.isEmpty()) {
-                LOG.error("No model schemas available. Please ensure models are loaded before querying.");
+            // Get the server's CrossModelSchema (includes tracer if available)
+            JudoModelServer server = JudoModelServer.getInstance();
+            if (server == null) {
+                LOG.error(
+                    "Server not initialized. Please ensure the server is running."
+                );
                 return 1;
             }
+
+            CrossModelSchema schema = server.getCrossModelSchema();
+            if (schema == null) {
+                LOG.error(
+                    "No model schemas available. Please ensure models are loaded before querying."
+                );
+                return 1;
+            }
+
+            ModelSchemaRegistry registry = server.getModelSchemaRegistry();
 
             // Check if the requested model type is available
             String modelType = queryTarget.modelType;
             if (!registry.hasSchema(modelType)) {
                 LOG.error("Model type '{}' is not available.", modelType);
-                LOG.info("Available model types: {}", String.join(", ", registry.getRegisteredModelTypes()));
+                LOG.info(
+                    "Available model types: {}",
+                    String.join(", ", registry.getRegisteredModelTypes())
+                );
 
                 if (!modelType.equals("esm")) {
-                    LOG.info("Note: Non-ESM models (PSM, ASM, RDBMS, UI) are only available after building.");
+                    LOG.info(
+                        "Note: Non-ESM models (PSM, ASM, RDBMS, UI) are only available after building."
+                    );
                 }
                 return 1;
             }
 
-            // Build and execute GraphQL query
-            CrossModelSchema schema = new CrossModelSchema(registry);
+            // Use server's CrossModelSchema (already has registry and tracer)
             String graphqlQuery = buildGraphQLQuery(queryTarget);
             String result = schema.execute(graphqlQuery);
-            LOG.info(result);
+            spec.commandLine().getOut().println(result);
 
             return 0;
         } catch (IllegalArgumentException e) {
             LOG.error("Query parse error: {}", e.getMessage());
             LOG.info("Expected format: model:package:Type");
-            LOG.info("Examples: esm:structure:EntityType, psm:structure:EntityType, rdbms:rdbms:RdbmsTable");
+            LOG.info(
+                "Examples: esm:structure:EntityType, psm:structure:EntityType, rdbms:rdbms:RdbmsTable"
+            );
             return 1;
         } catch (Exception e) {
             LOG.error("Query execution error: {}", e.getMessage());
@@ -121,14 +130,22 @@ public class QueryCommand implements Callable<Integer> {
         graphql.append(queryTarget.modelType).append(" { ");
 
         // Elements query with type filter
-        graphql.append("elements(type: \"").append(queryTarget.typeName).append("\"");
+        graphql
+            .append("elements(type: \"")
+            .append(queryTarget.typeName)
+            .append("\"");
 
         // Add filter if where conditions are provided
         if (whereConditions != null && !whereConditions.isEmpty()) {
-            String filter = whereConditions.entrySet().stream()
+            String filter = whereConditions
+                .entrySet()
+                .stream()
                 .map(e -> e.getKey() + "=" + e.getValue())
                 .collect(Collectors.joining(", "));
-            graphql.append(", filter: \"").append(escapeGraphQLString(filter)).append("\"");
+            graphql
+                .append(", filter: \"")
+                .append(escapeGraphQL(filter))
+                .append("\"");
         }
 
         graphql.append(") { ");
@@ -144,13 +161,6 @@ public class QueryCommand implements Callable<Integer> {
         graphql.append(" } } }");
 
         return graphql.toString();
-    }
-
-    /**
-     * Escapes special characters in a GraphQL string value.
-     */
-    private String escapeGraphQLString(String value) {
-        return value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     /**
@@ -189,17 +199,6 @@ public class QueryCommand implements Callable<Integer> {
     }
 
     /**
-     * Gets the ModelSchemaRegistry from the server.
-     */
-    private ModelSchemaRegistry getSchemaRegistry() {
-        MainCommand server = MainCommand.getInstance();
-        if (server != null) {
-            return server.getModelSchemaRegistry();
-        }
-        return new ModelSchemaRegistry();
-    }
-
-    /**
      * Gets the query target.
      *
      * @return the target string
@@ -230,6 +229,7 @@ public class QueryCommand implements Callable<Integer> {
      * Simple record to hold parsed query target components.
      */
     private static class QueryTarget {
+
         final String modelType;
         final String packageName;
         final String typeName;

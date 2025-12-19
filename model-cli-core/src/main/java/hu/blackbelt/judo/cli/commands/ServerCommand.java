@@ -3,7 +3,7 @@ package hu.blackbelt.judo.cli.commands;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import hu.blackbelt.judo.cli.MainCommand;
+import hu.blackbelt.judo.cli.JudoModelServer;
 import hu.blackbelt.judo.cli.daemon.PersistenceThread;
 import java.util.concurrent.Callable;
 import org.slf4j.Logger;
@@ -22,14 +22,21 @@ import picocli.CommandLine.Option;
     subcommands = {
         ServerCommand.StatusCommand.class,
         ServerCommand.StopCommand.class,
-        CommandLine.HelpCommand.class
+        CommandLine.HelpCommand.class,
     }
 )
 public class ServerCommand implements Callable<Integer> {
 
+    private static final Logger LOG = LoggerFactory.getLogger(
+        ServerCommand.class
+    );
+
     @Override
     public Integer call() {
-        CommandLine.usage(this, System.out);
+        // Show help - picocli will handle this via mixinStandardHelpOptions
+        LOG.info("Usage: server <command>");
+        LOG.info("Commands: status, stop");
+        LOG.info("Run 'server --help' for more information.");
         return 0;
     }
 
@@ -43,20 +50,20 @@ public class ServerCommand implements Callable<Integer> {
     )
     public static class StatusCommand implements Callable<Integer> {
 
-        private static final Logger LOG = LoggerFactory.getLogger(StatusCommand.class);
+        private static final Logger LOG = LoggerFactory.getLogger(
+            StatusCommand.class
+        );
 
-        @Option(
-            names = {"--json"},
-            description = "Output as JSON"
-        )
+        @Option(names = { "--json" }, description = "Output as JSON")
         private boolean jsonOutput;
 
-        private final ObjectMapper objectMapper = new ObjectMapper()
-            .enable(SerializationFeature.INDENT_OUTPUT);
+        private final ObjectMapper objectMapper = new ObjectMapper().enable(
+            SerializationFeature.INDENT_OUTPUT
+        );
 
         @Override
         public Integer call() {
-            MainCommand server = MainCommand.getInstance();
+            JudoModelServer server = JudoModelServer.getInstance();
             if (server == null) {
                 if (jsonOutput) {
                     LOG.info("{{\"running\": false}}");
@@ -68,8 +75,9 @@ public class ServerCommand implements Callable<Integer> {
 
             PersistenceThread persistence = server.getPersistenceThread();
             // Unsaved = pending changes in memory OR changes already written to .dirty file
-            boolean hasUnsavedChanges = persistence != null &&
-                    (persistence.isDirty() || persistence.dirtyFileExists());
+            boolean hasUnsavedChanges =
+                persistence != null &&
+                (persistence.isDirty() || persistence.dirtyFileExists());
 
             if (jsonOutput) {
                 ObjectNode json = objectMapper.createObjectNode();
@@ -78,7 +86,10 @@ public class ServerCommand implements Callable<Integer> {
                 json.put("modelPath", server.getModelPath().toString());
                 json.put("isDirty", hasUnsavedChanges);
                 if (persistence != null) {
-                    json.put("dirtyFilePath", persistence.getDirtyFilePath().toString());
+                    json.put(
+                        "dirtyFilePath",
+                        persistence.getDirtyFilePath().toString()
+                    );
                 }
                 try {
                     LOG.info(objectMapper.writeValueAsString(json));
@@ -94,9 +105,15 @@ public class ServerCommand implements Callable<Integer> {
                 LOG.info("Port:         {}", server.getPort());
                 LOG.info("Model Path:   {}", server.getModelPath());
                 LOG.info("");
-                LOG.info("Unsaved Changes: {}", hasUnsavedChanges ? "YES" : "no");
+                LOG.info(
+                    "Unsaved Changes: {}",
+                    hasUnsavedChanges ? "YES" : "no"
+                );
                 if (persistence != null) {
-                    LOG.info("Dirty File:      {}", persistence.getDirtyFilePath());
+                    LOG.info(
+                        "Dirty File:      {}",
+                        persistence.getDirtyFilePath()
+                    );
                 }
             }
 
@@ -114,17 +131,19 @@ public class ServerCommand implements Callable<Integer> {
     )
     public static class StopCommand implements Callable<Integer> {
 
-        private static final Logger LOG = LoggerFactory.getLogger(StopCommand.class);
+        private static final Logger LOG = LoggerFactory.getLogger(
+            StopCommand.class
+        );
 
         @Option(
-            names = {"-f", "--force"},
+            names = { "-f", "--force" },
             description = "Stop even if there are unsaved changes"
         )
         private boolean force;
 
         @Override
         public Integer call() {
-            MainCommand server = MainCommand.getInstance();
+            JudoModelServer server = JudoModelServer.getInstance();
             if (server == null) {
                 LOG.info("No server is running.");
                 return 0;
@@ -132,12 +151,15 @@ public class ServerCommand implements Callable<Integer> {
 
             PersistenceThread persistence = server.getPersistenceThread();
             // Unsaved = pending changes in memory OR changes already written to .dirty file
-            boolean hasUnsavedChanges = persistence != null &&
-                    (persistence.isDirty() || persistence.dirtyFileExists());
+            boolean hasUnsavedChanges =
+                persistence != null &&
+                (persistence.isDirty() || persistence.dirtyFileExists());
 
             // Check for unsaved changes unless --force is used
             if (!force && hasUnsavedChanges) {
-                LOG.warn("There are unsaved changes. Use --force to stop anyway, or 'save' first.");
+                LOG.warn(
+                    "There are unsaved changes. Use --force to stop anyway, or 'save' first."
+                );
                 return 1;
             }
 
