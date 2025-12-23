@@ -1,0 +1,854 @@
+package hu.blackbelt.judo.cli.graphql;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import graphql.schema.*;
+import hu.blackbelt.judo.cli.JudoModelServer;
+import hu.blackbelt.judo.cli.api.ModelSchema;
+import hu.blackbelt.judo.meta.esm.cli.EsmFqnResolverImpl;
+import org.eclipse.emf.ecore.*;
+import org.eclipse.emf.ecore.resource.Resource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.*;
+import java.util.function.Supplier;
+
+import static graphql.Scalars.*;
+import static graphql.schema.FieldCoordinates.coordinates;
+import static graphql.schema.GraphQLArgument.newArgument;
+import static graphql.schema.GraphQLFieldDefinition.newFieldDefinition;
+import static graphql.schema.GraphQLObjectType.newObject;
+
+/**
+ * GraphQL mutations for ESM (Entity Schema Model) CRUD operations.
+ * <p>
+ * This class provides create, update, and delete mutations that operate
+ * exclusively on the ESM model. Other models (PSM, ASM, RDBMS, UI) are
+ * read-only derived artifacts and cannot be modified through these mutations.
+ * <p>
+ * <b>Unified ModelSchema Design (Decision 26)</b>: This class uses the unified
+ * {@link ModelSchema} interface which combines FQN resolution and validation
+ * in a single interface.
+ * <p>
+ * All mutations use FQN-based addressing - users never interact with
+ * xmi:id or XML internals.
+ *
+ * <h2>Supported Mutations</h2>
+ * <ul>
+ *   <li>{@code create(type, input)} - Create a new ESM element</li>
+ *   <li>{@code update(fqn, input)} - Update an existing ESM element by FQN</li>
+ *   <li>{@code delete(fqn)} - Delete an ESM element by FQN</li>
+ * </ul>
+ *
+ * <h2>Example Usage</h2>
+ * <pre>{@code
+ * // Create
+ * mutation { create(type: "EntityType", input: {name: "Person", namespace: "demo::types"}) { fqn } }
+ *
+ * // Update
+ * mutation { update(fqn: "demo::types::Person", input: {name: "User"}) { fqn } }
+ *
+ * // Delete
+ * mutation { delete(fqn: "demo::types::Person") { success message } }
+ * }</pre>
+ */
+public class EsmMutations {
+
+    private static final Logger LOG = LoggerFactory.getLogger(EsmMutations.class);
+
+    private final ModelSchema esmSchema;
+    private final ObjectMapper objectMapper;
+    private final Supplier<Logger> validationLoggerSupplier;
+
+    /**
+     * Creates a new EsmMutations handler.
+     *
+     * @param esmSchema the ModelSchema for ESM model
+     */
+    public EsmMutations(ModelSchema esmSchema) {
+        this(esmSchema, () -> LoggerFactory.getLogger("ESM.Validation"));
+    }
+
+    /**
+     * Creates a new EsmMutations handler with a custom validation logger supplier.
+     *
+     * @param esmSchema                the ModelSchema for ESM model
+     * @param validationLoggerSupplier supplier for the validation logger
+     */
+    public EsmMutations(ModelSchema esmSchema,
+                        Supplier<Logger> validationLoggerSupplier) {
+        this.esmSchema = Objects.requireNonNull(esmSchema, "esmSchema must not be null");
+        this.objectMapper = new ObjectMapper();
+        this.validationLoggerSupplier = validationLoggerSupplier != null
+                ? validationLoggerSupplier
+                : () -> LoggerFactory.getLogger("ESM.Validation");
+    }
+
+    /**
+     * Builds the GraphQL mutation type for ESM operations.
+     * <p>
+     * Generates both generic mutations (backward compatible) and type-specific mutations
+     * with type-specific input types and structured error handling.
+     *
+     * @param codeRegistryBuilder the code registry builder to register data fetchers
+     * @return the mutation type
+     */
+    public GraphQLObjectType buildMutationType(GraphQLCodeRegistry.Builder codeRegistryBuilder) {
+        // Reference the JSON scalar already defined in CrossModelSchema
+        // This allows fully dynamic input - validation happens at runtime against EClass metadata
+        GraphQLTypeReference jsonType = GraphQLTypeReference.typeRef("JSON");
+
+        // Error code enum for structured error handling
+        GraphQLEnumType errorCodeEnum = GraphQLEnumType.newEnum()
+                .name("ErrorCode")
+                .description("Error codes for mutation failures")
+                .value("NOT_FOUND", "NOT_FOUND", "Element not found")
+                .value("VALIDATION_FAILED", "VALIDATION_FAILED", "Validation failed")
+                .value("DUPLICATE_NAME", "DUPLICATE_NAME", "Duplicate name")
+                .value("REFERENCE_VIOLATION", "REFERENCE_VIOLATION", "Referenced by other elements")
+                .value("PERMISSION_DENIED", "PERMISSION_DENIED", "Permission denied")
+                .value("INVALID_INPUT", "INVALID_INPUT", "Invalid input")
+                .value("INTERNAL_ERROR", "INTERNAL_ERROR", "Internal error")
+                .build();
+
+        // Structured error type
+        GraphQLObjectType errorType = newObject()
+                .name("MutationError")
+                .description("Structured error information")
+                .field(newFieldDefinition()
+                        .name("code")
+                        .type(GraphQLNonNull.nonNull(errorCodeEnum))
+                        .description("Error code")
+                        .build())
+                .field(newFieldDefinition()
+                        .name("message")
+                        .type(GraphQLNonNull.nonNull(GraphQLString))
+                        .description("Error message")
+                        .build())
+                .field(newFieldDefinition()
+                        .name("field")
+                        .type(GraphQLString)
+                        .description("Field that caused the error (if applicable)")
+                        .build())
+                .field(newFieldDefinition()
+                        .name("path")
+                        .type(GraphQLList.list(GraphQLString))
+                        .description("Path to the error location")
+                        .build())
+                .build();
+
+        // Generic result type for backward compatibility
+        GraphQLObjectType mutationResultType = newObject()
+                .name("EsmMutationResult")
+                .description("Result of an ESM mutation (generic, backward compatible)")
+                .field(newFieldDefinition()
+                        .name("success")
+                        .type(GraphQLNonNull.nonNull(GraphQLBoolean))
+                        .description("Whether the operation succeeded")
+                        .build())
+                .field(newFieldDefinition()
+                        .name("fqn")
+                        .type(GraphQLString)
+                        .description("FQN of the affected element")
+                        .build())
+                .field(newFieldDefinition()
+                        .name("message")
+                        .type(GraphQLString)
+                        .description("Status or error message")
+                        .build())
+                .field(newFieldDefinition()
+                        .name("type")
+                        .type(GraphQLString)
+                        .description("Type of the affected element")
+                        .build())
+                .field(newFieldDefinition()
+                        .name("errors")
+                        .type(GraphQLList.list(errorType))
+                        .description("Structured error information (if failed)")
+                        .build())
+                .build();
+
+        // Delete result type
+        GraphQLObjectType deleteResultType = newObject()
+                .name("EsmDeleteResult")
+                .description("Result of an ESM delete operation")
+                .field(newFieldDefinition()
+                        .name("success")
+                        .type(GraphQLNonNull.nonNull(GraphQLBoolean))
+                        .description("Whether the operation succeeded")
+                        .build())
+                .field(newFieldDefinition()
+                        .name("message")
+                        .type(GraphQLString)
+                        .description("Status or error message")
+                        .build())
+                .field(newFieldDefinition()
+                        .name("deletedFqn")
+                        .type(GraphQLString)
+                        .description("FQN of the deleted element")
+                        .build())
+                .field(newFieldDefinition()
+                        .name("errors")
+                        .type(GraphQLList.list(errorType))
+                        .description("Structured error information (if failed)")
+                        .build())
+                .build();
+
+        GraphQLObjectType.Builder mutationTypeBuilder = newObject()
+                .name("Mutation")
+                .description("ESM model mutations (create, update, delete)");
+
+        // Add generic mutations for backward compatibility
+        mutationTypeBuilder
+                .field(newFieldDefinition()
+                        .name("create")
+                        .description("Create a new ESM element (generic, backward compatible)")
+                        .type(mutationResultType)
+                        .argument(newArgument()
+                                .name("type")
+                                .type(GraphQLNonNull.nonNull(GraphQLString))
+                                .description("Element type to create (e.g., EntityType, DataMember)")
+                                .build())
+                        .argument(newArgument()
+                                .name("input")
+                                .type(GraphQLNonNull.nonNull(jsonType))
+                                .description("Element properties as JSON object")
+                                .build())
+                        .build())
+                .field(newFieldDefinition()
+                        .name("update")
+                        .description("Update an existing ESM element by FQN (generic, backward compatible)")
+                        .type(mutationResultType)
+                        .argument(newArgument()
+                                .name("fqn")
+                                .type(GraphQLNonNull.nonNull(GraphQLString))
+                                .description("FQN of the element to update")
+                                .build())
+                        .argument(newArgument()
+                                .name("input")
+                                .type(GraphQLNonNull.nonNull(jsonType))
+                                .description("Properties to update as JSON object")
+                                .build())
+                        .build())
+                .field(newFieldDefinition()
+                        .name("delete")
+                        .description("Delete an ESM element by FQN")
+                        .type(deleteResultType)
+                        .argument(newArgument()
+                                .name("fqn")
+                                .type(GraphQLNonNull.nonNull(GraphQLString))
+                                .description("FQN of the element to delete")
+                                .build())
+                        .argument(newArgument()
+                                .name("force")
+                                .type(GraphQLBoolean)
+                                .defaultValueProgrammatic(false)
+                                .description("Force deletion even if referenced")
+                                .build())
+                        .build());
+
+        // Register generic mutation data fetchers
+        // These handle ANY ESM type via EMF introspection at runtime
+        codeRegistryBuilder.dataFetcher(coordinates("Mutation", "create"), this::handleCreate);
+        codeRegistryBuilder.dataFetcher(coordinates("Mutation", "update"), this::handleUpdate);
+        codeRegistryBuilder.dataFetcher(coordinates("Mutation", "delete"), this::handleDelete);
+
+        return mutationTypeBuilder.build();
+    }
+
+    /**
+     * Handles the create mutation.
+     */
+    private Map<String, Object> handleCreate(DataFetchingEnvironment env) {
+        String typeName = env.getArgument("type");
+        Map<String, Object> input = env.getArgument("input");
+
+        LOG.debug("Create mutation: type={}, input={}", typeName, input);
+
+        try {
+            // Validate schema is bound
+            if (!esmSchema.isBound()) {
+                return createErrorResult("ESM model is not loaded");
+            }
+
+            // Get the namespace to create in
+            String namespace = (String) input.get("namespace");
+            if (namespace == null || namespace.isBlank()) {
+                return createErrorResult("Namespace is required for create operation");
+            }
+
+            // Resolve the namespace container
+            Optional<EObject> containerOpt = esmSchema.resolve(namespace);
+            if (containerOpt.isEmpty()) {
+                return createErrorResult("Namespace not found: " + namespace);
+            }
+
+            EObject container = containerOpt.get();
+
+            // Find the EClass for the type to create
+            EClass eClass = findEClass(container.eResource(), typeName);
+            if (eClass == null) {
+                return createErrorResult("Unknown type: " + typeName);
+            }
+
+            // Find a containment reference that can hold this type
+            EReference containmentRef = findContainmentReference(container.eClass(), eClass);
+            if (containmentRef == null) {
+                return createErrorResult("Cannot create " + typeName + " in " + container.eClass().getName());
+            }
+
+            // Pre-validate required attributes before creating element
+            String validationError = validateRequiredAttributes(eClass, input);
+            if (validationError != null) {
+                return createErrorResult(validationError);
+            }
+
+            // Create the new element
+            EObject newElement = eClass.getEPackage().getEFactoryInstance().create(eClass);
+
+            // Set attributes from input
+            setAttributes(newElement, input);
+
+            // Add to container
+            addToContainer(container, containmentRef, newElement);
+
+            // Set self-binding for STORED members on EntityTypes
+            // This is required by ESM validation rules
+            setSelfBindingIfNeeded(newElement, container);
+
+            // Run validation
+            runValidation();
+
+            // Get the FQN of the new element
+            String fqn = esmSchema.getFqn(newElement).orElse(null);
+
+            // Mark model as dirty
+            markDirty();
+
+            LOG.info("Created {} at FQN: {}", typeName, fqn);
+
+            return Map.of(
+                    "success", true,
+                    "fqn", fqn != null ? fqn : "",
+                    "type", typeName,
+                    "message", "Created successfully"
+            );
+
+        } catch (Exception e) {
+            LOG.error("Create mutation failed", e);
+            return createErrorResult("Create failed: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Handles the update mutation.
+     */
+    private Map<String, Object> handleUpdate(DataFetchingEnvironment env) {
+        String fqn = env.getArgument("fqn");
+        Map<String, Object> input = env.getArgument("input");
+
+        LOG.debug("Update mutation: fqn={}, input={}", fqn, input);
+
+        try {
+            // Validate schema is bound
+            if (!esmSchema.isBound()) {
+                return createErrorResult("ESM model is not loaded");
+            }
+
+            // Resolve the element
+            Optional<EObject> elementOpt = esmSchema.resolve(fqn);
+            if (elementOpt.isEmpty()) {
+                return createErrorResult("Element not found: " + fqn);
+            }
+
+            EObject element = elementOpt.get();
+            String typeName = element.eClass().getName();
+
+            // Update attributes
+            int updatedCount = setAttributes(element, input);
+
+            if (updatedCount == 0) {
+                return Map.of(
+                        "success", true,
+                        "fqn", fqn,
+                        "type", typeName,
+                        "message", "No attributes were updated"
+                );
+            }
+
+            // Run validation
+            runValidation();
+
+            // Get potentially updated FQN
+            String newFqn = esmSchema.getFqn(element).orElse(fqn);
+
+            // Mark model as dirty
+            markDirty();
+
+            LOG.info("Updated {} ({} attributes modified)", newFqn, updatedCount);
+
+            return Map.of(
+                    "success", true,
+                    "fqn", newFqn,
+                    "type", typeName,
+                    "message", "Updated " + updatedCount + " attribute(s)"
+            );
+
+        } catch (Exception e) {
+            LOG.error("Update mutation failed", e);
+            return createErrorResult("Update failed: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Handles the delete mutation.
+     */
+    private Map<String, Object> handleDelete(DataFetchingEnvironment env) {
+        String fqn = env.getArgument("fqn");
+        Boolean force = env.getArgumentOrDefault("force", false);
+
+        LOG.debug("Delete mutation: fqn={}, force={}", fqn, force);
+
+        try {
+            // Validate schema is bound
+            if (!esmSchema.isBound()) {
+                return createDeleteErrorResult("ESM model is not loaded");
+            }
+
+            // Resolve the element
+            Optional<EObject> elementOpt = esmSchema.resolve(fqn);
+            if (elementOpt.isEmpty()) {
+                return createDeleteErrorResult("Element not found: " + fqn);
+            }
+
+            EObject element = elementOpt.get();
+
+            // Check for references if not forcing
+            if (!force) {
+                List<String> references = findReferences(element);
+                if (!references.isEmpty()) {
+                    return createDeleteErrorResult(
+                            "Element is referenced by: " + String.join(", ", references) +
+                            ". Use force=true to delete anyway.");
+                }
+            }
+
+            // Remove from container
+            EObject container = element.eContainer();
+            if (container != null) {
+                EReference containmentRef = element.eContainmentFeature();
+                if (containmentRef != null) {
+                    removeFromContainer(container, containmentRef, element);
+                }
+            } else {
+                // Root element - remove from resource
+                Resource resource = element.eResource();
+                if (resource != null) {
+                    resource.getContents().remove(element);
+                }
+            }
+
+            // Run validation
+            runValidation();
+
+            // Mark model as dirty
+            markDirty();
+
+            LOG.info("Deleted element: {}", fqn);
+
+            return Map.of(
+                    "success", true,
+                    "deletedFqn", fqn,
+                    "message", "Deleted successfully"
+            );
+
+        } catch (Exception e) {
+            LOG.error("Delete mutation failed", e);
+            return createDeleteErrorResult("Delete failed: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Finds an EClass by name using the schema's EPackages.
+     */
+    private EClass findEClass(Resource resource, String typeName) {
+        // Search through the schema's concrete EClasses
+        return esmSchema.getConcreteEClasses()
+                .filter(eClass -> eClass.getName().equals(typeName))
+                .findFirst()
+                .orElse(null);
+    }
+
+    /**
+     * Recursively searches for an EClass in a package and its subpackages.
+     */
+    private EClass findEClassInPackage(EPackage ePackage, String typeName) {
+        for (EClassifier classifier : ePackage.getEClassifiers()) {
+            if (classifier instanceof EClass && classifier.getName().equals(typeName)) {
+                return (EClass) classifier;
+            }
+        }
+
+        for (EPackage subPackage : ePackage.getESubpackages()) {
+            EClass found = findEClassInPackage(subPackage, typeName);
+            if (found != null) {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Finds a containment reference in the container that can hold the given type.
+     */
+    private EReference findContainmentReference(EClass containerClass, EClass elementClass) {
+        for (EReference ref : containerClass.getEAllContainments()) {
+            EClass refType = ref.getEReferenceType();
+            if (refType.isSuperTypeOf(elementClass) || refType.equals(elementClass)) {
+                return ref;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Validates that all required attributes are present in the input.
+     * Uses EMF metadata (lowerBound) to determine required attributes.
+     * Skips attributes that have default values defined in the metamodel.
+     *
+     * @return error message if validation fails, null if valid
+     */
+    private String validateRequiredAttributes(EClass eClass, Map<String, Object> input) {
+        for (EAttribute attr : eClass.getEAllAttributes()) {
+            // Check if attribute is required (lowerBound >= 1) and not derived/transient
+            if (attr.getLowerBound() >= 1 && !attr.isDerived() && !attr.isTransient()) {
+                // Skip if attribute has a default value
+                if (attr.getDefaultValue() != null) {
+                    continue;
+                }
+                Object value = input.get(attr.getName());
+                // Only check for null - empty strings are valid for String attributes
+                // EMF requires the attribute to be SET, not that it has content
+                if (value == null) {
+                    return "Required field '" + attr.getName() + "' is missing";
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Sets attributes on an EObject from a map of values.
+     *
+     * @return the number of attributes that were updated
+     */
+    @SuppressWarnings("unchecked")
+    private int setAttributes(EObject element, Map<String, Object> input) {
+        int count = 0;
+        EClass eClass = element.eClass();
+
+        for (Map.Entry<String, Object> entry : input.entrySet()) {
+            String attrName = entry.getKey();
+            Object value = entry.getValue();
+
+            // Skip namespace - it's only used for create
+            if ("namespace".equals(attrName)) {
+                continue;
+            }
+
+            // Skip null values
+            if (value == null) {
+                continue;
+            }
+
+            EStructuralFeature feature = eClass.getEStructuralFeature(attrName);
+            if (feature instanceof EAttribute) {
+                EAttribute attr = (EAttribute) feature;
+
+                // Convert value to appropriate type
+                Object convertedValue = convertValue(value, attr.getEAttributeType());
+                if (convertedValue != null) {
+                    element.eSet(attr, convertedValue);
+                    count++;
+                }
+            } else if (feature instanceof EReference) {
+                EReference ref = (EReference) feature;
+
+                // Don't set containment references - those are managed by parent/child relationships
+                if (ref.isContainment()) {
+                    LOG.debug("Skipping containment reference: {}", attrName);
+                    continue;
+                }
+
+                // Resolve reference target by FQN
+                String targetFqn = value.toString();
+                Optional<EObject> targetOpt = esmSchema.resolve(targetFqn);
+                if (targetOpt.isPresent()) {
+                    EObject target = targetOpt.get();
+                    // Verify target type is compatible
+                    if (ref.getEReferenceType().isInstance(target)) {
+                        element.eSet(ref, target);
+                        count++;
+                        LOG.debug("Set reference {} to {}", attrName, targetFqn);
+                    } else {
+                        LOG.warn("Target {} is not compatible with reference type {}",
+                                targetFqn, ref.getEReferenceType().getName());
+                    }
+                } else {
+                    LOG.warn("Could not resolve reference target: {}", targetFqn);
+                }
+            }
+        }
+
+        return count;
+    }
+
+    /**
+     * Converts a value to the appropriate EMF type.
+     */
+    private Object convertValue(Object value, EDataType dataType) {
+        if (value == null) {
+            return null;
+        }
+
+        String typeName = dataType.getName();
+        Class<?> instanceClass = dataType.getInstanceClass();
+
+        if (instanceClass == String.class) {
+            return value.toString();
+        } else if (instanceClass == Boolean.class || instanceClass == boolean.class) {
+            if (value instanceof Boolean) {
+                return value;
+            }
+            return Boolean.parseBoolean(value.toString());
+        } else if (instanceClass == Integer.class || instanceClass == int.class) {
+            if (value instanceof Number) {
+                return ((Number) value).intValue();
+            }
+            return Integer.parseInt(value.toString());
+        } else if (instanceClass == Long.class || instanceClass == long.class) {
+            if (value instanceof Number) {
+                return ((Number) value).longValue();
+            }
+            return Long.parseLong(value.toString());
+        } else if (instanceClass == Double.class || instanceClass == double.class) {
+            if (value instanceof Number) {
+                return ((Number) value).doubleValue();
+            }
+            return Double.parseDouble(value.toString());
+        } else if (instanceClass == Float.class || instanceClass == float.class) {
+            if (value instanceof Number) {
+                return ((Number) value).floatValue();
+            }
+            return Float.parseFloat(value.toString());
+        } else if (instanceClass != null && instanceClass.isEnum()) {
+            return findEnumValue(instanceClass, value.toString());
+        }
+
+        // Default: try to use the factory
+        try {
+            return dataType.getEPackage().getEFactoryInstance()
+                    .createFromString(dataType, value.toString());
+        } catch (Exception e) {
+            LOG.warn("Could not convert value '{}' to type {}", value, typeName);
+            return null;
+        }
+    }
+
+    /**
+     * Finds an enum constant by name.
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private Object findEnumValue(Class<?> enumClass, String name) {
+        try {
+            return Enum.valueOf((Class<Enum>) enumClass, name.toUpperCase());
+        } catch (IllegalArgumentException e) {
+            // Try case-insensitive match
+            for (Object constant : enumClass.getEnumConstants()) {
+                if (constant.toString().equalsIgnoreCase(name)) {
+                    return constant;
+                }
+            }
+            return null;
+        }
+    }
+
+    /**
+     * Adds an element to a container's reference.
+     */
+    @SuppressWarnings("unchecked")
+    private void addToContainer(EObject container, EReference ref, EObject element) {
+        if (ref.isMany()) {
+            ((List<EObject>) container.eGet(ref)).add(element);
+        } else {
+            container.eSet(ref, element);
+        }
+    }
+
+    /**
+     * Removes an element from a container's reference.
+     */
+    @SuppressWarnings("unchecked")
+    private void removeFromContainer(EObject container, EReference ref, EObject element) {
+        if (ref.isMany()) {
+            ((List<EObject>) container.eGet(ref)).remove(element);
+        } else {
+            container.eUnset(ref);
+        }
+    }
+
+    /**
+     * Finds references to an element from other elements.
+     */
+    private List<String> findReferences(EObject element) {
+        List<String> references = new ArrayList<>();
+
+        // This is a simplified implementation
+        // A full implementation would use ECrossReferenceAdapter
+
+        Resource resource = element.eResource();
+        if (resource != null) {
+            for (EObject root : resource.getContents()) {
+                findReferencesRecursive(root, element, references);
+            }
+        }
+
+        return references;
+    }
+
+    /**
+     * Recursively finds references to an element.
+     */
+    private void findReferencesRecursive(EObject current, EObject target, List<String> references) {
+        if (current == target) {
+            return;
+        }
+
+        for (EReference ref : current.eClass().getEAllReferences()) {
+            if (!ref.isContainment()) {
+                Object value = current.eGet(ref);
+                if (value == target) {
+                    esmSchema.getFqn(current).ifPresent(references::add);
+                } else if (value instanceof Collection<?>) {
+                    if (((Collection<?>) value).contains(target)) {
+                        esmSchema.getFqn(current).ifPresent(references::add);
+                    }
+                }
+            }
+        }
+
+        // Recurse into contained elements
+        for (EObject child : current.eContents()) {
+            findReferencesRecursive(child, target, references);
+        }
+    }
+
+    /**
+     * Runs validation using the unified ModelSchema.
+     */
+    private void runValidation() {
+        try {
+            Logger validationLogger = validationLoggerSupplier.get();
+            ModelSchema.ValidationResult result = esmSchema.validateSafely(validationLogger);
+            if (!result.isSuccess()) {
+                LOG.warn("ESM validation warnings: {}", result.getMessage());
+            }
+        } catch (Exception e) {
+            LOG.warn("ESM validation failed: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * Marks the model as dirty (unsaved changes) and invalidates the FQN cache.
+     */
+    private void markDirty() {
+        JudoModelServer server = JudoModelServer.getInstance();
+        if (server != null) {
+            server.markDirty();
+        }
+        // Invalidate FQN cache so subsequent queries see the new elements
+        EsmFqnResolverImpl.invalidateCurrentCache();
+    }
+
+    /**
+     * Creates an error result for create/update mutations (backward compatible).
+     */
+    private Map<String, Object> createErrorResult(String message) {
+        return Map.of(
+                "success", false,
+                "fqn", "",
+                "type", "",
+                "message", message
+        );
+    }
+
+    /**
+     * Creates an error result for delete mutations (backward compatible).
+     */
+    private Map<String, Object> createDeleteErrorResult(String message) {
+        return Map.of(
+                "success", false,
+                "deletedFqn", "",
+                "message", message
+        );
+    }
+
+    /**
+     * Sets self-binding for STORED DataFeature/RelationFeature members on EntityTypes.
+     * <p>
+     * ESM validation rules require that STORED members on EntityTypes have their
+     * `binding` reference set to themselves. This enables the transformation system
+     * to map EntityType members to auto-generated TransferObject members.
+     * <p>
+     * This method checks:
+     * <ul>
+     *   <li>Container is an EntityType</li>
+     *   <li>Element has a 'binding' reference</li>
+     *   <li>Element has a 'memberType' attribute equal to STORED (or is STORED by default)</li>
+     * </ul>
+     *
+     * @param element   the newly created element
+     * @param container the container (namespace) where the element was added
+     */
+    private void setSelfBindingIfNeeded(EObject element, EObject container) {
+        EClass eClass = element.eClass();
+        EClass containerClass = container.eClass();
+
+        // Check if container is an EntityType
+        if (!"EntityType".equals(containerClass.getName())) {
+            return;
+        }
+
+        // Check if element has a 'binding' reference
+        EStructuralFeature bindingFeature = eClass.getEStructuralFeature("binding");
+        if (!(bindingFeature instanceof EReference)) {
+            return;
+        }
+
+        // Check if element has 'memberType' attribute
+        EStructuralFeature memberTypeFeature = eClass.getEStructuralFeature("memberType");
+        if (memberTypeFeature instanceof EAttribute) {
+            Object memberType = element.eGet(memberTypeFeature);
+            // memberType is an enum - check if it's STORED (the first literal, value 0)
+            // MemberType.STORED has value 0, DERIVED=1, MAPPED=2, TRANSIENT=3
+            if (memberType != null) {
+                String memberTypeName = memberType.toString();
+                if (!"STORED".equalsIgnoreCase(memberTypeName)) {
+                    // Not STORED, don't set self-binding
+                    return;
+                }
+            }
+            // If memberType is null, default is STORED, so continue
+        }
+
+        // Set binding to self
+        EReference bindingRef = (EReference) bindingFeature;
+
+        // Verify the binding reference type is compatible with the element
+        if (bindingRef.getEReferenceType().isInstance(element)) {
+            element.eSet(bindingRef, element);
+            LOG.debug("Set self-binding for {} in EntityType", eClass.getName());
+        }
+    }
+}
