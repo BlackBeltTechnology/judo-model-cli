@@ -1,23 +1,22 @@
 package hu.blackbelt.judo.cli.graphql;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import graphql.schema.*;
-import hu.blackbelt.judo.cli.JudoModelServer;
-import hu.blackbelt.judo.cli.api.ModelSchema;
-import hu.blackbelt.judo.meta.esm.cli.EsmFqnResolverImpl;
-import org.eclipse.emf.ecore.*;
-import org.eclipse.emf.ecore.resource.Resource;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
-import java.util.*;
-import java.util.function.Supplier;
-
 import static graphql.Scalars.*;
 import static graphql.schema.FieldCoordinates.coordinates;
 import static graphql.schema.GraphQLArgument.newArgument;
 import static graphql.schema.GraphQLFieldDefinition.newFieldDefinition;
 import static graphql.schema.GraphQLObjectType.newObject;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import graphql.schema.*;
+import hu.blackbelt.judo.cli.JudoModelServer;
+import hu.blackbelt.judo.cli.api.ModelSchema;
+import hu.blackbelt.judo.meta.esm.cli.EsmFqnResolverImpl;
+import java.util.*;
+import java.util.function.Supplier;
+import org.eclipse.emf.ecore.*;
+import org.eclipse.emf.ecore.resource.Resource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * GraphQL mutations for ESM (Entity Schema Model) CRUD operations.
@@ -311,6 +310,11 @@ public class EsmMutations {
 
             // Add to container
             addToContainer(container, containmentRef, newElement);
+
+            // Set context-specific defaults for TransferObjectType containers
+            // EMF defaults (STORED, ASSOCIATION, INSTANCE) are designed for EntityType
+            // TransferObjectType requires different defaults (TRANSIENT, AGGREGATION, STATIC)
+            setDefaultsForTransferObjectType(newElement, container, input);
 
             // Set self-binding for STORED members on EntityTypes
             // This is required by ESM validation rules
@@ -850,5 +854,142 @@ public class EsmMutations {
             element.eSet(bindingRef, element);
             LOG.debug("Set self-binding for {} in EntityType", eClass.getName());
         }
+    }
+
+    /**
+     * Sets context-specific defaults for elements created in TransferObjectType containers.
+     * <p>
+     * EMF metamodel defaults are designed for EntityType:
+     * <ul>
+     *   <li>memberType = STORED</li>
+     *   <li>relationKind = ASSOCIATION</li>
+     *   <li>operationType = INSTANCE</li>
+     * </ul>
+     * <p>
+     * However, TransferObjectType requires different defaults:
+     * <ul>
+     *   <li>memberType = TRANSIENT (STORED is only valid for EntityType)</li>
+     *   <li>relationKind = AGGREGATION (unmapped TransferObjects require AGGREGATION)</li>
+     *   <li>operationType = STATIC (INSTANCE is only valid for EntityType)</li>
+     * </ul>
+     * <p>
+     * This mirrors the behavior of EsmUtils in the Designer which sets these
+     * context-specific defaults when creating elements via the UI.
+     *
+     * @param element   the newly created element
+     * @param container the container where the element was added
+     * @param input     the user-provided input (to check if user explicitly set values)
+     */
+    private void setDefaultsForTransferObjectType(
+        EObject element,
+        EObject container,
+        Map<String, Object> input
+    ) {
+        EClass eClass = element.eClass();
+        EClass containerClass = container.eClass();
+
+        // Check if container is a TransferObjectType but NOT an EntityType
+        // EntityType extends TransferObjectType in the metamodel
+        // We use isSuperTypeOf for proper EMF type hierarchy checking
+        EClass transferObjectTypeClass = (EClass) containerClass
+            .getEPackage()
+            .getEClassifier("TransferObjectType");
+        EClass entityTypeClass = (EClass) containerClass
+            .getEPackage()
+            .getEClassifier("EntityType");
+
+        if (transferObjectTypeClass == null) {
+            return; // TransferObjectType not found in metamodel
+        }
+
+        boolean isTransferObjectType = transferObjectTypeClass.isSuperTypeOf(
+            containerClass
+        );
+        boolean isEntityType =
+            entityTypeClass != null &&
+            entityTypeClass.isSuperTypeOf(containerClass);
+
+        // Only apply defaults for TransferObjectType that is NOT an EntityType
+        if (!isTransferObjectType || isEntityType) {
+            return;
+        }
+
+        // Set memberType = TRANSIENT if not explicitly provided
+        if (!input.containsKey("memberType")) {
+            EStructuralFeature memberTypeFeature = eClass.getEStructuralFeature(
+                "memberType"
+            );
+            if (memberTypeFeature instanceof EAttribute) {
+                Object transientValue = findEnumLiteral(
+                    (EAttribute) memberTypeFeature,
+                    "TRANSIENT"
+                );
+                if (transientValue != null) {
+                    element.eSet(memberTypeFeature, transientValue);
+                    LOG.debug(
+                        "Set default memberType=TRANSIENT for {} in TransferObjectType",
+                        eClass.getName()
+                    );
+                }
+            }
+        }
+
+        // Set relationKind = AGGREGATION if not explicitly provided
+        if (!input.containsKey("relationKind")) {
+            EStructuralFeature relationKindFeature =
+                eClass.getEStructuralFeature("relationKind");
+            if (relationKindFeature instanceof EAttribute) {
+                Object aggregationValue = findEnumLiteral(
+                    (EAttribute) relationKindFeature,
+                    "AGGREGATION"
+                );
+                if (aggregationValue != null) {
+                    element.eSet(relationKindFeature, aggregationValue);
+                    LOG.debug(
+                        "Set default relationKind=AGGREGATION for {} in TransferObjectType",
+                        eClass.getName()
+                    );
+                }
+            }
+        }
+
+        // Set operationType = STATIC if not explicitly provided
+        if (!input.containsKey("operationType")) {
+            EStructuralFeature operationTypeFeature =
+                eClass.getEStructuralFeature("operationType");
+            if (operationTypeFeature instanceof EAttribute) {
+                Object staticValue = findEnumLiteral(
+                    (EAttribute) operationTypeFeature,
+                    "STATIC"
+                );
+                if (staticValue != null) {
+                    element.eSet(operationTypeFeature, staticValue);
+                    LOG.debug(
+                        "Set default operationType=STATIC for {} in TransferObjectType",
+                        eClass.getName()
+                    );
+                }
+            }
+        }
+    }
+
+    /**
+     * Finds an enum literal by name from an EAttribute's type.
+     *
+     * @param attribute   the EAttribute with enum type
+     * @param literalName the name of the literal to find
+     * @return the enum literal instance, or null if not found
+     */
+    private Object findEnumLiteral(EAttribute attribute, String literalName) {
+        EDataType dataType = attribute.getEAttributeType();
+        if (!(dataType instanceof EEnum)) {
+            return null;
+        }
+        EEnum eEnum = (EEnum) dataType;
+        EEnumLiteral literal = eEnum.getEEnumLiteral(literalName);
+        if (literal != null) {
+            return literal.getInstance();
+        }
+        return null;
     }
 }
