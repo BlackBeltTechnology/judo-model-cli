@@ -110,16 +110,18 @@ public class ModelTransformationTracer {
     ) {}
 
     /**
-     * Result of forward tracing from an ESM element to derived models.
+     * Result of forward tracing from a source element to derived models.
      *
-     * @param sourceFqn       FQN of the source ESM element
-     * @param sourceXmiId     xmi:id of the source ESM element
+     * @param sourceFqn       FQN of the source element
+     * @param sourceXmiId     xmi:id of the source element
+     * @param sourceModelType the model type of the source element (esm, psm, asm)
      * @param targetModelType the target model that was searched
      * @param derivedElements list of elements derived from the source
      */
     public record ForwardTraceResult(
         String sourceFqn,
         String sourceXmiId,
+        String sourceModelType,
         String targetModelType,
         List<DerivedElement> derivedElements
     ) {}
@@ -209,7 +211,38 @@ public class ModelTransformationTracer {
                 (DataFetcher<ForwardTraceResult>) env -> {
                     String fqn = env.getArgument("fqn");
                     String targetModel = env.getArgument("targetModel");
-                    return getForwardTrace(fqn, targetModel);
+                    return getForwardTraceFromModel(fqn, "esm", targetModel);
+                });
+
+        // forward(fqn, sourceModel, targetModel) -> ForwardTraceResult (unified forward trace)
+        builder.field(newFieldDefinition()
+                .name("forward")
+                .description("Find all elements derived from a source element in any model (forward trace)")
+                .type(forwardTraceResultType)
+                .argument(GraphQLArgument.newArgument()
+                        .name("fqn")
+                        .type(GraphQLNonNull.nonNull(GraphQLString))
+                        .description("FQN of the source element in its native format")
+                        .build())
+                .argument(GraphQLArgument.newArgument()
+                        .name("sourceModel")
+                        .type(GraphQLNonNull.nonNull(GraphQLString))
+                        .description("Source model type (esm, psm, asm)")
+                        .build())
+                .argument(GraphQLArgument.newArgument()
+                        .name("targetModel")
+                        .type(GraphQLNonNull.nonNull(GraphQLString))
+                        .description("Target model to search (psm, asm, rdbms, ui)")
+                        .build())
+                .build());
+
+        codeRegistry.dataFetcher(
+                coordinates("TraceQuery", "forward"),
+                (DataFetcher<ForwardTraceResult>) env -> {
+                    String fqn = env.getArgument("fqn");
+                    String sourceModel = env.getArgument("sourceModel");
+                    String targetModel = env.getArgument("targetModel");
+                    return getForwardTraceFromModel(fqn, sourceModel, targetModel);
                 });
 
         return builder.build();
@@ -263,11 +296,13 @@ public class ModelTransformationTracer {
     private GraphQLObjectType buildForwardTraceResultType(GraphQLObjectType derivedElementType) {
         return newObject()
                 .name("ForwardTraceResult")
-                .description("Result of forward tracing from an ESM element to derived models")
+                .description("Result of forward tracing from a source element to derived models")
                 .field(newFieldDefinition().name("sourceFqn").type(GraphQLString)
-                        .description("FQN of the source ESM element").build())
+                        .description("FQN of the source element").build())
                 .field(newFieldDefinition().name("sourceXmiId").type(GraphQLString)
-                        .description("xmi:id of the source ESM element").build())
+                        .description("xmi:id of the source element").build())
+                .field(newFieldDefinition().name("sourceModelType").type(GraphQLString)
+                        .description("Model type of the source element (esm, psm, asm)").build())
                 .field(newFieldDefinition().name("targetModelType").type(GraphQLString)
                         .description("The target model that was searched").build())
                 .field(newFieldDefinition().name("derivedElements").type(GraphQLList.list(derivedElementType))
@@ -388,46 +423,54 @@ public class ModelTransformationTracer {
     }
 
     // =========================================================================
-    // Forward Tracing (ESM -> Derived Models)
+    // Forward Tracing (Any Model -> Derived Models)
     // =========================================================================
 
     /**
-     * Finds all elements in a target model that were derived from a given ESM element.
+     * Finds all elements in a target model that were derived from a given source element.
      * <p>
      * This method iterates through all elements in the target model and checks if their
-     * composite xmi:id contains the source ESM element's xmi:id. This is useful for
-     * finding all generated artifacts (tables, fields, UI components) from a single
-     * ESM entity or member.
+     * composite xmi:id contains the source element's xmi:id. This is useful for
+     * finding all generated artifacts (tables, fields, UI components) from a source
+     * entity or member in any model (ESM, PSM, or ASM).
      *
-     * <h3>Example</h3>
+     * <h3>Examples</h3>
      * <pre>{@code
-     * // Query: fromEsm(fqn: "rackinspect::entities::Country", targetModel: "rdbms")
-     * // Returns all RDBMS elements (tables, fields, join tables) derived from Country entity
+     * // Query: forward(fqn: "rackinspect::entities::Country", sourceModel: "esm", targetModel: "rdbms")
+     * // Returns all RDBMS elements (tables, fields, join tables) derived from ESM Country entity
+     * 
+     * // Query: forward(fqn: "rackinspect::entities::Country", sourceModel: "psm", targetModel: "rdbms")
+     * // Returns all RDBMS elements derived from PSM Country entity
+     * 
+     * // Query: forward(fqn: "rackinspect.entities.Country", sourceModel: "asm", targetModel: "rdbms")
+     * // Returns all RDBMS elements derived from ASM Country class
      * }</pre>
      *
-     * @param esmFqn      the FQN of the ESM element (e.g., "demo::entities::Customer")
+     * @param fqn         the FQN of the source element in its native format
+     * @param sourceModel the source model type (esm, psm, asm)
      * @param targetModel the target model to search (psm, asm, rdbms, ui)
      * @return ForwardTraceResult with all derived elements, or null if source not found
      */
-    private ForwardTraceResult getForwardTrace(String esmFqn, String targetModel) {
+    private ForwardTraceResult getForwardTraceFromModel(String fqn, String sourceModel, String targetModel) {
+        String normalizedSource = sourceModel.toLowerCase(Locale.ROOT);
         String normalizedTarget = targetModel.toLowerCase(Locale.ROOT);
 
-        // 1. Resolve the ESM FQN to get the source element's xmi:id
-        Optional<ModelSchema> esmSchema = schemaRegistry.get("esm");
-        if (esmSchema.isEmpty() || !esmSchema.get().isBound()) {
-            LOG.debug("ESM model not available");
+        // 1. Resolve the source FQN to get the source element's xmi:id
+        Optional<ModelSchema> sourceSchema = schemaRegistry.get(normalizedSource);
+        if (sourceSchema.isEmpty() || !sourceSchema.get().isBound()) {
+            LOG.debug("Source model {} not available", sourceModel);
             return null;
         }
 
-        Optional<EObject> esmElement = esmSchema.get().resolve(esmFqn);
-        if (esmElement.isEmpty()) {
-            LOG.debug("Could not resolve ESM FQN: {}", esmFqn);
+        Optional<EObject> sourceElement = sourceSchema.get().resolve(fqn);
+        if (sourceElement.isEmpty()) {
+            LOG.debug("Could not resolve FQN {} in source model {}", fqn, sourceModel);
             return null;
         }
 
-        String esmXmiId = esmElement.get().eResource().getURIFragment(esmElement.get());
-        if (esmXmiId == null || esmXmiId.isEmpty()) {
-            LOG.debug("Could not get xmi:id for ESM element");
+        String sourceXmiId = sourceElement.get().eResource().getURIFragment(sourceElement.get());
+        if (sourceXmiId == null || sourceXmiId.isEmpty()) {
+            LOG.debug("Could not get xmi:id for source element");
             return null;
         }
 
@@ -444,7 +487,7 @@ public class ModelTransformationTracer {
             return null;
         }
 
-        // 3. Iterate through all elements in target model and find those derived from ESM source
+        // 3. Iterate through all elements in target model and find those derived from source
         List<DerivedElement> derivedElements = new ArrayList<>();
 
         // Use TreeIterator to iterate all contents
@@ -457,21 +500,28 @@ public class ModelTransformationTracer {
                 continue;
             }
 
-            // Check if this element's xmi:id traces back to our ESM source
-            String extractedEsmId = XmiIdTracer.extractEsmId(xmiId);
-            if (extractedEsmId != null && extractedEsmId.equals(esmXmiId)) {
-                // This element is derived from our ESM source
-                String fqn = targetSchema.get().getFqn(element).orElse(null);
+            // Extract the intermediate model's ID from the composite xmi:id
+            String extractedId = XmiIdTracer.extractIdForModel(xmiId, normalizedSource);
+            if (extractedId != null && extractedId.equals(sourceXmiId)) {
+                // This element is derived from our source
+                String targetFqn = targetSchema.get().getFqn(element).orElse(null);
+                
+                // Skip elements without proper FQN (those that fall back to URI contain # or file paths)
+                // These are internal elements not meant to be queried directly
+                if (targetFqn == null || targetFqn.contains(".model#") || targetFqn.startsWith("file:")) {
+                    continue;
+                }
+                
                 String type = element.eClass().getName();
 
                 // Extract the final transformation rule from the composite ID
                 List<XmiIdTracer.TraceHop> hops = XmiIdTracer.parseCompositeId(xmiId);
                 String rule = hops.isEmpty() ? null : hops.get(hops.size() - 1).getRule();
 
-                derivedElements.add(new DerivedElement(fqn, xmiId, type, rule));
+                derivedElements.add(new DerivedElement(targetFqn, xmiId, type, rule));
             }
         }
 
-        return new ForwardTraceResult(esmFqn, esmXmiId, normalizedTarget, derivedElements);
+        return new ForwardTraceResult(fqn, sourceXmiId, normalizedSource, normalizedTarget, derivedElements);
     }
 }

@@ -52,10 +52,10 @@ public class DeleteCommand implements Callable<Integer> {
     private boolean dryRun;
 
     @Option(
-        names = { "--quiet", "-q" },
+        names = { "--brief" },
         description = "Only output success/failure (no details)"
     )
-    private boolean quiet;
+    private boolean brief;
 
     @Option(names = { "--yes", "-y" }, description = "Skip confirmation prompt")
     private boolean skipConfirmation;
@@ -88,7 +88,7 @@ public class DeleteCommand implements Callable<Integer> {
             }
 
             // Confirm deletion if not skipped
-            if (!skipConfirmation && !quiet) {
+            if (!skipConfirmation && !brief) {
                 LOG.warn("Use --yes to confirm deletion of '{}'", fqn);
                 return 1;
             }
@@ -99,7 +99,7 @@ public class DeleteCommand implements Callable<Integer> {
             String result = schema.execute(mutation);
 
             // Output the result
-            if (quiet) {
+            if (brief) {
                 // Parse result to check success
                 var jsonResult = objectMapper.readTree(result);
                 var data = jsonResult.get("data");
@@ -180,10 +180,10 @@ public class DeleteCommand implements Callable<Integer> {
     /**
      * Checks if quiet mode is enabled.
      *
-     * @return true if quiet
+     * @return true if brief
      */
-    public boolean isQuiet() {
-        return quiet;
+    public boolean isBrief() {
+        return brief;
     }
 
     /**

@@ -127,6 +127,13 @@ public class JudoModelServer implements Callable<Integer> {
     )
     boolean verbose;
 
+    @Option(
+        names = {"-q", "--quiet"},
+        scope = ScopeType.INHERIT,
+        description = "Suppress log output (for piping)"
+    )
+    boolean quiet;
+
     /**
      * Completion candidates for --db option.
      * Dynamically discovers available RDBMS models from the derived models directory.
@@ -161,9 +168,7 @@ public class JudoModelServer implements Callable<Integer> {
 
     // Server state
     private ServerSocket serverSocket;
-    private ServerSocket stdoutServerSocket;
     private int actualPort;
-    private int stdoutPort;
     private ExecutorService clientExecutor;
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicBoolean shuttingDown = new AtomicBoolean(false);
@@ -225,14 +230,10 @@ public class JudoModelServer implements Callable<Integer> {
             // Load models
             loadModels();
 
-            // Start server sockets (command + stdout)
-            serverSocket = new ServerSocket(0); // Auto-select port for commands
+            // Start server socket
+            serverSocket = new ServerSocket(0); // Auto-select port
             serverSocket.setSoTimeout(ACCEPT_TIMEOUT_MS);
             actualPort = serverSocket.getLocalPort();
-
-            stdoutServerSocket = new ServerSocket(0); // Auto-select port for stdout
-            stdoutServerSocket.setSoTimeout(5000); // 5 second timeout for stdout connection
-            stdoutPort = stdoutServerSocket.getLocalPort();
 
             // Write session files
             writeSessionFiles();
@@ -244,7 +245,7 @@ public class JudoModelServer implements Callable<Integer> {
             clientExecutor = Executors.newFixedThreadPool(MAX_CLIENTS);
 
             running.set(true);
-            LOG.info("Server listening on port {} (stdout: {})", actualPort, stdoutPort);
+            LOG.info("Server listening on port {}", actualPort);
 
             // Main loop
             while (running.get() && !shuttingDown.get()) {
@@ -278,16 +279,10 @@ public class JudoModelServer implements Callable<Integer> {
 
     /**
      * Handles a client connection.
-     * Protocol for EXEC commands:
-     * 1. Client connects to command socket (this socket)
-     * 2. Client connects to stdout socket
-     * 3. Server accepts stdout connection and pairs it with command connection
-     * 4. Commands are executed with stdout going to stdout socket, logs to command socket
-     *
-     * For PING/SHUTDOWN: Only command socket is used.
+     * All output (logs and command output) goes to the same socket.
+     * Use --quiet flag to suppress logs for piping.
      */
     private void handleClient(Socket socket) {
-        Socket stdoutSocket = null;
         try (
             BufferedReader in = new BufferedReader(
                 new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
@@ -298,33 +293,12 @@ public class JudoModelServer implements Callable<Integer> {
             String line;
             while ((line = in.readLine()) != null) {
                 if (line.startsWith("EXEC ")) {
-                    // Wait for stdout socket connection from this client (only for EXEC)
-                    try {
-                        stdoutSocket = stdoutServerSocket.accept();
-                        stdoutSocket.setSoTimeout(CLIENT_TIMEOUT_MS);
-                    } catch (SocketTimeoutException e) {
-                        LOG.warn("Timeout waiting for stdout socket connection");
-                        out.println("ERROR: Stdout socket connection timeout");
-                        out.println("END");
-                        continue;
-                    }
-
-                    try {
-                        OutputStream stdoutStream = stdoutSocket.getOutputStream();
-
-                        // Forward to Picocli with separate stdout stream
-                        String[] args = parseArgs(line.substring(5));
-                        int exitCode = executeCommand(args, outStream, stdoutStream);
-                        out.flush();
-                        stdoutStream.flush();
-                        out.println("EXIT:" + exitCode);
-                        out.println("END");
-                        out.flush();
-                    } finally {
-                        // Close stdout socket after each command
-                        try { stdoutSocket.close(); } catch (IOException e) { /* ignore */ }
-                        stdoutSocket = null;
-                    }
+                    String[] args = parseArgs(line.substring(5));
+                    int exitCode = executeCommand(args, outStream);
+                    out.flush();
+                    out.println("EXIT:" + exitCode);
+                    out.println("END");
+                    out.flush();
                 } else if (line.equals("PING")) {
                     out.println("PONG");
                     out.println("END");
@@ -345,62 +319,57 @@ public class JudoModelServer implements Callable<Integer> {
             LOG.debug("Client disconnected: {}", e.getMessage());
         } finally {
             try { socket.close(); } catch (IOException e) { /* ignore */ }
-            if (stdoutSocket != null) {
-                try { stdoutSocket.close(); } catch (IOException e) { /* ignore */ }
-            }
         }
     }
 
     /**
-     * Executes a Picocli command with separate stdout and stderr streams.
+     * Executes a Picocli command.
+     * All output goes to the same stream. Use --quiet to suppress logs for piping.
      *
      * @param args         the command arguments
-     * @param stderrStream the stream for logs (command socket)
-     * @param stdoutStream the stream for clean output (stdout socket)
+     * @param outputStream the output stream
      * @return the exit code
      */
-    private int executeCommand(String[] args, OutputStream stderrStream, OutputStream stdoutStream) {
+    private int executeCommand(String[] args, OutputStream outputStream) {
 
-        // Check if -v or --verbose is in the args
+        // Check flags in args
         boolean requestVerbose = java.util.Arrays.stream(args)
             .anyMatch(arg -> "-v".equals(arg) || "--verbose".equals(arg));
-
-        // Configure logger to write to stderr socket with ThresholdFilter
-        OutputStreamAppender<ILoggingEvent> socketAppender = createSocketAppender(stderrStream, requestVerbose);
+        boolean requestQuiet = java.util.Arrays.stream(args)
+            .anyMatch(arg -> "-q".equals(arg) || "--quiet".equals(arg));
 
         ch.qos.logback.classic.Logger rootLogger =
             (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
 
-        PrintWriter stdoutWriter = null;
-        PrintWriter stderrWriter = null;
-        try {
-            // Add socket appender to capture log output (goes to stderr/command socket)
+        // Only attach log appender if NOT quiet
+        OutputStreamAppender<ILoggingEvent> socketAppender = null;
+        if (!requestQuiet) {
+            socketAppender = createSocketAppender(outputStream, requestVerbose);
             rootLogger.addAppender(socketAppender);
+        }
 
-            // Create PrintWriters for stdout and stderr
-            stdoutWriter = new PrintWriter(stdoutStream, true, StandardCharsets.UTF_8);
-            stderrWriter = new PrintWriter(stderrStream, true, StandardCharsets.UTF_8);
+        PrintWriter writer = null;
+        try {
+            writer = new PrintWriter(outputStream, true, StandardCharsets.UTF_8);
 
-            // Create CommandLine with stdout to stdout socket, stderr to command socket
+            // Create CommandLine with all output to same stream
             CommandLine cmd = new CommandLine(this)
-                .setOut(stdoutWriter)   // Clean output goes to stdout socket
-                .setErr(stderrWriter);  // Errors go to command socket
+                .setOut(writer)
+                .setErr(writer);
 
             return cmd.execute(args);
 
         } finally {
-            // Remove socket appender (but don't stop it - stopping closes the stream)
-            rootLogger.detachAppender(socketAppender);
-            // Flush outputs after detaching appender
-            if (stdoutWriter != null) {
-                stdoutWriter.flush();
+            // Remove socket appender if attached
+            if (socketAppender != null) {
+                rootLogger.detachAppender(socketAppender);
             }
-            if (stderrWriter != null) {
-                stderrWriter.flush();
+            // Flush output
+            if (writer != null) {
+                writer.flush();
             }
             try {
-                stdoutStream.flush();
-                stderrStream.flush();
+                outputStream.flush();
             } catch (Exception e) {
                 // Ignore flush errors
             }
@@ -837,7 +806,6 @@ public class JudoModelServer implements Callable<Integer> {
         SessionMetadata metadata = SessionMetadata.builder()
             .modelPath(modelPath.toAbsolutePath().toString())
             .port(actualPort)
-            .stdoutPort(stdoutPort)
             .pid(pid)
             .timestamp(System.currentTimeMillis())
             .build();
@@ -898,9 +866,6 @@ public class JudoModelServer implements Callable<Integer> {
         // Stop accepting new connections
         if (serverSocket != null && !serverSocket.isClosed()) {
             try { serverSocket.close(); } catch (IOException e) { /* ignore */ }
-        }
-        if (stdoutServerSocket != null && !stdoutServerSocket.isClosed()) {
-            try { stdoutServerSocket.close(); } catch (IOException e) { /* ignore */ }
         }
 
         // Wait for in-flight client requests to complete BEFORE persisting

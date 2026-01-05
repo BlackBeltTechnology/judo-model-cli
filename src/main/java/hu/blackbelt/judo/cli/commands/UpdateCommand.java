@@ -75,10 +75,10 @@ public class UpdateCommand implements Callable<Integer> {
     private boolean dryRun;
 
     @Option(
-        names = { "--quiet", "-q" },
+        names = { "--brief" },
         description = "Only output the FQN of the updated element (or error)"
     )
-    private boolean quiet;
+    private boolean brief;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -163,7 +163,7 @@ public class UpdateCommand implements Callable<Integer> {
             String result = schema.execute(mutation);
 
             // Output the result
-            if (quiet) {
+            if (brief) {
                 // Parse result to extract FQN
                 var jsonResult = objectMapper.readTree(result);
                 var data = jsonResult.get("data");
@@ -292,9 +292,9 @@ public class UpdateCommand implements Callable<Integer> {
     /**
      * Checks if quiet mode is enabled.
      *
-     * @return true if quiet
+     * @return true if brief
      */
-    public boolean isQuiet() {
-        return quiet;
+    public boolean isBrief() {
+        return brief;
     }
 }

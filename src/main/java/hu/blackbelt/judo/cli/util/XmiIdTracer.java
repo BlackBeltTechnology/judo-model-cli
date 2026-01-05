@@ -11,17 +11,27 @@ import java.util.List;
  * This parser extracts the chain of transformations and the rules that were applied.
  * </p>
  *
- * <h3>Example Composite ID</h3>
+ * <h3>Example Composite IDs</h3>
  * <pre>
+ * Standard format (PSM, ASM, RDBMS):
  * (asm/(psm/(esm/_8PafIHHSEe-ioL1NC0oO1A)/EntityType)/EntityClass)/Table
+ * 
+ * UI format:
+ * GenericUser/(esm/_2IsaQB8AEe6lzaZ1TR-WqQ)/Application
  * </pre>
  *
- * <h3>Extracted Chain</h3>
+ * <h3>Extracted Chain (Standard)</h3>
  * <ul>
  *   <li>ESM: _8PafIHHSEe-ioL1NC0oO1A (rule: null - original element)</li>
  *   <li>PSM: (esm/_8PafIHHSEe-ioL1NC0oO1A)/EntityType (rule: EntityType)</li>
  *   <li>ASM: (psm/(esm/_8PafIHHSEe-ioL1NC0oO1A)/EntityType)/EntityClass (rule: EntityClass)</li>
  *   <li>RDBMS: (asm/...)/Table (rule: Table)</li>
+ * </ul>
+ *
+ * <h3>Extracted Chain (UI)</h3>
+ * <ul>
+ *   <li>ESM: _2IsaQB8AEe6lzaZ1TR-WqQ (rule: null - original element)</li>
+ *   <li>UI: GenericUser/(esm/_2IsaQB8AEe6lzaZ1TR-WqQ)/Application (rule: Application)</li>
  * </ul>
  *
  * @see <a href="agent-docs/model/xmi-id-traceability.md">XMI ID Traceability Guide</a>
@@ -73,6 +83,7 @@ public class XmiIdTracer {
      *   <li>PSM: (esm/_8PafIHHSEe-ioL1NC0oO1A)/EntityType</li>
      *   <li>ASM: (psm/(esm/_8PafIHHSEe-ioL1NC0oO1A)/EntityType)/EntityClass</li>
      *   <li>RDBMS: (asm/(psm/(esm/_8PafIHHSEe-ioL1NC0oO1A)/EntityType)/EntityClass)/Table</li>
+     *   <li>UI: GenericUser/(esm/_2IsaQB8AEe6lzaZ1TR-WqQ)/Application</li>
      * </ul>
      * </p>
      *
@@ -84,8 +95,23 @@ public class XmiIdTracer {
             return Collections.emptyList();
         }
 
-        // If it doesn't start with '(', it's a simple ESM ID
+        // Handle UI format: ActorName/(esm/_id)/Rule
+        // UI IDs don't start with '(' but contain '/(esm/' pattern
         if (!xmiId.startsWith("(")) {
+            int esmStart = xmiId.indexOf("/(esm/");
+            if (esmStart >= 0) {
+                // Extract the (esm/_id)/... portion
+                String esmPortion = xmiId.substring(esmStart + 1);
+                
+                // Parse the inner (esm/_id)/Rule portion
+                List<TraceHop> innerHops = new ArrayList<>();
+                parseRecursive(esmPortion, innerHops);
+                
+                // Add UI hop at the end
+                innerHops.add(new TraceHop("ui", xmiId, extractUiRule(xmiId)));
+                return innerHops;
+            }
+            // Simple ESM ID (no transformation chain)
             return Collections.singletonList(new TraceHop("esm", xmiId, null));
         }
 
@@ -95,6 +121,22 @@ public class XmiIdTracer {
         parseRecursive(xmiId, hops);
 
         return hops;
+    }
+
+    /**
+     * Extracts the rule from a UI format xmi:id.
+     * <p>
+     * UI format: ActorName/(esm/_id)/Rule
+     * The rule is the text after the last ')/' sequence.
+     * </p>
+     */
+    private static String extractUiRule(String uiXmiId) {
+        int lastCloseParen = uiXmiId.lastIndexOf(')');
+        if (lastCloseParen >= 0 && lastCloseParen + 1 < uiXmiId.length() 
+                && uiXmiId.charAt(lastCloseParen + 1) == '/') {
+            return uiXmiId.substring(lastCloseParen + 2);
+        }
+        return null;
     }
 
     private static void parseRecursive(String xmiId, List<TraceHop> hops) {
@@ -180,20 +222,55 @@ public class XmiIdTracer {
     /**
      * Extracts just the ESM base ID from a composite xmi:id.
      * <p>
-     * Example: (asm/(psm/(esm/_8PafIHHSEe-ioL1NC0oO1A)/EntityType)/EntityClass)/Table
-     * Returns: _8PafIHHSEe-ioL1NC0oO1A
+     * Handles both standard format and UI format:
+     * <ul>
+     *   <li>Standard: (asm/(psm/(esm/_8PafIHHSEe-ioL1NC0oO1A)/EntityType)/EntityClass)/Table → _8PafIHHSEe-ioL1NC0oO1A</li>
+     *   <li>UI: GenericUser/(esm/_2IsaQB8AEe6lzaZ1TR-WqQ)/Application → _2IsaQB8AEe6lzaZ1TR-WqQ</li>
+     * </ul>
      * </p>
      *
      * @param xmiId the composite xmi:id
      * @return the ESM base ID, or the original xmiId if not composite
      */
     public static String extractEsmId(String xmiId) {
+        if (xmiId == null || xmiId.isEmpty()) {
+            return xmiId;
+        }
+        
         List<TraceHop> hops = parseCompositeId(xmiId);
         if (hops.isEmpty()) {
             return xmiId;
         }
         // First hop is always ESM
         return hops.get(0).getXmiId();
+    }
+
+    /**
+     * Extracts the xmi:id for a specific model type from a composite xmi:id.
+     * <p>
+     * This is useful for tracing from intermediate models (not just ESM).
+     * </p>
+     * <p>
+     * Examples:
+     * <ul>
+     *   <li>extractIdForModel("(asm/(psm/(esm/_abc)/EntityType)/EntityClass)/Table", "psm") → "(esm/_abc)/EntityType"</li>
+     *   <li>extractIdForModel("(asm/(psm/(esm/_abc)/EntityType)/EntityClass)/Table", "asm") → "(psm/(esm/_abc)/EntityType)/EntityClass"</li>
+     *   <li>extractIdForModel("(asm/(psm/(esm/_abc)/EntityType)/EntityClass)/Table", "esm") → "_abc"</li>
+     * </ul>
+     * </p>
+     *
+     * @param xmiId the composite xmi:id to parse
+     * @param modelType the model type to extract (esm, psm, asm, rdbms, ui)
+     * @return the xmi:id for that model, or null if not found
+     */
+    public static String extractIdForModel(String xmiId, String modelType) {
+        List<TraceHop> hops = parseCompositeId(xmiId);
+        for (TraceHop hop : hops) {
+            if (hop.getModelType().equalsIgnoreCase(modelType)) {
+                return hop.getXmiId();
+            }
+        }
+        return null;
     }
 
     /**

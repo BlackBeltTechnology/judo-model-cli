@@ -3,7 +3,6 @@ package hu.blackbelt.judo.cli.commands;
 import hu.blackbelt.judo.cli.JudoModelServer;
 import hu.blackbelt.judo.cli.api.ModelSchema;
 import hu.blackbelt.judo.cli.graphql.ModelSchemaRegistry;
-import hu.blackbelt.judo.meta.esm.cli.EsmValidatorImpl;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Callable;
@@ -48,24 +47,13 @@ public class ValidateCommand implements Callable<Integer> {
     private boolean strict;
 
     @Option(
-        names = { "--quiet", "-q" },
+        names = { "--brief" },
         description = "Only show summary, not individual issues"
     )
-    private boolean quiet;
-
-    @Option(
-        names = { "--designer-constraints" },
-        description = "Validate designer constraints for ESM (default: false)"
-    )
-    private boolean designerConstraints;
+    private boolean brief;
 
     @Override
     public Integer call() {
-        // Configure designer constraints validation globally
-        // This affects ESM validation including mutations
-        EsmValidatorImpl.setGlobalDesignerConstraintsEnabled(
-            designerConstraints
-        );
         JudoModelServer server = JudoModelServer.getInstance();
         if (server == null) {
             LOG.error("Server not initialized");
@@ -79,8 +67,8 @@ public class ValidateCommand implements Callable<Integer> {
         }
 
         // Create a logger that captures validation output
-        Logger validationLogger = quiet
-            ? LoggerFactory.getLogger("Validation.Quiet")
+        Logger validationLogger = brief
+            ? LoggerFactory.getLogger("Validation.Brief")
             : LOG;
 
         if (all) {

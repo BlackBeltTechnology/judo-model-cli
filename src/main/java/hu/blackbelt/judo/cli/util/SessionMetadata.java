@@ -28,14 +28,9 @@ public class SessionMetadata {
     private String modelPath;
 
     /**
-     * The port number the server is listening on (command socket).
+     * The port number the server is listening on.
      */
     private int port;
-
-    /**
-     * The port number for stdout output (clean output socket).
-     */
-    private int stdoutPort;
 
     /**
      * The process ID of the server.
@@ -56,21 +51,18 @@ public class SessionMetadata {
      * Creates a new SessionMetadata with the specified values.
      *
      * @param modelPath  the path to the ESM model file
-     * @param port       the server port (command socket)
-     * @param stdoutPort the stdout port (clean output socket)
+     * @param port       the server port
      * @param pid        the process ID
      * @param timestamp  the start timestamp
      */
     public SessionMetadata(
         String modelPath,
         int port,
-        int stdoutPort,
         long pid,
         long timestamp
     ) {
         this.modelPath = modelPath;
         this.port = port;
-        this.stdoutPort = stdoutPort;
         this.pid = pid;
         this.timestamp = timestamp;
     }
@@ -109,24 +101,6 @@ public class SessionMetadata {
      */
     public void setPort(int port) {
         this.port = port;
-    }
-
-    /**
-     * Gets the stdout port (clean output socket).
-     *
-     * @return the stdout port number
-     */
-    public int getStdoutPort() {
-        return stdoutPort;
-    }
-
-    /**
-     * Sets the stdout port.
-     *
-     * @param stdoutPort the stdout port number
-     */
-    public void setStdoutPort(int stdoutPort) {
-        this.stdoutPort = stdoutPort;
     }
 
     /**
@@ -181,7 +155,6 @@ public class SessionMetadata {
 
         private String modelPath;
         private int port;
-        private int stdoutPort;
         private long pid;
         private long timestamp;
 
@@ -192,11 +165,6 @@ public class SessionMetadata {
 
         public Builder port(int port) {
             this.port = port;
-            return this;
-        }
-
-        public Builder stdoutPort(int stdoutPort) {
-            this.stdoutPort = stdoutPort;
             return this;
         }
 
@@ -211,7 +179,7 @@ public class SessionMetadata {
         }
 
         public SessionMetadata build() {
-            return new SessionMetadata(modelPath, port, stdoutPort, pid, timestamp);
+            return new SessionMetadata(modelPath, port, pid, timestamp);
         }
     }
 
@@ -224,8 +192,6 @@ public class SessionMetadata {
             '\'' +
             ", port=" +
             port +
-            ", stdoutPort=" +
-            stdoutPort +
             ", pid=" +
             pid +
             ", timestamp=" +

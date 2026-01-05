@@ -249,6 +249,10 @@ public class JudoModelClient implements Callable<Integer> {
 
     /**
      * Ensures server is running for the model, starting it if needed.
+     * <p>
+     * Waits indefinitely for server to be ready. User can Ctrl+C to interrupt.
+     * Note: Model loading happens after server starts, so progress is shown via
+     * the server's log output (visible with -v flag).
      */
     private Optional<SessionMetadata> ensureServerRunning(Path modelFile) {
         // Check if server is already running
@@ -260,13 +264,16 @@ public class JudoModelClient implements Callable<Integer> {
         try {
             startServerProcess(modelFile);
 
-            // Wait for server to be ready (poll for session file)
-            for (int i = 0; i < 50; i++) { // 5 second timeout
+            // Wait indefinitely for server to be ready (user can Ctrl+C)
+            while (true) {
                 Thread.sleep(100);
                 if (ServerManager.isDaemonRunning(modelFile)) {
                     return ServerManager.getRunningDaemon(modelFile);
                 }
             }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            LOG.info("Server startup interrupted");
         } catch (Exception e) {
             LOG.error("Failed to start server: {}", e.getMessage());
         }
@@ -320,102 +327,9 @@ public class JudoModelClient implements Callable<Integer> {
 
     /**
      * Forwards arguments to the server and streams output back.
-     * Uses two sockets: command socket for logs/control, stdout socket for clean output.
-     *
-     * Protocol:
-     * 1. Client connects to command socket
-     * 2. Client sends EXEC command
-     * 3. Client connects to stdout socket (server starts accepting after receiving EXEC)
-     * 4. Server executes command, sends output to respective sockets
-     * 5. Client reads from both until END on command socket
+     * All output goes to stdout. Use --quiet to suppress logs for piping.
      */
     private int forwardToServer(SessionMetadata session, List<String> args) {
-        // Check if server supports two-socket protocol (has stdoutPort)
-        int stdoutPort = session.getStdoutPort();
-        if (stdoutPort <= 0) {
-            // Fall back to legacy single-socket protocol
-            return forwardToServerLegacy(session, args);
-        }
-
-        Socket commandSocket = null;
-        Socket stdoutSocket = null;
-
-        try {
-            // 1. Connect to command socket
-            commandSocket = new Socket("localhost", session.getPort());
-            PrintWriter commandOut = new PrintWriter(
-                new OutputStreamWriter(commandSocket.getOutputStream(), StandardCharsets.UTF_8), true);
-            BufferedReader commandIn = new BufferedReader(
-                new InputStreamReader(commandSocket.getInputStream(), StandardCharsets.UTF_8));
-
-            // 2. Send EXEC command first (server will start waiting for stdout socket)
-            StringBuilder command = new StringBuilder("EXEC");
-            for (String arg : args) {
-                command.append(" ");
-                if (arg.contains(" ") || arg.contains("'")) {
-                    command.append("\"").append(arg.replace("\"", "\\\"")).append("\"");
-                } else {
-                    command.append(arg);
-                }
-            }
-            commandOut.println(command);
-
-            // 3. Connect to stdout socket (after sending EXEC so server is ready to accept)
-            stdoutSocket = new Socket("localhost", stdoutPort);
-            BufferedReader stdoutIn = new BufferedReader(
-                new InputStreamReader(stdoutSocket.getInputStream(), StandardCharsets.UTF_8));
-
-            // 4. Start thread to read stdout socket -> System.out
-            Thread stdoutThread = new Thread(() -> {
-                try {
-                    String line;
-                    while ((line = stdoutIn.readLine()) != null) {
-                        System.out.println(line);
-                    }
-                } catch (Exception e) {
-                    // Socket closed, normal termination
-                }
-            }, "stdout-reader");
-            stdoutThread.start();
-
-            // 5. Read command socket -> System.err (logs)
-            String line;
-            int exitCode = 0;
-            while ((line = commandIn.readLine()) != null) {
-                if (line.equals("END")) {
-                    break;
-                }
-                if (line.startsWith("EXIT:")) {
-                    exitCode = Integer.parseInt(line.substring(5).trim());
-                } else if (!line.isEmpty()) {
-                    // Log messages go to stderr
-                    System.err.println(line);
-                }
-            }
-
-            // Wait for stdout thread to finish
-            stdoutThread.join(1000);
-
-            return exitCode;
-
-        } catch (Exception e) {
-            LOG.error("Error communicating with server: {}", e.getMessage());
-            return 1;
-        } finally {
-            // Close sockets
-            if (commandSocket != null) {
-                try { commandSocket.close(); } catch (Exception e) { /* ignore */ }
-            }
-            if (stdoutSocket != null) {
-                try { stdoutSocket.close(); } catch (Exception e) { /* ignore */ }
-            }
-        }
-    }
-
-    /**
-     * Legacy single-socket protocol for backward compatibility.
-     */
-    private int forwardToServerLegacy(SessionMetadata session, List<String> args) {
         try (Socket socket = new Socket("localhost", session.getPort());
              PrintWriter out = new PrintWriter(
                  new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8), true);
@@ -434,11 +348,9 @@ public class JudoModelClient implements Callable<Integer> {
             }
             out.println(command);
 
-            // Stream output back to terminal (legacy format with logger prefix)
+            // Stream output back to terminal
             String line;
             int exitCode = 0;
-            boolean inCleanOutput = false;
-
             while ((line = in.readLine()) != null) {
                 if (line.equals("END")) {
                     break;
@@ -446,23 +358,7 @@ public class JudoModelClient implements Callable<Integer> {
                 if (line.startsWith("EXIT:")) {
                     exitCode = Integer.parseInt(line.substring(5).trim());
                 } else {
-                    int separatorIndex = line.indexOf('|');
-                    if (separatorIndex > 0) {
-                        String loggerName = line.substring(0, separatorIndex);
-                        String message = line.substring(separatorIndex + 1);
-
-                        if ("graphql.output".equals(loggerName)) {
-                            System.out.println(message);
-                            inCleanOutput = true;
-                        } else {
-                            System.err.println(message);
-                            inCleanOutput = false;
-                        }
-                    } else if (inCleanOutput) {
-                        System.out.println(line);
-                    } else {
-                        System.err.println(line);
-                    }
+                    System.out.println(line);
                 }
             }
 
