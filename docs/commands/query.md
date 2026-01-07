@@ -7,7 +7,7 @@ Simple query syntax for quick model queries.
 ## Synopsis
 
 ```bash
-judo-cli -m <model-path> query <TARGET> [OPTIONS]
+judo-cli -m <model-path> query <MODEL> <TYPE> [OPTIONS]
 ```
 
 ## Description
@@ -18,7 +18,8 @@ The `query` command provides a simplified syntax for common model queries. It's 
 
 | Argument | Description |
 |----------|-------------|
-| `<TARGET>` | Query target in format: `model:Type` or `model:package:Type` |
+| `<MODEL>` | Model to query: `esm`, `psm`, `asm`, `rdbms`, `ui` |
+| `<TYPE>` | Type name to query (e.g., `EntityType`, `RdbmsTable`, `Page`) |
 
 ## Options
 
@@ -26,17 +27,10 @@ The `query` command provides a simplified syntax for common model queries. It's 
 |--------|-------------|
 | `-s, --select <FIELDS>` | Comma-separated list of fields to select |
 | `-w, --where <FILTERS>` | Filter conditions as key=value pairs |
+| `-l, --limit <N>` | Maximum number of results to return |
 | `-v, --verbose` | Enable debug logging |
+| `-q, --quiet` | Suppress log output (WARN only) |
 | `-h, --help` | Show help message |
-
-## Target Format
-
-The target specifies what to query:
-
-| Format | Example | Description |
-|--------|---------|-------------|
-| `model:Type` | `esm:EntityType` | Query by type name |
-| `model:package:Type` | `esm:structure:EntityType` | Query by package and type |
 
 ## Available Models
 
@@ -54,50 +48,50 @@ The target specifies what to query:
 
 ```bash
 # List all entity types
-judo-cli -m model.model query esm:EntityType
+judo-cli -m model.model query esm EntityType
 ```
 
 ### Select Specific Fields
 
 ```bash
 # Select fqn and name
-judo-cli -m model.model query esm:EntityType --select fqn,name
+judo-cli -m model.model query esm EntityType --select fqn,name
 
 # Select multiple fields
-judo-cli -m model.model query esm:EntityType --select fqn,name,createable,updateable
+judo-cli -m model.model query esm EntityType --select fqn,name,createable,updateable
 ```
 
 ### Filter Results
 
 ```bash
 # Filter by name
-judo-cli -m model.model query esm:EntityType --where name=Person
+judo-cli -m model.model query esm EntityType --where name=Person
 
 # Filter by boolean
-judo-cli -m model.model query esm:EntityType --where createable=true
+judo-cli -m model.model query esm EntityType --where createable=true
 
 # Multiple filters
-judo-cli -m model.model query esm:EntityType --where name=Person,createable=true
+judo-cli -m model.model query esm EntityType --where name=Person,createable=true
+```
+
+### Limit Results
+
+```bash
+# Get first 10 results
+judo-cli -m model.model query esm EntityType --limit 10
 ```
 
 ### Query Different Models
 
 ```bash
 # Query RDBMS tables
-judo-cli -m model.model query rdbms:RdbmsTable --select fqn,sqlName
+judo-cli -m model.model query rdbms RdbmsTable --select fqn,sqlName
 
 # Query PSM entities
-judo-cli -m model.model query psm:EntityType --select fqn,name
+judo-cli -m model.model query psm EntityType --select fqn,name
 
 # Query UI pages
-judo-cli -m model.model query ui:PageDefinition --select fqn
-```
-
-### Query with Package
-
-```bash
-# Query by package and type
-judo-cli -m model.model query esm:structure:EntityType --select name
+judo-cli -m model.model query ui Page --select fqn,name
 ```
 
 ## Output Format
@@ -115,8 +109,8 @@ demo::entities::Order   Order       false
 
 | Task | query | graphql |
 |------|-------|---------|
-| List entities | `query esm:EntityType` | `graphql '{ esm { list(type: "EntityType") { ... } } }'` |
-| Filter | `--where name=X` | `filter: "name=X"` |
+| List entities | `query esm EntityType` | `graphql '{ esm { elements(type: "EntityType") { ... } } }'` |
+| Filter | `--where name=X` | Uses type-specific fields with where input |
 | Select | `--select a,b` | `{ a b }` |
 
 Use `query` for quick lookups, `graphql` for complex queries.
@@ -126,8 +120,7 @@ Use `query` for quick lookups, `graphql` for complex queries.
 | Code | Description |
 |------|-------------|
 | 0 | Success |
-| 1 | Invalid target or filter |
-| 2 | Model not found |
+| 1 | Invalid target or query error |
 
 ## See Also
 

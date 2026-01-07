@@ -3,8 +3,8 @@ package hu.blackbelt.judo.cli.commands;
 import hu.blackbelt.judo.cli.JudoModelServer;
 import hu.blackbelt.judo.cli.api.ModelSchema;
 import hu.blackbelt.judo.cli.graphql.ModelSchemaRegistry;
-import java.util.Map;
-import java.util.Set;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.Callable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -13,8 +13,6 @@ import picocli.CommandLine.Option;
 
 /**
  * Command to validate JUDO models.
- * <p>
- * Supports validating a specific model (default: ESM) or all loaded models.
  */
 @Command(
     name = "validate",
@@ -29,10 +27,10 @@ public class ValidateCommand implements Callable<Integer> {
 
     @Option(
         names = { "--model" },
-        description = "Model to validate (esm, psm, asm, rdbms, ui). Default: esm",
-        defaultValue = "esm"
+        description = "Model(s) to validate (esm, psm, asm, rdbms, ui). Can specify multiple. Default: esm",
+        split = ","
     )
-    private String model;
+    private String[] models;
 
     @Option(
         names = { "--all", "-a" },
@@ -42,15 +40,9 @@ public class ValidateCommand implements Callable<Integer> {
 
     @Option(
         names = { "--strict" },
-        description = "Fail on warnings (not just errors)"
+        description = "Fail on any validation issues"
     )
     private boolean strict;
-
-    @Option(
-        names = { "--brief" },
-        description = "Only show summary, not individual issues"
-    )
-    private boolean brief;
 
     @Override
     public Integer call() {
@@ -66,157 +58,72 @@ public class ValidateCommand implements Callable<Integer> {
             return 1;
         }
 
-        // Create a logger that captures validation output
-        Logger validationLogger = brief
-            ? LoggerFactory.getLogger("Validation.Brief")
-            : LOG;
-
+        // Determine which models to validate
+        String[] modelsToValidate;
         if (all) {
-            return validateAllModels(registry, validationLogger);
+            modelsToValidate = registry
+                .getRegisteredModelTypes()
+                .toArray(new String[0]);
+        } else if (models == null || models.length == 0) {
+            modelsToValidate = new String[] { "esm" };
         } else {
-            return validateSingleModel(registry, validationLogger, model);
+            modelsToValidate = models;
         }
-    }
 
-    /**
-     * Validates a single model.
-     */
-    private int validateSingleModel(
-        ModelSchemaRegistry registry,
-        Logger logger,
-        String modelType
-    ) {
-        String normalizedModel = modelType.toLowerCase();
+        // Validate each model and collect results
+        List<String> failedModels = new ArrayList<>();
+        int totalIssues = 0;
 
-        // Check if model is registered
-        if (!registry.hasSchema(normalizedModel)) {
+        for (String modelType : modelsToValidate) {
+            String normalized = modelType.toLowerCase();
+
+            if (!registry.hasSchema(normalized)) {
+                LOG.error(
+                    "Unknown model: {}. Available: {}",
+                    modelType,
+                    registry.getRegisteredModelTypes()
+                );
+                continue;
+            }
+
+            // Ensure model is loaded before validation
+            registry.ensureLoaded(normalized);
+
+            var schemaOpt = registry.get(normalized);
+            if (schemaOpt.isEmpty() || !schemaOpt.get().isBound()) {
+                LOG.warn("{} model not available", normalized.toUpperCase());
+                continue;
+            }
+
+            LOG.info("Validating {} model...", normalized.toUpperCase());
+            ModelSchema.ValidationResult result = schemaOpt
+                .get()
+                .validateSafely(LOG);
+
+            if (!result.isSuccess()) {
+                int issueCount = result.getErrors().size();
+                totalIssues += issueCount;
+                failedModels.add(normalized.toUpperCase());
+            }
+        }
+
+        // Return result
+        if (failedModels.isEmpty()) {
+            return 0;
+        } else if (strict) {
             LOG.error(
-                "Unknown model type: {}. Available: {}",
-                modelType,
-                registry.getRegisteredModelTypes()
+                "{} model(s) failed: {}",
+                failedModels.size(),
+                failedModels
             );
             return 1;
-        }
-
-        // Get the schema
-        var schemaOpt = registry.get(normalizedModel);
-        if (schemaOpt.isEmpty() || !schemaOpt.get().isBound()) {
-            LOG.error("{} model not loaded", modelType.toUpperCase());
-            return 1;
-        }
-
-        LOG.info("Validating {} model...", modelType.toUpperCase());
-
-        ModelSchema.ValidationResult result = schemaOpt
-            .get()
-            .validateSafely(logger);
-
-        return processValidationResult(result, modelType);
-    }
-
-    /**
-     * Validates all loaded models.
-     */
-    private int validateAllModels(ModelSchemaRegistry registry, Logger logger) {
-        Set<String> registeredTypes = registry.getRegisteredModelTypes();
-
-        if (registeredTypes.isEmpty()) {
-            LOG.error("No models registered");
-            return 1;
-        }
-
-        LOG.info("Validating all models: {}", registeredTypes);
-
-        Map<String, ModelSchema.ValidationResult> results =
-            registry.validateAll(logger);
-
-        if (results.isEmpty()) {
-            LOG.error("No models were validated (none are bound/loaded)");
-            return 1;
-        }
-
-        int totalErrors = 0;
-        int failedModels = 0;
-
-        for (Map.Entry<
-            String,
-            ModelSchema.ValidationResult
-        > entry : results.entrySet()) {
-            String modelType = entry.getKey();
-            ModelSchema.ValidationResult result = entry.getValue();
-
-            if (result.isSuccess()) {
-                LOG.info("[{}] Validation successful", modelType.toUpperCase());
-            } else {
-                int errorCount = result.getErrors().size();
-                totalErrors += errorCount;
-                failedModels++;
-                LOG.warn(
-                    "[{}] {} issue(s) found",
-                    modelType.toUpperCase(),
-                    errorCount
-                );
-            }
-        }
-
-        // Summary
-        LOG.info("");
-        LOG.info("=== Validation Summary ===");
-        LOG.info("Models validated: {}", results.size());
-
-        if (failedModels == 0) {
-            LOG.info("All models passed validation");
-            return 0;
         } else {
-            if (strict) {
-                LOG.error(
-                    "{} model(s) failed with {} total issue(s)",
-                    failedModels,
-                    totalErrors
-                );
-                return 1;
-            } else {
-                LOG.warn(
-                    "{} model(s) have warnings ({} total issue(s))",
-                    failedModels,
-                    totalErrors
-                );
-                return 0;
-            }
-        }
-    }
-
-    /**
-     * Processes a single validation result and returns exit code.
-     */
-    private int processValidationResult(
-        ModelSchema.ValidationResult result,
-        String modelType
-    ) {
-        if (result.isSuccess()) {
-            LOG.info(
-                "[{}] Validation successful - no errors found",
-                modelType.toUpperCase()
+            LOG.warn(
+                "{} model(s) have issues: {}",
+                failedModels.size(),
+                failedModels
             );
             return 0;
-        } else {
-            int errorCount = result.getErrors().size();
-
-            if (strict) {
-                LOG.error(
-                    "[{}] Validation failed: {} issue(s) found",
-                    modelType.toUpperCase(),
-                    errorCount
-                );
-                return 1;
-            } else {
-                LOG.warn(
-                    "[{}] Validation completed with {} warning(s)",
-                    modelType.toUpperCase(),
-                    errorCount
-                );
-                return 0;
-            }
         }
     }
 }

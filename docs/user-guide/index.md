@@ -7,7 +7,7 @@ Welcome to the JUDO Model CLI User Guide. This section covers core concepts and 
 ## Topics
 
 ### Fundamentals
-- **[Core Concepts](core-concepts.md)** - Daemon architecture, model discovery, session management
+- **[Core Concepts](core-concepts.md)** - Server architecture, model discovery, session management
 
 ### Querying Models
 - **[GraphQL Queries](graphql-queries.md)** - Query syntax, schema introspection, variables

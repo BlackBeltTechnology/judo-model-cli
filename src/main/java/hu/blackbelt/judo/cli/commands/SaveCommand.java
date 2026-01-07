@@ -1,7 +1,7 @@
 package hu.blackbelt.judo.cli.commands;
 
 import hu.blackbelt.judo.cli.JudoModelServer;
-import hu.blackbelt.judo.cli.daemon.PersistenceThread;
+import hu.blackbelt.judo.cli.server.PersistenceThread;
 import java.io.FileOutputStream;
 import java.util.Map;
 import java.util.concurrent.Callable;

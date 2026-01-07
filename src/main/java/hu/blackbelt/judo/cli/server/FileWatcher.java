@@ -1,4 +1,4 @@
-package hu.blackbelt.judo.cli.daemon;
+package hu.blackbelt.judo.cli.server;
 
 import java.io.IOException;
 import java.nio.file.FileSystems;
@@ -28,7 +28,9 @@ import org.slf4j.LoggerFactory;
  */
 public class FileWatcher implements Runnable {
 
-    private static final Logger LOG = LoggerFactory.getLogger(FileWatcher.class);
+    private static final Logger LOG = LoggerFactory.getLogger(
+        FileWatcher.class
+    );
 
     /**
      * Callback interface for file change notifications.
@@ -80,7 +82,9 @@ public class FileWatcher implements Runnable {
         // Watch the parent directory (WatchService only works on directories)
         Path parentDir = watchedFile.getParent();
         if (parentDir == null) {
-            throw new IOException("Cannot watch file without parent directory: " + watchedFile);
+            throw new IOException(
+                "Cannot watch file without parent directory: " + watchedFile
+            );
         }
 
         parentDir.register(
@@ -91,7 +95,10 @@ public class FileWatcher implements Runnable {
 
         running.set(true);
 
-        watchThread = new Thread(this, "file-watcher-" + watchedFile.getFileName());
+        watchThread = new Thread(
+            this,
+            "file-watcher-" + watchedFile.getFileName()
+        );
         watchThread.setDaemon(true);
         watchThread.start();
 
@@ -181,7 +188,10 @@ public class FileWatcher implements Runnable {
                         try {
                             callback.onFileChanged(watchedFile);
                         } catch (Exception e) {
-                            LOG.error("Error in file change callback: {}", e.getMessage());
+                            LOG.error(
+                                "Error in file change callback: {}",
+                                e.getMessage()
+                            );
                             if (LOG.isDebugEnabled()) {
                                 LOG.debug("Callback error details:", e);
                             }
@@ -192,10 +202,11 @@ public class FileWatcher implements Runnable {
                 // Reset the key to receive further events
                 boolean valid = key.reset();
                 if (!valid) {
-                    LOG.warn("Watch key is no longer valid - directory may have been deleted");
+                    LOG.warn(
+                        "Watch key is no longer valid - directory may have been deleted"
+                    );
                     break;
                 }
-
             } catch (InterruptedException e) {
                 if (running.get()) {
                     LOG.debug("File watcher interrupted");

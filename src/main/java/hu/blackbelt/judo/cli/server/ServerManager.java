@@ -1,4 +1,4 @@
-package hu.blackbelt.judo.cli.daemon;
+package hu.blackbelt.judo.cli.server;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import hu.blackbelt.judo.cli.util.SessionMetadata;
@@ -30,7 +30,9 @@ import org.slf4j.LoggerFactory;
  */
 public class ServerManager {
 
-    private static final Logger LOG = LoggerFactory.getLogger(ServerManager.class);
+    private static final Logger LOG = LoggerFactory.getLogger(
+        ServerManager.class
+    );
 
     public static final String JUDO_DIR = ".judo";
     public static final String SESSIONS_DIR = "sessions";
@@ -115,10 +117,14 @@ public class ServerManager {
      * @param metadata  the session metadata
      * @throws IOException if writing fails
      */
-    public static void writeSession(Path modelPath, SessionMetadata metadata) throws IOException {
+    public static void writeSession(Path modelPath, SessionMetadata metadata)
+        throws IOException {
         Path sessionFile = getSessionFile(modelPath);
         Files.createDirectories(sessionFile.getParent());
-        String json = OBJECT_MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(metadata);
+        String json =
+            OBJECT_MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(
+                metadata
+            );
         Files.writeString(sessionFile, json, StandardCharsets.UTF_8);
         LOG.debug("Wrote session file: {}", sessionFile);
     }
@@ -137,7 +143,9 @@ public class ServerManager {
 
         try {
             String json = Files.readString(sessionFile, StandardCharsets.UTF_8);
-            return Optional.of(OBJECT_MAPPER.readValue(json, SessionMetadata.class));
+            return Optional.of(
+                OBJECT_MAPPER.readValue(json, SessionMetadata.class)
+            );
         } catch (IOException e) {
             LOG.debug("Failed to read session file: {}", e.getMessage());
             return Optional.empty();
@@ -248,6 +256,44 @@ public class ServerManager {
     private static final int READ_TIMEOUT_MS = 30000;
 
     /**
+     * Sends a SHUTDOWN command to the running server.
+     *
+     * @param modelPath the path to the model file
+     * @return true if shutdown was sent successfully, false if no server running or error
+     */
+    public static boolean sendShutdown(Path modelPath) {
+        Optional<SessionMetadata> session = readSession(modelPath);
+        if (session.isEmpty()) {
+            return false;
+        }
+
+        try (Socket socket = new Socket()) {
+            socket.connect(
+                new InetSocketAddress("localhost", session.get().getPort()),
+                CONNECTION_TIMEOUT_MS
+            );
+
+            PrintWriter out = new PrintWriter(
+                new OutputStreamWriter(
+                    socket.getOutputStream(),
+                    StandardCharsets.UTF_8
+                ),
+                true
+            );
+
+            out.println("SHUTDOWN");
+            LOG.debug(
+                "Sent SHUTDOWN to server at port {}",
+                session.get().getPort()
+            );
+            return true;
+        } catch (IOException e) {
+            LOG.debug("Failed to send SHUTDOWN: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    /**
      * Checks if a server is alive and responding.
      *
      * @param session the session metadata containing host and port
@@ -266,15 +312,24 @@ public class ServerManager {
      */
     public static boolean isServerAlive(String host, int port) {
         try (Socket socket = new Socket()) {
-            socket.connect(new InetSocketAddress(host, port), CONNECTION_TIMEOUT_MS);
+            socket.connect(
+                new InetSocketAddress(host, port),
+                CONNECTION_TIMEOUT_MS
+            );
             socket.setSoTimeout(READ_TIMEOUT_MS);
 
             PrintWriter out = new PrintWriter(
-                new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8),
+                new OutputStreamWriter(
+                    socket.getOutputStream(),
+                    StandardCharsets.UTF_8
+                ),
                 true
             );
             BufferedReader in = new BufferedReader(
-                new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8)
+                new InputStreamReader(
+                    socket.getInputStream(),
+                    StandardCharsets.UTF_8
+                )
             );
 
             // Send ping command
@@ -283,7 +338,12 @@ public class ServerManager {
 
             return "PONG".equals(response);
         } catch (IOException e) {
-            LOG.debug("Server not responding at {}:{} - {}", host, port, e.getMessage());
+            LOG.debug(
+                "Server not responding at {}:{} - {}",
+                host,
+                port,
+                e.getMessage()
+            );
             return false;
         }
     }

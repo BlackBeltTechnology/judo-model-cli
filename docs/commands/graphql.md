@@ -18,7 +18,7 @@ The `graphql` command executes GraphQL queries against loaded JUDO models. It su
 
 | Argument | Description |
 |----------|-------------|
-| `[QUERY]` | GraphQL query string. If not provided, reads from stdin or --file |
+| `[QUERY]` | GraphQL query string. Use `--file` to read from a file |
 
 ## Options
 
@@ -47,25 +47,11 @@ judo-cli -m model.model graphql '{ esm { count(type: "EntityType") } }'
 # List entities with fields
 judo-cli -m model.model graphql '{
   esm {
-    list(type: "EntityType", limit: 10) {
-      __fqn
-      name
-      createable
-    }
-  }
-}'
-```
-
-### Connection Pattern (ESM)
-
-```bash
-judo-cli -m model.model graphql '{
-  esm {
-    entitytypes(limit: 5) {
+    entitytypes(limit: 10) {
       items {
         fqn
         name
-        attributes { name }
+        createable
       }
       totalCount
     }
@@ -73,17 +59,28 @@ judo-cli -m model.model graphql '{
 }'
 ```
 
-### Filtering
+### Filtering with Where Clause
 
 ```bash
 judo-cli -m model.model graphql '{
   esm {
-    list(type: "EntityType", filter: "name=Person") {
-      __fqn
-      name
+    entitytypes(where: {name_eq: "Person"}) {
+      items {
+        fqn
+        name
+      }
+      totalCount
     }
   }
 }'
+```
+
+### Available Where Operators
+
+- `_eq` - Exact match (e.g., `name_eq: "Person"`)
+- `_contains` - Substring match (e.g., `name_contains: "Pers"`)
+- `_startsWith` - Prefix match (e.g., `fqn_startsWith: "demo::entities"`)
+- `_gt`, `_lt` - Greater/less than for numbers
 ```
 
 ### Cross-Model Queries

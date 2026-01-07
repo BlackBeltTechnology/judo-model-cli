@@ -1,4 +1,4 @@
-package hu.blackbelt.judo.cli.daemon;
+package hu.blackbelt.judo.cli.server;
 
 import java.io.IOException;
 import java.nio.file.Files;

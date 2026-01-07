@@ -53,7 +53,9 @@ import org.slf4j.LoggerFactory;
  */
 public class EsmMutations {
 
-    private static final Logger LOG = LoggerFactory.getLogger(EsmMutations.class);
+    private static final Logger LOG = LoggerFactory.getLogger(
+        EsmMutations.class
+    );
 
     private final ModelSchema esmSchema;
     private final ObjectMapper objectMapper;
@@ -74,13 +76,18 @@ public class EsmMutations {
      * @param esmSchema                the ModelSchema for ESM model
      * @param validationLoggerSupplier supplier for the validation logger
      */
-    public EsmMutations(ModelSchema esmSchema,
-                        Supplier<Logger> validationLoggerSupplier) {
-        this.esmSchema = Objects.requireNonNull(esmSchema, "esmSchema must not be null");
+    public EsmMutations(
+        ModelSchema esmSchema,
+        Supplier<Logger> validationLoggerSupplier
+    ) {
+        this.esmSchema = Objects.requireNonNull(
+            esmSchema,
+            "esmSchema must not be null"
+        );
         this.objectMapper = new ObjectMapper();
         this.validationLoggerSupplier = validationLoggerSupplier != null
-                ? validationLoggerSupplier
-                : () -> LoggerFactory.getLogger("ESM.Validation");
+            ? validationLoggerSupplier
+            : () -> LoggerFactory.getLogger("ESM.Validation");
     }
 
     /**
@@ -92,165 +99,240 @@ public class EsmMutations {
      * @param codeRegistryBuilder the code registry builder to register data fetchers
      * @return the mutation type
      */
-    public GraphQLObjectType buildMutationType(GraphQLCodeRegistry.Builder codeRegistryBuilder) {
+    public GraphQLObjectType buildMutationType(
+        GraphQLCodeRegistry.Builder codeRegistryBuilder
+    ) {
         // Reference the JSON scalar already defined in CrossModelSchema
         // This allows fully dynamic input - validation happens at runtime against EClass metadata
         GraphQLTypeReference jsonType = GraphQLTypeReference.typeRef("JSON");
 
         // Error code enum for structured error handling
         GraphQLEnumType errorCodeEnum = GraphQLEnumType.newEnum()
-                .name("ErrorCode")
-                .description("Error codes for mutation failures")
-                .value("NOT_FOUND", "NOT_FOUND", "Element not found")
-                .value("VALIDATION_FAILED", "VALIDATION_FAILED", "Validation failed")
-                .value("DUPLICATE_NAME", "DUPLICATE_NAME", "Duplicate name")
-                .value("REFERENCE_VIOLATION", "REFERENCE_VIOLATION", "Referenced by other elements")
-                .value("PERMISSION_DENIED", "PERMISSION_DENIED", "Permission denied")
-                .value("INVALID_INPUT", "INVALID_INPUT", "Invalid input")
-                .value("INTERNAL_ERROR", "INTERNAL_ERROR", "Internal error")
-                .build();
+            .name("ErrorCode")
+            .description("Error codes for mutation failures")
+            .value("NOT_FOUND", "NOT_FOUND", "Element not found")
+            .value(
+                "VALIDATION_FAILED",
+                "VALIDATION_FAILED",
+                "Validation failed"
+            )
+            .value("DUPLICATE_NAME", "DUPLICATE_NAME", "Duplicate name")
+            .value(
+                "REFERENCE_VIOLATION",
+                "REFERENCE_VIOLATION",
+                "Referenced by other elements"
+            )
+            .value(
+                "PERMISSION_DENIED",
+                "PERMISSION_DENIED",
+                "Permission denied"
+            )
+            .value("INVALID_INPUT", "INVALID_INPUT", "Invalid input")
+            .value("INTERNAL_ERROR", "INTERNAL_ERROR", "Internal error")
+            .build();
 
         // Structured error type
         GraphQLObjectType errorType = newObject()
-                .name("MutationError")
-                .description("Structured error information")
-                .field(newFieldDefinition()
-                        .name("code")
-                        .type(GraphQLNonNull.nonNull(errorCodeEnum))
-                        .description("Error code")
-                        .build())
-                .field(newFieldDefinition()
-                        .name("message")
-                        .type(GraphQLNonNull.nonNull(GraphQLString))
-                        .description("Error message")
-                        .build())
-                .field(newFieldDefinition()
-                        .name("field")
-                        .type(GraphQLString)
-                        .description("Field that caused the error (if applicable)")
-                        .build())
-                .field(newFieldDefinition()
-                        .name("path")
-                        .type(GraphQLList.list(GraphQLString))
-                        .description("Path to the error location")
-                        .build())
-                .build();
+            .name("MutationError")
+            .description("Structured error information")
+            .field(
+                newFieldDefinition()
+                    .name("code")
+                    .type(GraphQLNonNull.nonNull(errorCodeEnum))
+                    .description("Error code")
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("message")
+                    .type(GraphQLNonNull.nonNull(GraphQLString))
+                    .description("Error message")
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("field")
+                    .type(GraphQLString)
+                    .description("Field that caused the error (if applicable)")
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("path")
+                    .type(GraphQLList.list(GraphQLString))
+                    .description("Path to the error location")
+                    .build()
+            )
+            .build();
 
         // Generic result type for backward compatibility
         GraphQLObjectType mutationResultType = newObject()
-                .name("EsmMutationResult")
-                .description("Result of an ESM mutation (generic, backward compatible)")
-                .field(newFieldDefinition()
-                        .name("success")
-                        .type(GraphQLNonNull.nonNull(GraphQLBoolean))
-                        .description("Whether the operation succeeded")
-                        .build())
-                .field(newFieldDefinition()
-                        .name("fqn")
-                        .type(GraphQLString)
-                        .description("FQN of the affected element")
-                        .build())
-                .field(newFieldDefinition()
-                        .name("message")
-                        .type(GraphQLString)
-                        .description("Status or error message")
-                        .build())
-                .field(newFieldDefinition()
-                        .name("type")
-                        .type(GraphQLString)
-                        .description("Type of the affected element")
-                        .build())
-                .field(newFieldDefinition()
-                        .name("errors")
-                        .type(GraphQLList.list(errorType))
-                        .description("Structured error information (if failed)")
-                        .build())
-                .build();
+            .name("EsmMutationResult")
+            .description(
+                "Result of an ESM mutation (generic, backward compatible)"
+            )
+            .field(
+                newFieldDefinition()
+                    .name("success")
+                    .type(GraphQLNonNull.nonNull(GraphQLBoolean))
+                    .description("Whether the operation succeeded")
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("fqn")
+                    .type(GraphQLString)
+                    .description("FQN of the affected element")
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("message")
+                    .type(GraphQLString)
+                    .description("Status or error message")
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("type")
+                    .type(GraphQLString)
+                    .description("Type of the affected element")
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("errors")
+                    .type(GraphQLList.list(errorType))
+                    .description("Structured error information (if failed)")
+                    .build()
+            )
+            .build();
 
         // Delete result type
         GraphQLObjectType deleteResultType = newObject()
-                .name("EsmDeleteResult")
-                .description("Result of an ESM delete operation")
-                .field(newFieldDefinition()
-                        .name("success")
-                        .type(GraphQLNonNull.nonNull(GraphQLBoolean))
-                        .description("Whether the operation succeeded")
-                        .build())
-                .field(newFieldDefinition()
-                        .name("message")
-                        .type(GraphQLString)
-                        .description("Status or error message")
-                        .build())
-                .field(newFieldDefinition()
-                        .name("deletedFqn")
-                        .type(GraphQLString)
-                        .description("FQN of the deleted element")
-                        .build())
-                .field(newFieldDefinition()
-                        .name("errors")
-                        .type(GraphQLList.list(errorType))
-                        .description("Structured error information (if failed)")
-                        .build())
-                .build();
+            .name("EsmDeleteResult")
+            .description("Result of an ESM delete operation")
+            .field(
+                newFieldDefinition()
+                    .name("success")
+                    .type(GraphQLNonNull.nonNull(GraphQLBoolean))
+                    .description("Whether the operation succeeded")
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("message")
+                    .type(GraphQLString)
+                    .description("Status or error message")
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("deletedFqn")
+                    .type(GraphQLString)
+                    .description("FQN of the deleted element")
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("errors")
+                    .type(GraphQLList.list(errorType))
+                    .description("Structured error information (if failed)")
+                    .build()
+            )
+            .build();
 
         GraphQLObjectType.Builder mutationTypeBuilder = newObject()
-                .name("Mutation")
-                .description("ESM model mutations (create, update, delete)");
+            .name("Mutation")
+            .description("ESM model mutations (create, update, delete)");
 
         // Add generic mutations for backward compatibility
         mutationTypeBuilder
-                .field(newFieldDefinition()
-                        .name("create")
-                        .description("Create a new ESM element (generic, backward compatible)")
-                        .type(mutationResultType)
-                        .argument(newArgument()
-                                .name("type")
-                                .type(GraphQLNonNull.nonNull(GraphQLString))
-                                .description("Element type to create (e.g., EntityType, DataMember)")
-                                .build())
-                        .argument(newArgument()
-                                .name("input")
-                                .type(GraphQLNonNull.nonNull(jsonType))
-                                .description("Element properties as JSON object")
-                                .build())
-                        .build())
-                .field(newFieldDefinition()
-                        .name("update")
-                        .description("Update an existing ESM element by FQN (generic, backward compatible)")
-                        .type(mutationResultType)
-                        .argument(newArgument()
-                                .name("fqn")
-                                .type(GraphQLNonNull.nonNull(GraphQLString))
-                                .description("FQN of the element to update")
-                                .build())
-                        .argument(newArgument()
-                                .name("input")
-                                .type(GraphQLNonNull.nonNull(jsonType))
-                                .description("Properties to update as JSON object")
-                                .build())
-                        .build())
-                .field(newFieldDefinition()
-                        .name("delete")
-                        .description("Delete an ESM element by FQN")
-                        .type(deleteResultType)
-                        .argument(newArgument()
-                                .name("fqn")
-                                .type(GraphQLNonNull.nonNull(GraphQLString))
-                                .description("FQN of the element to delete")
-                                .build())
-                        .argument(newArgument()
-                                .name("force")
-                                .type(GraphQLBoolean)
-                                .defaultValueProgrammatic(false)
-                                .description("Force deletion even if referenced")
-                                .build())
-                        .build());
+            .field(
+                newFieldDefinition()
+                    .name("create")
+                    .description(
+                        "Create a new ESM element (generic, backward compatible)"
+                    )
+                    .type(mutationResultType)
+                    .argument(
+                        newArgument()
+                            .name("type")
+                            .type(GraphQLNonNull.nonNull(GraphQLString))
+                            .description(
+                                "Element type to create (e.g., EntityType, DataMember)"
+                            )
+                            .build()
+                    )
+                    .argument(
+                        newArgument()
+                            .name("input")
+                            .type(GraphQLNonNull.nonNull(jsonType))
+                            .description("Element properties as JSON object")
+                            .build()
+                    )
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("update")
+                    .description(
+                        "Update an existing ESM element by FQN (generic, backward compatible)"
+                    )
+                    .type(mutationResultType)
+                    .argument(
+                        newArgument()
+                            .name("fqn")
+                            .type(GraphQLNonNull.nonNull(GraphQLString))
+                            .description("FQN of the element to update")
+                            .build()
+                    )
+                    .argument(
+                        newArgument()
+                            .name("input")
+                            .type(GraphQLNonNull.nonNull(jsonType))
+                            .description("Properties to update as JSON object")
+                            .build()
+                    )
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("delete")
+                    .description("Delete an ESM element by FQN")
+                    .type(deleteResultType)
+                    .argument(
+                        newArgument()
+                            .name("fqn")
+                            .type(GraphQLNonNull.nonNull(GraphQLString))
+                            .description("FQN of the element to delete")
+                            .build()
+                    )
+                    .argument(
+                        newArgument()
+                            .name("force")
+                            .type(GraphQLBoolean)
+                            .defaultValueProgrammatic(false)
+                            .description("Force deletion even if referenced")
+                            .build()
+                    )
+                    .build()
+            );
 
         // Register generic mutation data fetchers
         // These handle ANY ESM type via EMF introspection at runtime
-        codeRegistryBuilder.dataFetcher(coordinates("Mutation", "create"), this::handleCreate);
-        codeRegistryBuilder.dataFetcher(coordinates("Mutation", "update"), this::handleUpdate);
-        codeRegistryBuilder.dataFetcher(coordinates("Mutation", "delete"), this::handleDelete);
+        codeRegistryBuilder.dataFetcher(
+            coordinates("Mutation", "create"),
+            this::handleCreate
+        );
+        codeRegistryBuilder.dataFetcher(
+            coordinates("Mutation", "update"),
+            this::handleUpdate
+        );
+        codeRegistryBuilder.dataFetcher(
+            coordinates("Mutation", "delete"),
+            this::handleDelete
+        );
 
         return mutationTypeBuilder.build();
     }
@@ -273,8 +355,14 @@ public class EsmMutations {
             // Get the namespace to create in
             String namespace = (String) input.get("namespace");
             if (namespace == null || namespace.isBlank()) {
-                return createErrorResult("Namespace is required for create operation");
+                return createErrorResult(
+                    "Namespace is required for create operation"
+                );
             }
+
+            // Get optional containment name (for elements with multiple possible containments)
+            // E.g., Operation has input, output, faults - all can hold Parameter
+            String containmentName = (String) input.get("containment");
 
             // Resolve the namespace container
             Optional<EObject> containerOpt = esmSchema.resolve(namespace);
@@ -291,9 +379,31 @@ public class EsmMutations {
             }
 
             // Find a containment reference that can hold this type
-            EReference containmentRef = findContainmentReference(container.eClass(), eClass);
+            // If containmentName is specified, find that specific reference
+            EReference containmentRef = findContainmentReference(
+                container.eClass(),
+                eClass,
+                containmentName
+            );
             if (containmentRef == null) {
-                return createErrorResult("Cannot create " + typeName + " in " + container.eClass().getName());
+                if (containmentName != null && !containmentName.isEmpty()) {
+                    return createErrorResult(
+                        "Cannot create " +
+                            typeName +
+                            " in containment '" +
+                            containmentName +
+                            "' of " +
+                            container.eClass().getName() +
+                            ". Available containments: " +
+                            getAvailableContainments(container.eClass(), eClass)
+                    );
+                }
+                return createErrorResult(
+                    "Cannot create " +
+                        typeName +
+                        " in " +
+                        container.eClass().getName()
+                );
             }
 
             // Pre-validate required attributes before creating element
@@ -303,7 +413,10 @@ public class EsmMutations {
             }
 
             // Create the new element
-            EObject newElement = eClass.getEPackage().getEFactoryInstance().create(eClass);
+            EObject newElement = eClass
+                .getEPackage()
+                .getEFactoryInstance()
+                .create(eClass);
 
             // Set attributes from input
             setAttributes(newElement, input);
@@ -332,12 +445,15 @@ public class EsmMutations {
             LOG.info("Created {} at FQN: {}", typeName, fqn);
 
             return Map.of(
-                    "success", true,
-                    "fqn", fqn != null ? fqn : "",
-                    "type", typeName,
-                    "message", "Created successfully"
+                "success",
+                true,
+                "fqn",
+                fqn != null ? fqn : "",
+                "type",
+                typeName,
+                "message",
+                "Created successfully"
             );
-
         } catch (Exception e) {
             LOG.error("Create mutation failed", e);
             return createErrorResult("Create failed: " + e.getMessage());
@@ -373,10 +489,14 @@ public class EsmMutations {
 
             if (updatedCount == 0) {
                 return Map.of(
-                        "success", true,
-                        "fqn", fqn,
-                        "type", typeName,
-                        "message", "No attributes were updated"
+                    "success",
+                    true,
+                    "fqn",
+                    fqn,
+                    "type",
+                    typeName,
+                    "message",
+                    "No attributes were updated"
                 );
             }
 
@@ -389,15 +509,22 @@ public class EsmMutations {
             // Mark model as dirty
             markDirty();
 
-            LOG.info("Updated {} ({} attributes modified)", newFqn, updatedCount);
-
-            return Map.of(
-                    "success", true,
-                    "fqn", newFqn,
-                    "type", typeName,
-                    "message", "Updated " + updatedCount + " attribute(s)"
+            LOG.info(
+                "Updated {} ({} attributes modified)",
+                newFqn,
+                updatedCount
             );
 
+            return Map.of(
+                "success",
+                true,
+                "fqn",
+                newFqn,
+                "type",
+                typeName,
+                "message",
+                "Updated " + updatedCount + " attribute(s)"
+            );
         } catch (Exception e) {
             LOG.error("Update mutation failed", e);
             return createErrorResult("Update failed: " + e.getMessage());
@@ -432,8 +559,10 @@ public class EsmMutations {
                 List<String> references = findReferences(element);
                 if (!references.isEmpty()) {
                     return createDeleteErrorResult(
-                            "Element is referenced by: " + String.join(", ", references) +
-                            ". Use force=true to delete anyway.");
+                        "Element is referenced by: " +
+                            String.join(", ", references) +
+                            ". Use force=true to delete anyway."
+                    );
                 }
             }
 
@@ -461,11 +590,13 @@ public class EsmMutations {
             LOG.info("Deleted element: {}", fqn);
 
             return Map.of(
-                    "success", true,
-                    "deletedFqn", fqn,
-                    "message", "Deleted successfully"
+                "success",
+                true,
+                "deletedFqn",
+                fqn,
+                "message",
+                "Deleted successfully"
             );
-
         } catch (Exception e) {
             LOG.error("Delete mutation failed", e);
             return createDeleteErrorResult("Delete failed: " + e.getMessage());
@@ -477,10 +608,11 @@ public class EsmMutations {
      */
     private EClass findEClass(Resource resource, String typeName) {
         // Search through the schema's concrete EClasses
-        return esmSchema.getConcreteEClasses()
-                .filter(eClass -> eClass.getName().equals(typeName))
-                .findFirst()
-                .orElse(null);
+        return esmSchema
+            .getConcreteEClasses()
+            .filter(eClass -> eClass.getName().equals(typeName))
+            .findFirst()
+            .orElse(null);
     }
 
     /**
@@ -488,7 +620,10 @@ public class EsmMutations {
      */
     private EClass findEClassInPackage(EPackage ePackage, String typeName) {
         for (EClassifier classifier : ePackage.getEClassifiers()) {
-            if (classifier instanceof EClass && classifier.getName().equals(typeName)) {
+            if (
+                classifier instanceof EClass &&
+                classifier.getName().equals(typeName)
+            ) {
                 return (EClass) classifier;
             }
         }
@@ -505,15 +640,61 @@ public class EsmMutations {
 
     /**
      * Finds a containment reference in the container that can hold the given type.
+     * If containmentName is specified, returns only the matching reference.
+     * Otherwise, returns the first compatible reference (backward compatible).
+     *
+     * @param containerClass the EClass of the container
+     * @param elementClass   the EClass of the element to be contained
+     * @param containmentName optional name of the specific containment reference to use
+     * @return the matching containment reference, or null if not found
      */
-    private EReference findContainmentReference(EClass containerClass, EClass elementClass) {
+    private EReference findContainmentReference(
+        EClass containerClass,
+        EClass elementClass,
+        String containmentName
+    ) {
         for (EReference ref : containerClass.getEAllContainments()) {
             EClass refType = ref.getEReferenceType();
-            if (refType.isSuperTypeOf(elementClass) || refType.equals(elementClass)) {
-                return ref;
+            if (
+                refType.isSuperTypeOf(elementClass) ||
+                refType.equals(elementClass)
+            ) {
+                if (containmentName != null && !containmentName.isEmpty()) {
+                    if (ref.getName().equals(containmentName)) {
+                        return ref;
+                    }
+                    // Continue searching for exact match
+                } else {
+                    // No containment specified - return first match (backward compatible)
+                    return ref;
+                }
             }
         }
         return null;
+    }
+
+    /**
+     * Gets the list of available containment reference names for a given element type in a container.
+     *
+     * @param containerClass the EClass of the container
+     * @param elementClass   the EClass of the element
+     * @return comma-separated list of containment reference names
+     */
+    private String getAvailableContainments(
+        EClass containerClass,
+        EClass elementClass
+    ) {
+        List<String> names = new ArrayList<>();
+        for (EReference ref : containerClass.getEAllContainments()) {
+            EClass refType = ref.getEReferenceType();
+            if (
+                refType.isSuperTypeOf(elementClass) ||
+                refType.equals(elementClass)
+            ) {
+                names.add(ref.getName());
+            }
+        }
+        return String.join(", ", names);
     }
 
     /**
@@ -523,10 +704,17 @@ public class EsmMutations {
      *
      * @return error message if validation fails, null if valid
      */
-    private String validateRequiredAttributes(EClass eClass, Map<String, Object> input) {
+    private String validateRequiredAttributes(
+        EClass eClass,
+        Map<String, Object> input
+    ) {
         for (EAttribute attr : eClass.getEAllAttributes()) {
             // Check if attribute is required (lowerBound >= 1) and not derived/transient
-            if (attr.getLowerBound() >= 1 && !attr.isDerived() && !attr.isTransient()) {
+            if (
+                attr.getLowerBound() >= 1 &&
+                !attr.isDerived() &&
+                !attr.isTransient()
+            ) {
                 // Skip if attribute has a default value
                 if (attr.getDefaultValue() != null) {
                     continue;
@@ -571,7 +759,10 @@ public class EsmMutations {
                 EAttribute attr = (EAttribute) feature;
 
                 // Convert value to appropriate type
-                Object convertedValue = convertValue(value, attr.getEAttributeType());
+                Object convertedValue = convertValue(
+                    value,
+                    attr.getEAttributeType()
+                );
                 if (convertedValue != null) {
                     element.eSet(attr, convertedValue);
                     count++;
@@ -594,13 +785,23 @@ public class EsmMutations {
                     if (ref.getEReferenceType().isInstance(target)) {
                         element.eSet(ref, target);
                         count++;
-                        LOG.debug("Set reference {} to {}", attrName, targetFqn);
+                        LOG.debug(
+                            "Set reference {} to {}",
+                            attrName,
+                            targetFqn
+                        );
                     } else {
-                        LOG.warn("Target {} is not compatible with reference type {}",
-                                targetFqn, ref.getEReferenceType().getName());
+                        LOG.warn(
+                            "Target {} is not compatible with reference type {}",
+                            targetFqn,
+                            ref.getEReferenceType().getName()
+                        );
                     }
                 } else {
-                    LOG.warn("Could not resolve reference target: {}", targetFqn);
+                    LOG.warn(
+                        "Could not resolve reference target: {}",
+                        targetFqn
+                    );
                 }
             }
         }
@@ -621,12 +822,16 @@ public class EsmMutations {
 
         if (instanceClass == String.class) {
             return value.toString();
-        } else if (instanceClass == Boolean.class || instanceClass == boolean.class) {
+        } else if (
+            instanceClass == Boolean.class || instanceClass == boolean.class
+        ) {
             if (value instanceof Boolean) {
                 return value;
             }
             return Boolean.parseBoolean(value.toString());
-        } else if (instanceClass == Integer.class || instanceClass == int.class) {
+        } else if (
+            instanceClass == Integer.class || instanceClass == int.class
+        ) {
             if (value instanceof Number) {
                 return ((Number) value).intValue();
             }
@@ -636,12 +841,16 @@ public class EsmMutations {
                 return ((Number) value).longValue();
             }
             return Long.parseLong(value.toString());
-        } else if (instanceClass == Double.class || instanceClass == double.class) {
+        } else if (
+            instanceClass == Double.class || instanceClass == double.class
+        ) {
             if (value instanceof Number) {
                 return ((Number) value).doubleValue();
             }
             return Double.parseDouble(value.toString());
-        } else if (instanceClass == Float.class || instanceClass == float.class) {
+        } else if (
+            instanceClass == Float.class || instanceClass == float.class
+        ) {
             if (value instanceof Number) {
                 return ((Number) value).floatValue();
             }
@@ -652,10 +861,16 @@ public class EsmMutations {
 
         // Default: try to use the factory
         try {
-            return dataType.getEPackage().getEFactoryInstance()
-                    .createFromString(dataType, value.toString());
+            return dataType
+                .getEPackage()
+                .getEFactoryInstance()
+                .createFromString(dataType, value.toString());
         } catch (Exception e) {
-            LOG.warn("Could not convert value '{}' to type {}", value, typeName);
+            LOG.warn(
+                "Could not convert value '{}' to type {}",
+                value,
+                typeName
+            );
             return null;
         }
     }
@@ -663,7 +878,7 @@ public class EsmMutations {
     /**
      * Finds an enum constant by name.
      */
-    @SuppressWarnings({"unchecked", "rawtypes"})
+    @SuppressWarnings({ "unchecked", "rawtypes" })
     private Object findEnumValue(Class<?> enumClass, String name) {
         try {
             return Enum.valueOf((Class<Enum>) enumClass, name.toUpperCase());
@@ -682,7 +897,11 @@ public class EsmMutations {
      * Adds an element to a container's reference.
      */
     @SuppressWarnings("unchecked")
-    private void addToContainer(EObject container, EReference ref, EObject element) {
+    private void addToContainer(
+        EObject container,
+        EReference ref,
+        EObject element
+    ) {
         if (ref.isMany()) {
             ((List<EObject>) container.eGet(ref)).add(element);
         } else {
@@ -694,7 +913,11 @@ public class EsmMutations {
      * Removes an element from a container's reference.
      */
     @SuppressWarnings("unchecked")
-    private void removeFromContainer(EObject container, EReference ref, EObject element) {
+    private void removeFromContainer(
+        EObject container,
+        EReference ref,
+        EObject element
+    ) {
         if (ref.isMany()) {
             ((List<EObject>) container.eGet(ref)).remove(element);
         } else {
@@ -724,7 +947,11 @@ public class EsmMutations {
     /**
      * Recursively finds references to an element.
      */
-    private void findReferencesRecursive(EObject current, EObject target, List<String> references) {
+    private void findReferencesRecursive(
+        EObject current,
+        EObject target,
+        List<String> references
+    ) {
         if (current == target) {
             return;
         }
@@ -754,7 +981,9 @@ public class EsmMutations {
     private void runValidation() {
         try {
             Logger validationLogger = validationLoggerSupplier.get();
-            ModelSchema.ValidationResult result = esmSchema.validateSafely(validationLogger);
+            ModelSchema.ValidationResult result = esmSchema.validateSafely(
+                validationLogger
+            );
             if (!result.isSuccess()) {
                 LOG.warn("ESM validation warnings: {}", result.getMessage());
             }
@@ -780,10 +1009,14 @@ public class EsmMutations {
      */
     private Map<String, Object> createErrorResult(String message) {
         return Map.of(
-                "success", false,
-                "fqn", "",
-                "type", "",
-                "message", message
+            "success",
+            false,
+            "fqn",
+            "",
+            "type",
+            "",
+            "message",
+            message
         );
     }
 
@@ -791,11 +1024,7 @@ public class EsmMutations {
      * Creates an error result for delete mutations (backward compatible).
      */
     private Map<String, Object> createDeleteErrorResult(String message) {
-        return Map.of(
-                "success", false,
-                "deletedFqn", "",
-                "message", message
-        );
+        return Map.of("success", false, "deletedFqn", "", "message", message);
     }
 
     /**
@@ -825,13 +1054,17 @@ public class EsmMutations {
         }
 
         // Check if element has a 'binding' reference
-        EStructuralFeature bindingFeature = eClass.getEStructuralFeature("binding");
+        EStructuralFeature bindingFeature = eClass.getEStructuralFeature(
+            "binding"
+        );
         if (!(bindingFeature instanceof EReference)) {
             return;
         }
 
         // Check if element has 'memberType' attribute
-        EStructuralFeature memberTypeFeature = eClass.getEStructuralFeature("memberType");
+        EStructuralFeature memberTypeFeature = eClass.getEStructuralFeature(
+            "memberType"
+        );
         if (memberTypeFeature instanceof EAttribute) {
             Object memberType = element.eGet(memberTypeFeature);
             // memberType is an enum - check if it's STORED (the first literal, value 0)
@@ -852,7 +1085,10 @@ public class EsmMutations {
         // Verify the binding reference type is compatible with the element
         if (bindingRef.getEReferenceType().isInstance(element)) {
             element.eSet(bindingRef, element);
-            LOG.debug("Set self-binding for {} in EntityType", eClass.getName());
+            LOG.debug(
+                "Set self-binding for {} in EntityType",
+                eClass.getName()
+            );
         }
     }
 

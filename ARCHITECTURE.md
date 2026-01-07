@@ -18,10 +18,10 @@
 
 ## Overview
 
-The JUDO Model CLI is a command-line tool for querying and mutating JUDO metamodels (ESM, PSM, ASM, RDBMS, UI). It uses a **daemon/client architecture** where:
+The JUDO Model CLI is a command-line tool for querying and mutating JUDO metamodels (ESM, PSM, ASM, RDBMS, UI). It uses a **client/server architecture** where:
 
 - **Thin Client** (`JudoModelCli`): Discovers models, manages sessions, forwards commands
-- **Server Daemon** (`MainCommand`): Holds models in memory, executes commands, manages state
+- **Server Process** (`JudoModelServer`): Holds models in memory, executes commands, manages state
 
 ### Key Features
 
@@ -29,7 +29,7 @@ The JUDO Model CLI is a command-line tool for querying and mutating JUDO metamod
 - ESM CRUD mutations (create, update, delete)
 - Crash recovery via dirty file persistence
 - External file change detection
-- Lazy loading of derived models
+- On-demand loading of derived models
 - Session isolation for parallel projects
 
 ---
@@ -111,16 +111,16 @@ flowchart TB
         JudoModelCli["JudoModelCli"]
     end
 
-    subgraph Server["Server Daemon"]
+    subgraph Server["Server Process"]
         MainCommand["MainCommand"]
-        ModelState["Model State<br/>• ESM (always)<br/>• PSM (lazy)<br/>• ASM (lazy)<br/>• RDBMS (lazy)<br/>• UI (lazy)"]
+        ModelState["Model State<br/>• ESM (startup)<br/>• PSM (parallel)<br/>• ASM (parallel)<br/>• RDBMS (parallel)<br/>• UI (parallel)"]
         PersistThread["PersistenceThread"]
         FileWatcher["FileWatcher"]
         ModelLock["ModelLock"]
     end
 
     subgraph Storage["File System"]
-        SessionFiles["~/.judo/sessions/{hash}/<br/>├─ session.json<br/>└─ daemon.log"]
+        SessionFiles["~/.judo/sessions/{hash}/<br/>├─ session.json<br/>└─ server.log"]
         DirtyFile[".model.dirty<br/>(crash recovery)"]
         OriginalModel["original.model"]
     end
@@ -148,15 +148,15 @@ model-cli/
 └── model-cli-core/                   # Implementation
     └── src/main/java/hu/blackbelt/judo/cli/
         ├── JudoModelCli.java         # Thin client entry point
-        ├── MainCommand.java          # Server daemon
+        ├── JudoModelServer.java      # Server process
         │
-        ├── daemon/
-        │   ├── DaemonManager.java    # Session lifecycle
+        ├── server/
+        │   ├── ServerManager.java    # Session lifecycle
         │   ├── PersistenceThread.java # Background dirty state persistence
         │   └── FileWatcher.java      # External file change detection
         │
         ├── graphql/
-        │   ├── ModelSchemaRegistry.java  # Model registration & lazy loading
+        │   ├── ModelSchemaRegistry.java  # Model registration & on-demand loading
         │   ├── CrossModelSchema.java     # Unified GraphQL schema
         │   └── EsmMutations.java         # Create/update/delete mutations
         │
@@ -187,7 +187,7 @@ Sessions are stored in `~/.judo/sessions/{hash}/` where `hash = SHA256(modelPath
 ~/.judo/sessions/
 └── a1b2c3d4/                    # Hash of model path
     ├── session.json             # Session metadata
-    └── daemon.log               # Server output log
+    └── daemon.log               # Daemon output log
 ```
 
 ### Session Metadata (session.json)
@@ -206,7 +206,7 @@ Sessions are stored in `~/.judo/sessions/{hash}/` where `hash = SHA256(modelPath
 ```mermaid
 flowchart TD
     A[Client Request] --> B{Read session.json}
-    B -->|File missing| C[Launch new server daemon]
+    B -->|File missing| C[Launch new daemon process]
     B -->|File exists| D{Check PID alive}
     D -->|PID dead| E[Cleanup stale session]
     E --> C
@@ -281,9 +281,9 @@ ESM is loaded immediately on server startup:
 - Source: `model/*.model` or dirty file if recovering
 - Validation: Disabled for speed (`validateModel(false)`)
 
-### Derived Model Lazy Loading
+### Derived Model On-Demand Loading
 
-PSM, ASM, RDBMS, and UI models are loaded on-demand:
+PSM, ASM, RDBMS, and UI models are loaded on-demand when first queried:
 
 ```
 Model     Source Directory                                    Suffix
@@ -295,26 +295,32 @@ UI        application/frontend-react/model                    -ui.model
           (fallback: generated-resources/model)
 ```
 
-### Lazy Loading Trigger
+### On-Demand Loading Flow
+
+```
+Server Startup:
+  └─ Load ESM (synchronous, ~0.5s)
+  └─ Build GraphQL schema (uses metamodel EPackages, not model data)
+  └─ Server ready and listening
+
+Query for specific model (e.g., RDBMS):
+  └─ get("rdbms") triggers lazy load
+     └─ triggerLazyLoad("rdbms") loads the model synchronously
+  └─ Returns result
+
+Subsequent queries for same model:
+  └─ get("rdbms") returns immediately (model already loaded)
+```
 
 ```java
 // In ModelSchemaRegistry
 public Optional<ModelSchema> get(String modelType) {
-    ModelSchema schema = schemas.get(modelType);
-
-    // If schema not bound but has lazy loader, execute it
-    if (schema != null && !schema.isBound() && lazyLoaders.containsKey(modelType)) {
-        if (!loadingInProgress.containsKey(modelType)) {
-            loadingInProgress.put(modelType, true);
-            try {
-                lazyLoaders.get(modelType).run();
-            } finally {
-                loadingInProgress.remove(modelType);
-            }
-        }
-    }
-
-    return Optional.ofNullable(schema);
+    String normalized = normalizeModelType(modelType);
+    // Trigger lazy loading if needed
+    triggerLazyLoad(normalized);
+    // Wait for this specific model if loading is in progress
+    awaitModel(normalized);
+    return Optional.ofNullable(schemas.get(normalized));
 }
 ```
 
@@ -330,7 +336,7 @@ public Optional<ModelSchema> get(String modelType) {
 | `isDirty` | AtomicBoolean | Non-blocking dirty flag |
 | `modelLock` | ReentrantLock | Shared across mutations & persistence |
 | `schemaCache` | ConcurrentHashMap | Thread-safe schema caching |
-| `loadingInProgress` | ConcurrentHashMap | Prevent duplicate lazy loads |
+| `loadingFutures` | ConcurrentHashMap | Track model loading CompletableFutures |
 | Client handling | ExecutorService | Fixed thread pool (10 threads) |
 
 ### Lock Usage Patterns
@@ -1006,7 +1012,7 @@ Mutations succeed despite validation warnings (warnings are informational).
 
 1. **Lock Scope**: Model lock only protects mutations and persistence, not queries
 2. **Dirty Flag**: AtomicBoolean for lock-free check, actual persist holds lock
-3. **Lazy Loading**: One-time per model type, tracked via `loadingInProgress` map
+3. **On-Demand Loading**: Derived models load on first query for that specific model
 4. **Session Hash**: First 8 chars of SHA256 of absolute model path
 5. **Persistence Interval**: 500ms polling, configurable via constructor
 

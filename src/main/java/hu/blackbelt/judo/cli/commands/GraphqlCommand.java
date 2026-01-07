@@ -5,10 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import graphql.schema.idl.SchemaPrinter;
 import hu.blackbelt.judo.cli.JudoModelServer;
 import hu.blackbelt.judo.cli.graphql.CrossModelSchema;
-import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.HashMap;
@@ -38,13 +36,13 @@ import picocli.CommandLine.Spec;
         "  graphql '{ esm { count(type: \"EntityType\") } }'",
         "",
         "  # List all entity types with their FQN and name",
-        "  graphql '{ esm { list(type: \"EntityType\") { __fqn name } } }'",
+        "  graphql '{ esm { entitytypes { items { fqn name } } } }'",
         "",
-        "  # Query with filter",
-        "  graphql '{ esm { list(type: \"EntityType\", filter: \"name=Address\") { __fqn } } }'",
+        "  # Query with where filter",
+        "  graphql '{ esm { entitytypes(where: {name_eq: \"Address\"}) { items { fqn } } } }'",
         "",
-        "  # Query RDBMS tables",
-        "  graphql '{ rdbms { list(type: \"RdbmsTable\", limit: 5) { __fqn sqlName } } }'",
+        "  # Query RDBMS tables with limit",
+        "  graphql '{ rdbms { rdbmstables(limit: 5) { items { fqn sqlName } } } }'",
         "",
         "  # Trace ESM element to RDBMS",
         "  graphql '{ trace { toRdbms(fqn: \"demo::entities::Person\") { rdbmsFqn } } }'",
@@ -56,7 +54,7 @@ import picocli.CommandLine.Spec;
         "  graphql -f query.graphql",
         "",
         "  # Query with variables",
-        "  graphql --vars '{\"type\": \"EntityType\"}' '{ esm { count(type: $type) } }'"
+        "  graphql --vars '{\"type\": \"EntityType\"}' '{ esm { count(type: $type) } }'",
     }
 )
 public class GraphqlCommand implements Callable<Integer> {
@@ -71,7 +69,7 @@ public class GraphqlCommand implements Callable<Integer> {
     @Parameters(
         index = "0",
         arity = "0..1",
-        description = "GraphQL query string. If not provided, reads from stdin or --file."
+        description = "GraphQL query string. If not provided, use --file to read from a file."
     )
     private String query;
 
@@ -176,10 +174,10 @@ public class GraphqlCommand implements Callable<Integer> {
 
     /**
      * Resolves the GraphQL query from various sources.
-     * Priority: parameter > file > stdin
+     * Priority: parameter > file
      *
      * @return the GraphQL query string
-     * @throws IOException if reading from file or stdin fails
+     * @throws IOException if reading from file fails
      */
     private String resolveQuery() throws IOException {
         // First priority: command line parameter
@@ -190,11 +188,6 @@ public class GraphqlCommand implements Callable<Integer> {
         // Second priority: file
         if (queryFile != null) {
             return readFile(queryFile);
-        }
-
-        // Third priority: stdin (only if not a terminal)
-        if (System.console() == null) {
-            return readStdin();
         }
 
         return null;
@@ -240,24 +233,6 @@ public class GraphqlCommand implements Callable<Integer> {
             throw new IOException("File not found: " + file.getAbsolutePath());
         }
         return Files.readString(file.toPath(), StandardCharsets.UTF_8).trim();
-    }
-
-    /**
-     * Reads content from stdin.
-     */
-    private String readStdin() throws IOException {
-        StringBuilder content = new StringBuilder();
-        try (
-            BufferedReader reader = new BufferedReader(
-                new InputStreamReader(System.in)
-            )
-        ) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                content.append(line).append("\n");
-            }
-        }
-        return content.toString().trim();
     }
 
     /**

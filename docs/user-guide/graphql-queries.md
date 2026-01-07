@@ -40,9 +40,12 @@ judo-cli -m model.model graphql '{ ui { count(type: "PageDefinition") } }'
 # List first 10 entity types
 judo-cli -m model.model graphql '{
   esm {
-    list(type: "EntityType", limit: 10) {
-      __fqn
-      name
+    entitytypes(limit: 10) {
+      items {
+        fqn
+        name
+      }
+      totalCount
     }
   }
 }'
@@ -55,35 +58,57 @@ judo-cli -m model.model graphql '{
 ```bash
 # First 5 elements
 judo-cli -m model.model graphql '{
-  esm { list(type: "EntityType", limit: 5) { name } }
+  esm { entitytypes(limit: 5) { items { name } totalCount } }
 }'
 
 # Skip first 10, take 5
 judo-cli -m model.model graphql '{
-  esm { list(type: "EntityType", offset: 10, limit: 5) { name } }
+  esm { entitytypes(offset: 10, limit: 5) { items { name } totalCount } }
 }'
 ```
 
-### Filtering
+### Filtering with Where Clause
 
 ```bash
-# Filter by name
+# Filter by name (exact match)
 judo-cli -m model.model graphql '{
   esm {
-    list(type: "EntityType", filter: "name=Person") {
-      __fqn name
+    entitytypes(where: {name_eq: "Person"}) {
+      items { fqn name }
+      totalCount
     }
   }
 }'
 
-# Filter by multiple conditions
+# Filter by boolean attribute
 judo-cli -m model.model graphql '{
   esm {
-    list(type: "EntityType", filter: "createable=true") {
-      __fqn name createable
+    entitytypes(where: {createable_eq: true}) {
+      items { fqn name createable }
+      totalCount
     }
   }
 }'
+
+# Filter with contains (substring match)
+judo-cli -m model.model graphql '{
+  esm {
+    entitytypes(where: {name_contains: "User"}) {
+      items { fqn name }
+    }
+  }
+}'
+```
+
+### Available Where Operators
+
+| Operator | Types | Description | Example |
+|----------|-------|-------------|---------|
+| `_eq` | All | Exact match | `name_eq: "Person"` |
+| `_contains` | String | Substring match | `name_contains: "User"` |
+| `_startsWith` | String | Prefix match | `fqn_startsWith: "demo::"` |
+| `_gt` | Number | Greater than | `lower_gt: 0` |
+| `_lt` | Number | Less than | `upper_lt: 10` |
 ```
 
 ## Connection Pattern (ESM)
@@ -129,9 +154,9 @@ Output:
 ### Common Fields
 
 All model elements support:
-- `__fqn` - Fully Qualified Name
-- `__type` - Element type name
-- `__id` - Internal XMI ID
+- `fqn` - Fully Qualified Name
+- `type` - Element type name
+- `name` - Element name (if available)
 
 ### ESM-Specific Fields
 
@@ -160,11 +185,13 @@ entitytypes {
 # RdbmsTable
 {
   rdbms {
-    list(type: "RdbmsTable") {
-      __fqn
-      sqlName
-      # Columns
-      fields { name sqlName }
+    rdbmstables {
+      items {
+        fqn
+        sqlName
+        # Columns
+        fields { name sqlName }
+      }
     }
   }
 }
@@ -190,8 +217,8 @@ judo-cli -m model.model graphql '{
 
 ```bash
 judo-cli -m model.model graphql \
-  --vars '{"limit": 5, "type": "EntityType"}' \
-  '{ esm { list(type: $type, limit: $limit) { name } } }'
+  --vars '{"limit": 5}' \
+  '{ esm { entitytypes(limit: $limit) { items { name } } } }'
 ```
 
 ### Variables from File
@@ -289,10 +316,9 @@ judo-cli -m model.model graphql '{
 
 ```bash
 # Good - request only needed fields
-graphql '{ esm { list(type: "EntityType") { name fqn } } }'
+graphql '{ esm { entitytypes { items { name fqn } } } }'
 
-# Avoid - requesting all fields
-graphql '{ esm { list(type: "EntityType") { * } } }'
+# Avoid - requesting all fields with wildcards
 ```
 
 ### Use Pagination for Large Results
@@ -301,8 +327,8 @@ graphql '{ esm { list(type: "EntityType") { * } } }'
 # Good - paginate large result sets
 graphql '{ esm { entitytypes(limit: 50) { items { name } totalCount } } }'
 
-# Avoid - requesting all at once
-graphql '{ esm { list(type: "EntityType") { name } } }'
+# Avoid - requesting all at once without limits
+graphql '{ esm { entitytypes { items { name } } } }'
 ```
 
 ### Use Variables for Dynamic Queries

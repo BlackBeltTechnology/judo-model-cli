@@ -252,7 +252,7 @@ Element 'demo::entities::Customer' not found
 
 ```bash
 # List all entities to find correct FQN
-judo-cli -m model.model query esm:EntityType --select fqn
+judo-cli -m model.model query esm EntityType --select fqn
 
 # Use GraphQL for more details
 judo-cli -m model.model graphql '{

@@ -1,4 +1,4 @@
-package hu.blackbelt.judo.cli.daemon;
+package hu.blackbelt.judo.cli.server;
 
 import hu.blackbelt.judo.cli.graphql.ModelSchemaRegistry;
 import java.io.IOException;
@@ -16,11 +16,13 @@ import org.slf4j.LoggerFactory;
  * to be reloaded on next access.
  * <p>
  * Unlike ESM which has dirty state and persistence, derived models are read-only
- * (generated from ESM), so we simply invalidate and let lazy loading reload them.
+ * (generated from ESM), so we simply invalidate and reload them on next access.
  */
 public class DerivedModelWatcher implements Runnable {
 
-    private static final Logger LOG = LoggerFactory.getLogger(DerivedModelWatcher.class);
+    private static final Logger LOG = LoggerFactory.getLogger(
+        DerivedModelWatcher.class
+    );
 
     private final Path watchedDirectory;
     private final ModelSchemaRegistry registry;
@@ -34,7 +36,10 @@ public class DerivedModelWatcher implements Runnable {
      * @param watchedDirectory the directory containing derived models
      * @param registry         the model schema registry to invalidate models in
      */
-    public DerivedModelWatcher(Path watchedDirectory, ModelSchemaRegistry registry) {
+    public DerivedModelWatcher(
+        Path watchedDirectory,
+        ModelSchemaRegistry registry
+    ) {
         this.watchedDirectory = watchedDirectory.toAbsolutePath();
         this.registry = registry;
     }
@@ -51,7 +56,10 @@ public class DerivedModelWatcher implements Runnable {
         }
 
         if (!Files.isDirectory(watchedDirectory)) {
-            LOG.debug("Derived models directory does not exist: {}", watchedDirectory);
+            LOG.debug(
+                "Derived models directory does not exist: {}",
+                watchedDirectory
+            );
             return;
         }
 
@@ -68,7 +76,10 @@ public class DerivedModelWatcher implements Runnable {
         watchThread.setDaemon(true);
         watchThread.start();
 
-        LOG.info("Started watching derived models directory: {}", watchedDirectory);
+        LOG.info(
+            "Started watching derived models directory: {}",
+            watchedDirectory
+        );
     }
 
     /**
@@ -129,28 +140,38 @@ public class DerivedModelWatcher implements Runnable {
                     @SuppressWarnings("unchecked")
                     WatchEvent<Path> pathEvent = (WatchEvent<Path>) event;
                     Path changedFileName = pathEvent.context();
-                    Path changedFile = watchedDirectory.resolve(changedFileName);
+                    Path changedFile = watchedDirectory.resolve(
+                        changedFileName
+                    );
 
                     // Check if this file matches any registered model
                     String modelType = findModelTypeForFile(changedFile);
                     if (modelType != null) {
-                        LOG.info("Derived model file changed: {} ({})", changedFileName, modelType);
+                        LOG.info(
+                            "Derived model file changed: {} ({})",
+                            changedFileName,
+                            modelType
+                        );
 
                         // Small delay to ensure file write is complete
                         Thread.sleep(100);
 
                         // Invalidate the model - it will be reloaded on next access
                         registry.invalidate(modelType);
-                        LOG.info("Invalidated {} model - will reload on next access", modelType);
+                        LOG.info(
+                            "Invalidated {} model - will reload on next access",
+                            modelType
+                        );
                     }
                 }
 
                 boolean valid = key.reset();
                 if (!valid) {
-                    LOG.warn("Watch key is no longer valid - directory may have been deleted");
+                    LOG.warn(
+                        "Watch key is no longer valid - directory may have been deleted"
+                    );
                     break;
                 }
-
             } catch (InterruptedException e) {
                 if (running.get()) {
                     LOG.debug("Derived model watcher interrupted");
@@ -159,7 +180,10 @@ public class DerivedModelWatcher implements Runnable {
                 break;
             } catch (Exception e) {
                 if (running.get()) {
-                    LOG.error("Error in derived model watcher: {}", e.getMessage());
+                    LOG.error(
+                        "Error in derived model watcher: {}",
+                        e.getMessage()
+                    );
                 }
             }
         }
@@ -185,7 +209,9 @@ public class DerivedModelWatcher implements Runnable {
         String fileName = changedFile.getFileName().toString();
         if (fileName.endsWith("-psm.model")) return "psm";
         if (fileName.endsWith("-asm.model")) return "asm";
-        if (fileName.contains("-rdbms_") && fileName.endsWith(".model")) return "rdbms";
+        if (
+            fileName.contains("-rdbms_") && fileName.endsWith(".model")
+        ) return "rdbms";
         if (fileName.endsWith("-ui.model")) return "ui";
 
         return null;

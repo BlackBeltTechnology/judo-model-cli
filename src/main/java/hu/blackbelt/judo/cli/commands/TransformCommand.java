@@ -6,13 +6,6 @@ import hu.blackbelt.judo.tatami.core.workflow.work.WorkStatus;
 import hu.blackbelt.judo.tatami.workflow.DefaultWorkflowSave;
 import hu.blackbelt.judo.tatami.workflow.DefaultWorkflowSetupParameters;
 import hu.blackbelt.judo.tatami.workflow.EsmDefaultWorkflow;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import picocli.CommandLine.Command;
-import picocli.CommandLine.Model.CommandSpec;
-import picocli.CommandLine.Option;
-import picocli.CommandLine.Spec;
-
 import java.io.File;
 import java.nio.file.Path;
 import java.util.HashSet;
@@ -20,6 +13,12 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Callable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.Model.CommandSpec;
+import picocli.CommandLine.Option;
+import picocli.CommandLine.Spec;
 
 /**
  * Command for executing model transformations.
@@ -61,24 +60,26 @@ import java.util.concurrent.Callable;
         "  transform -o /tmp/my-output",
         "",
         "  # Run sequentially instead of parallel",
-        "  transform --sequential"
+        "  transform --sequential",
     }
 )
 public class TransformCommand implements Callable<Integer> {
 
-    private static final Logger LOG = LoggerFactory.getLogger(TransformCommand.class);
+    private static final Logger LOG = LoggerFactory.getLogger(
+        TransformCommand.class
+    );
 
     @Spec
     CommandSpec spec;
 
     @Option(
-        names = {"-o", "--output-dir"},
+        names = { "-o", "--output-dir" },
         description = "Output directory for generated models (default: projectRoot/application/model/target/cli-generated/)"
     )
     private File outputDir;
 
     @Option(
-        names = {"--skip"},
+        names = { "--skip" },
         split = ",",
         description = "Skip transformation step(s)",
         completionCandidates = SkipCandidates.class
@@ -86,13 +87,13 @@ public class TransformCommand implements Callable<Integer> {
     private List<String> skip;
 
     @Option(
-        names = {"--sequential"},
+        names = { "--sequential" },
         description = "Run transformations sequentially (default: parallel)"
     )
     private boolean sequential;
 
     @Option(
-        names = {"--validate"},
+        names = { "--validate" },
         description = "Validate models after transformation"
     )
     private boolean validate;
@@ -101,6 +102,7 @@ public class TransformCommand implements Callable<Integer> {
      * All skippable transformation steps - provides tab-completion.
      */
     static class SkipCandidates implements Iterable<String> {
+
         static final List<String> TRANSFORMATIONS = List.of(
             "esm2psm",
             "psm2asm",
@@ -125,13 +127,17 @@ public class TransformCommand implements Callable<Integer> {
             // Get server instance and model path
             JudoModelServer server = JudoModelServer.getInstance();
             if (server == null) {
-                LOG.error("Server not initialized. Please ensure the server is running.");
+                LOG.error(
+                    "Server not initialized. Please ensure the server is running."
+                );
                 return 1;
             }
 
             Path modelPath = server.getModelPath();
             if (modelPath == null || !modelPath.toFile().exists()) {
-                LOG.error("No model path specified. Use -m/--model-path to specify the ESM model.");
+                LOG.error(
+                    "No model path specified. Use -m/--model-path to specify the ESM model."
+                );
                 return 1;
             }
 
@@ -142,13 +148,19 @@ public class TransformCommand implements Callable<Integer> {
             File dest = resolveOutputDirectory(modelPath);
             if (!dest.exists()) {
                 dest.mkdirs();
-                LOG.info("Created output directory: {}", dest.getAbsolutePath());
+                LOG.info(
+                    "Created output directory: {}",
+                    dest.getAbsolutePath()
+                );
             }
 
             // Get skip set
             Set<String> skipped = skip != null ? new HashSet<>(skip) : Set.of();
             if (!skipped.isEmpty()) {
-                LOG.info("Skipping transformations: {}", String.join(", ", skipped));
+                LOG.info(
+                    "Skipping transformations: {}",
+                    String.join(", ", skipped)
+                );
             }
 
             LOG.info("Starting transformation pipeline...");
@@ -158,25 +170,27 @@ public class TransformCommand implements Callable<Integer> {
             LOG.info("  Parallel execution: {}", !sequential);
 
             // Build workflow parameters
-            DefaultWorkflowSetupParameters params = DefaultWorkflowSetupParameters
-                .defaultWorkflowSetupParameters()
-                .esmModelSourceURI(modelPath.toUri())
-                .dialectList(List.of(dbProvider))
-                .runInParallel(!sequential)
-                .validateModels(validate)
-                .ignoreEsm2Psm(skipped.contains("esm2psm"))
-                .ignorePsm2Asm(skipped.contains("psm2asm"))
-                .ignorePsm2Measure(skipped.contains("psm2measure"))
-                .ignoreAsm2Expression(skipped.contains("asm2expression"))
-                .ignoreAsm2Script(skipped.contains("asm2script"))
-                .ignoreScript2Operation(skipped.contains("script2operation"))
-                .ignoreAsm2Rdbms(skipped.contains("rdbms"))
-                .ignoreAsm2Keycloak(skipped.contains("keycloak"))
-                .ignoreRdbms2Liquibase(skipped.contains("liquibase"))
-                .generateSdk(false)  // Don't generate SDK in CLI mode
-                .compileSdk(false)
-                .createSdkJar(false)
-                .build();
+            DefaultWorkflowSetupParameters params =
+                DefaultWorkflowSetupParameters.defaultWorkflowSetupParameters()
+                    .esmModelSourceURI(modelPath.toUri())
+                    .dialectList(List.of(dbProvider))
+                    .runInParallel(!sequential)
+                    .validateModels(validate)
+                    .ignoreEsm2Psm(skipped.contains("esm2psm"))
+                    .ignorePsm2Asm(skipped.contains("psm2asm"))
+                    .ignorePsm2Measure(skipped.contains("psm2measure"))
+                    .ignoreAsm2Expression(skipped.contains("asm2expression"))
+                    .ignoreAsm2Script(skipped.contains("asm2script"))
+                    .ignoreScript2Operation(
+                        skipped.contains("script2operation")
+                    )
+                    .ignoreAsm2Rdbms(skipped.contains("rdbms"))
+                    .ignoreAsm2Keycloak(skipped.contains("keycloak"))
+                    .ignoreRdbms2Liquibase(skipped.contains("liquibase"))
+                    .generateSdk(false) // Don't generate SDK in CLI mode
+                    .compileSdk(false)
+                    .createSdkJar(false)
+                    .build();
 
             // Execute workflow
             long startTime = System.currentTimeMillis();
@@ -185,7 +199,12 @@ public class TransformCommand implements Callable<Integer> {
             long duration = System.currentTimeMillis() - startTime;
 
             if (report.getStatus() == WorkStatus.FAILED) {
-                LOG.error("Transformation failed: {}", report.getError() != null ? report.getError().getMessage() : "Unknown error");
+                LOG.error(
+                    "Transformation failed: {}",
+                    report.getError() != null
+                        ? report.getError().getMessage()
+                        : "Unknown error"
+                );
                 if (report.getError() != null) {
                     LOG.debug("Stack trace:", report.getError());
                 }
@@ -194,9 +213,16 @@ public class TransformCommand implements Callable<Integer> {
 
             // Save models to output directory
             LOG.info("Saving generated models...");
-            DefaultWorkflowSave.saveModels(workflow.getTransformationContext(), dest, List.of(dbProvider));
+            DefaultWorkflowSave.saveModels(
+                workflow.getTransformationContext(),
+                dest,
+                List.of(dbProvider)
+            );
 
-            LOG.info("Transformation completed successfully in {} ms", duration);
+            LOG.info(
+                "Transformation completed successfully in {} ms",
+                duration
+            );
             LOG.info("Generated models saved to: {}", dest.getAbsolutePath());
 
             // Print summary of generated files
@@ -219,23 +245,34 @@ public class TransformCommand implements Callable<Integer> {
             return outputDir;
         }
 
-        // Use same pattern as lazy model loading:
+        // Use same pattern as model loading:
         // modelPath = ~/rackinspect/model/rackinspect.model
         // projectRoot = modelPath.getParent().getParent() = ~/rackinspect/
         // Output = projectRoot/application/model/target/cli-generated/
         Path projectRoot = modelPath.getParent().getParent();
-        return projectRoot.resolve("application/model/target/cli-generated").toFile();
+        return projectRoot
+            .resolve("application/model/target/cli-generated")
+            .toFile();
     }
 
     /**
      * Prints a summary of generated files.
      */
     private void printGeneratedFiles(File dir) {
-        File[] files = dir.listFiles((d, name) -> name.endsWith(".model") || name.endsWith(".xml") || name.endsWith(".jar"));
+        File[] files = dir.listFiles(
+            (d, name) ->
+                name.endsWith(".model") ||
+                name.endsWith(".xml") ||
+                name.endsWith(".jar")
+        );
         if (files != null && files.length > 0) {
             LOG.info("Generated files:");
             for (File file : files) {
-                LOG.info("  - {} ({} KB)", file.getName(), file.length() / 1024);
+                LOG.info(
+                    "  - {} ({} KB)",
+                    file.getName(),
+                    file.length() / 1024
+                );
             }
         }
     }

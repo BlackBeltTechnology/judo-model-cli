@@ -22,13 +22,9 @@ import picocli.CommandLine.Spec;
  */
 @Command(
     name = "query",
-    description = "Query models using simple syntax: model:package:Type --select fields --where filters",
+    description = "Query models using simple syntax: query <model> <Type> --select fields --where filters",
     mixinStandardHelpOptions = true,
     footer = {
-        "",
-        "Target Format:",
-        "  model:Type           - Query by type name only",
-        "  model:package:Type   - Query by package and type",
         "",
         "Available Models:",
         "  esm    - Entity Structure Model (source model)",
@@ -39,21 +35,21 @@ import picocli.CommandLine.Spec;
         "",
         "Examples:",
         "  # List all entity types in ESM",
-        "  query esm:EntityType",
+        "  query esm EntityType",
         "",
         "  # Select specific fields",
-        "  query esm:EntityType --select fqn,name,createable",
+        "  query esm EntityType --select fqn,name,createable",
         "",
         "  # Filter by attribute",
-        "  query esm:EntityType --where name=Person",
+        "  query esm EntityType --where name=Person",
         "",
         "  # Query RDBMS tables",
-        "  query rdbms:RdbmsTable --select fqn,sqlName",
+        "  query rdbms RdbmsTable --select fqn,sqlName",
         "",
-        "  # Query with package qualifier",
-        "  query esm:structure:EntityType --select name",
+        "  # Query UI pages",
+        "  query ui Page --select fqn,name",
         "",
-        "Note: Derived models (PSM, ASM, RDBMS, UI) are only available after building."
+        "Note: Derived models (PSM, ASM, RDBMS, UI) are only available after building.",
     }
 )
 public class QueryCommand implements Callable<Integer> {
@@ -67,9 +63,15 @@ public class QueryCommand implements Callable<Integer> {
 
     @Parameters(
         index = "0",
-        description = "Query target in format: model:package:Type (e.g., esm:structure:EntityType)"
+        description = "Model to query: esm, psm, asm, rdbms, ui"
     )
-    private String target;
+    private String model;
+
+    @Parameters(
+        index = "1",
+        description = "Type name to query (e.g., EntityType, RdbmsTable, Page)"
+    )
+    private String typeName;
 
     @Option(
         names = { "--select", "-s" },
@@ -85,11 +87,17 @@ public class QueryCommand implements Callable<Integer> {
     )
     private Map<String, String> whereConditions;
 
+    @Option(
+        names = { "-l", "--limit" },
+        description = "Maximum number of results to return"
+    )
+    private Integer limit;
+
     @Override
     public Integer call() {
         try {
-            // Parse the target
-            QueryTarget queryTarget = parseTarget(target);
+            // Normalize model type to lowercase
+            String modelType = model.toLowerCase();
 
             // Get the server's CrossModelSchema (includes tracer if available)
             JudoModelServer server = JudoModelServer.getInstance();
@@ -111,7 +119,6 @@ public class QueryCommand implements Callable<Integer> {
             ModelSchemaRegistry registry = server.getModelSchemaRegistry();
 
             // Check if the requested model type is available
-            String modelType = queryTarget.modelType;
             if (!registry.hasSchema(modelType)) {
                 LOG.error("Model type '{}' is not available.", modelType);
                 LOG.info(
@@ -127,19 +134,12 @@ public class QueryCommand implements Callable<Integer> {
                 return 1;
             }
 
-            // Use server's CrossModelSchema (already has registry and tracer)
-            String graphqlQuery = buildGraphQLQuery(queryTarget);
+            // Build and execute GraphQL query
+            String graphqlQuery = buildGraphQLQuery(modelType, typeName);
             String result = schema.execute(graphqlQuery);
             spec.commandLine().getOut().println(result);
 
             return 0;
-        } catch (IllegalArgumentException e) {
-            LOG.error("Query parse error: {}", e.getMessage());
-            LOG.info("Expected format: model:package:Type");
-            LOG.info(
-                "Examples: esm:structure:EntityType, psm:structure:EntityType, rdbms:rdbms:RdbmsTable"
-            );
-            return 1;
         } catch (Exception e) {
             LOG.error("Query execution error: {}", e.getMessage());
             LOG.debug("Stack trace:", e);
@@ -149,93 +149,121 @@ public class QueryCommand implements Callable<Integer> {
 
     /**
      * Builds a GraphQL query from the simple query syntax.
+     * Uses type-specific query fields (e.g., entitytypes) when filtering with --where,
+     * as they support proper where input objects. Falls back to generic elements field
+     * for simple queries without filtering.
      *
-     * @param queryTarget the parsed query target
+     * @param modelType the model type (esm, psm, asm, rdbms, ui)
+     * @param type      the type name to query
      * @return the GraphQL query string
      */
-    private String buildGraphQLQuery(QueryTarget queryTarget) {
+    private String buildGraphQLQuery(String modelType, String type) {
         StringBuilder graphql = new StringBuilder();
         graphql.append("{ ");
 
         // Model selection (e.g., "esm" or "psm")
-        graphql.append(queryTarget.modelType).append(" { ");
+        graphql.append(modelType).append(" { ");
 
-        // Elements query with type filter
-        graphql
-            .append("elements(type: \"")
-            .append(queryTarget.typeName)
-            .append("\"");
+        // Determine if we should use type-specific field (required for where clause or limit)
+        boolean useTypeSpecific =
+            (whereConditions != null && !whereConditions.isEmpty()) ||
+            limit != null;
 
-        // Add filter if where conditions are provided
-        if (whereConditions != null && !whereConditions.isEmpty()) {
-            String filter = whereConditions
-                .entrySet()
-                .stream()
-                .map(e -> e.getKey() + "=" + e.getValue())
-                .collect(Collectors.joining(", "));
-            graphql
-                .append(", filter: \"")
-                .append(escapeGraphQL(filter))
-                .append("\"");
-        }
+        if (useTypeSpecific) {
+            // Use type-specific field which supports where input and limit
+            // Field name is lowercase plural of type name (e.g., EntityType -> entitytypes)
+            String fieldName = type.toLowerCase() + "s";
+            graphql.append(fieldName);
 
-        graphql.append(") { ");
+            // Build arguments
+            graphql.append("(");
 
-        // Field selection
-        if (selectFields != null && !selectFields.isEmpty()) {
-            graphql.append(String.join(" ", selectFields));
+            boolean hasArgs = false;
+
+            // Build where input object if conditions exist
+            if (whereConditions != null && !whereConditions.isEmpty()) {
+                graphql.append("where: { ");
+                String whereClause = whereConditions
+                    .entrySet()
+                    .stream()
+                    .map(e -> formatWhereCondition(e.getKey(), e.getValue()))
+                    .collect(Collectors.joining(", "));
+                graphql.append(whereClause);
+                graphql.append(" }");
+                hasArgs = true;
+            }
+
+            // Add limit if specified
+            if (limit != null) {
+                if (hasArgs) {
+                    graphql.append(", ");
+                }
+                graphql.append("limit: ").append(limit);
+            }
+
+            graphql.append(") { items { ");
+
+            // Field selection
+            if (selectFields != null && !selectFields.isEmpty()) {
+                graphql.append(String.join(" ", selectFields));
+            } else {
+                graphql.append("fqn type name");
+            }
+
+            graphql.append(" } totalCount }");
         } else {
-            // Default fields if none specified
-            graphql.append("fqn type name");
+            // Use generic elements query (no filtering or limit support but works for all types)
+            graphql.append("elements(type: \"").append(type).append("\") { ");
+
+            // Field selection
+            if (selectFields != null && !selectFields.isEmpty()) {
+                graphql.append(String.join(" ", selectFields));
+            } else {
+                graphql.append("fqn type name");
+            }
+
+            graphql.append(" }");
         }
 
-        graphql.append(" } } }");
+        graphql.append(" } }");
 
         return graphql.toString();
     }
 
     /**
-     * Parses the target string into components.
-     *
-     * @param target the target string (e.g., "esm:structure:EntityType")
-     * @return the parsed query target
-     * @throws IllegalArgumentException if the format is invalid
+     * Formats a where condition value, handling booleans and numbers without quotes.
      */
-    private QueryTarget parseTarget(String target) {
-        if (target == null || target.isBlank()) {
-            throw new IllegalArgumentException("Target cannot be empty");
+    private String formatWhereCondition(String key, String value) {
+        // Boolean values (true/false) should not be quoted
+        if ("true".equalsIgnoreCase(value) || "false".equalsIgnoreCase(value)) {
+            return key + "_eq: " + value.toLowerCase();
         }
-
-        String[] parts = target.split(":");
-        if (parts.length < 2) {
-            throw new IllegalArgumentException(
-                "Invalid target format. Expected: model:package:Type or model:Type"
-            );
+        // Numeric values should not be quoted
+        try {
+            Double.parseDouble(value);
+            return key + "_eq: " + value;
+        } catch (NumberFormatException e) {
+            // String values need quotes
+            return key + "_eq: \"" + escapeGraphQL(value) + "\"";
         }
-
-        String modelType = parts[0].toLowerCase();
-        String typeName;
-        String packageName = null;
-
-        if (parts.length == 2) {
-            // model:Type format
-            typeName = parts[1];
-        } else {
-            // model:package:Type format
-            packageName = parts[1];
-            typeName = parts[parts.length - 1];
-        }
-
-        return new QueryTarget(modelType, packageName, typeName);
     }
 
     /**
-     * Gets the query target.
+     * Gets the model type.
      *
-     * @return the target string
+     * @return the model type
      */
-    public String getTarget() {
-        return target;
+    public String getModel() {
+        return model;
+    }
+
+    /**
+     * Gets the type name.
+     *
+     * @return the type name
+     */
+    public String getTypeName() {
+        return typeName;
     }
 
     /**
@@ -254,21 +282,5 @@ public class QueryCommand implements Callable<Integer> {
      */
     public Map<String, String> getWhereConditions() {
         return whereConditions;
-    }
-
-    /**
-     * Simple record to hold parsed query target components.
-     */
-    private static class QueryTarget {
-
-        final String modelType;
-        final String packageName;
-        final String typeName;
-
-        QueryTarget(String modelType, String packageName, String typeName) {
-            this.modelType = modelType;
-            this.packageName = packageName;
-            this.typeName = typeName;
-        }
     }
 }

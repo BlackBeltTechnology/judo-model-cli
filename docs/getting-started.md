@@ -146,10 +146,13 @@ For quick queries, use the `query` command:
 
 ```bash
 # List all entity types
-judo-cli -m ~/myproject/model/myproject.model query esm:EntityType --select fqn,name
+judo-cli -m ~/myproject/model/myproject.model query esm EntityType --select fqn,name
 
 # Filter by name
-judo-cli -m ~/myproject/model/myproject.model query esm:EntityType --where name=Person
+judo-cli -m ~/myproject/model/myproject.model query esm EntityType --where name=Person
+
+# Limit results
+judo-cli -m ~/myproject/model/myproject.model query esm EntityType --limit 10
 ```
 
 ## Creating Your First Element
@@ -223,11 +226,11 @@ judo-cli -m ~/myproject/model/myproject.model transform --skip rdbms,keycloak,li
 judo-cli -m ~/myproject/model/myproject.model transform -o /tmp/generated-models
 ```
 
-## Understanding the Daemon Architecture
+## Understanding the Server Architecture
 
 The CLI uses a **client-server architecture** for fast response times:
 
-1. **First command**: Starts the server daemon (~2-3 seconds)
+1. **First command**: Starts the server process (~0.5 seconds for ESM)
 2. **Subsequent commands**: Instant response (~0.1 seconds)
 
 The server automatically shuts down after 15 minutes of inactivity.
@@ -250,7 +253,7 @@ judo-cli -m ~/myproject/model/myproject.model server stop --force
 |------|---------|
 | List models | `graphql '{ _models }'` |
 | Count entities | `graphql '{ esm { count(type: "EntityType") } }'` |
-| Simple query | `query esm:EntityType --select fqn,name` |
+| Simple query | `query esm EntityType --select fqn,name` |
 | Create element | `create -t EntityType --ns demo -n MyEntity` |
 | Update element | `update -f demo::MyEntity --set createable=true` |
 | Delete element | `delete -f demo::MyEntity --yes` |

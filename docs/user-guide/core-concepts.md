@@ -4,13 +4,13 @@
 
 This guide covers the fundamental concepts of the JUDO Model CLI, including its architecture, model discovery, and session management.
 
-## Daemon Architecture
+## Server Architecture
 
 The CLI uses a **client-server architecture** for optimal performance:
 
 ```
 ┌─────────────────┐       ┌─────────────────────────────────────┐
-│  judo-cli       │       │  JudoModelServer (Daemon)           │
+│  judo-cli       │       │  JudoModelServer (Server)           │
 │  (Client)       │◄─────►│  - Holds models in memory           │
 │                 │  IPC  │  - Executes commands                │
 │  Thin wrapper   │       │  - Manages sessions                 │
@@ -28,7 +28,7 @@ The CLI uses a **client-server architecture** for optimal performance:
 
 ### Performance Benefits
 
-| Operation | Cold Start | With Daemon |
+| Operation | Cold Start | With Server |
 |-----------|------------|-------------|
 | Simple query | ~3-4s | ~0.1s |
 | Complex query | ~4-5s | ~0.2s |
@@ -78,20 +78,46 @@ myproject/                                    ← Project Root
     └── myproject-ui.model                    ← Auto-discovered
 ```
 
-### Lazy Loading
+### On-Demand Model Loading
 
-Models are loaded **on-demand**:
+Derived models load **on-demand** when first queried:
+
+1. **ESM loads at server startup** (~0.5s)
+2. **Other models load when first queried** (PSM, ASM, RDBMS, UI)
+3. **Subsequent queries for same model are instant**
 
 ```bash
-# Only ESM is loaded initially
+# ESM query returns immediately (ESM already loaded at startup)
 judo-cli -m model.model graphql '{ esm { count(type: "EntityType") } }'
 
-# PSM loaded when first queried
-judo-cli -m model.model graphql '{ psm { count(type: "EntityType") } }'
-
-# RDBMS loaded when first queried
+# RDBMS query triggers loading of RDBMS model on first access
 judo-cli -m model.model graphql '{ rdbms { count(type: "RdbmsTable") } }'
 ```
+
+### Model Loading States
+
+Check which models are loaded using `server status`:
+
+```bash
+judo-cli -m model.model -v server status
+```
+
+Output:
+```
+Models:
+  ✓ ASM (loaded)
+  ✓ ESM (loaded)
+  ⟳ PSM (loading)
+  ✓ RDBMS (loaded)
+  ✓ UI (loaded)
+```
+
+| Icon | Status | Description |
+|------|--------|-------------|
+| ✓ | `loaded` | Model is fully loaded and available |
+| ⟳ | `loading` | Model is loading in background |
+| ○ | `pending` | Loading hasn't started yet |
+| ? | `registered` | Schema registered (no loader) |
 
 ### Database Dialect
 
@@ -185,16 +211,32 @@ judo-cli -m model.model discard --force
 
 ```bash
 # Check server status
-judo-cli -m model.model server status
+judo-cli -m model.model -v server status
+```
 
-# Output:
-{
-  "server": "running",
-  "port": 54321,
-  "models": ["esm", "psm", "asm", "rdbms", "ui"],
-  "dirty": false,
-  "uptime": "5m 32s"
-}
+Output:
+```
+Server Status
+=============
+
+Running:      true
+Port:         36883
+Model Path:   /home/user/project/model/project.model
+
+Unsaved Changes: no
+Dirty File:      /home/user/project/model/.project.model.dirty
+
+Models:
+  ✓ ASM (loaded)
+  ✓ ESM (loaded)
+  ✓ PSM (loaded)
+  ✓ RDBMS (loaded)
+  ✓ UI (loaded)
+```
+
+```bash
+# JSON output for scripting
+judo-cli -m model.model -v server status --json
 
 # Stop server (fails if dirty)
 judo-cli -m model.model server stop

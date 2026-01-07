@@ -56,7 +56,7 @@ These options apply to all commands:
 judo-cli -m model.model graphql '{ _models }'
 
 # Simple query
-judo-cli -m model.model query esm:EntityType --select fqn,name
+judo-cli -m model.model query esm EntityType --select fqn,name
 
 # Create element
 judo-cli -m model.model create -t EntityType --ns demo -n Customer

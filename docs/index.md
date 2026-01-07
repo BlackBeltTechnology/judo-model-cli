@@ -9,7 +9,7 @@ Welcome to the comprehensive documentation for the JUDO Model CLI. This document
 
 ### User Guide
 Learn the core concepts and features:
-- [Core Concepts](user-guide/core-concepts.md) - Daemon architecture, model discovery, and session management
+- [Core Concepts](user-guide/core-concepts.md) - Server architecture, model discovery, and session management
 - [GraphQL Queries](user-guide/graphql-queries.md) - Query syntax, schema introspection, and variables
 - [Model Mutations](user-guide/model-mutations.md) - Create, update, delete ESM elements
 - [Transformations](user-guide/transformations.md) - Run the transformation pipeline
@@ -18,7 +18,7 @@ Learn the core concepts and features:
 ### Command Reference
 Complete documentation for each command:
 - [graphql](commands/graphql.md) - Execute GraphQL queries against JUDO models
-- [query](commands/query.md) - Simple query syntax (model:Type --select --where)
+- [query](commands/query.md) - Simple query syntax (query model Type --select --where)
 - [create](commands/create.md) - Create new ESM elements
 - [update](commands/update.md) - Update existing ESM elements
 - [delete](commands/delete.md) - Delete ESM elements
@@ -37,7 +37,7 @@ Learn from practical examples:
 ### Architecture
 Understand the internals:
 - [Overview](architecture/overview.md) - System architecture and components
-- [Daemon Architecture](architecture/daemon.md) - Client/server communication
+- [Server Architecture](architecture/overview.md) - Client/server communication
 - [Model Discovery](architecture/model-discovery.md) - How models are located and loaded
 - [GraphQL Schema](architecture/graphql-schema.md) - Schema generation from EMF
 
@@ -53,7 +53,7 @@ Complete API documentation:
 |------|---------|
 | List loaded models | `graphql '{ _models }'` |
 | Count entity types | `graphql '{ esm { count(type: "EntityType") } }'` |
-| List entities | `query esm:EntityType --select fqn,name` |
+| List entities | `query esm EntityType --select fqn,name` |
 | Create element | `create -t EntityType --ns demo::entities -n Customer` |
 | Update element | `update -f demo::entities::Customer --set createable=true` |
 | Delete element | `delete -f demo::entities::Customer --yes` |

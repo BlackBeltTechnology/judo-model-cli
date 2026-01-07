@@ -1,7 +1,7 @@
 package hu.blackbelt.judo.cli.commands;
 
 import hu.blackbelt.judo.cli.JudoModelServer;
-import hu.blackbelt.judo.cli.daemon.PersistenceThread;
+import hu.blackbelt.judo.cli.server.PersistenceThread;
 import java.util.concurrent.Callable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

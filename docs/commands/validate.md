@@ -21,7 +21,6 @@ The `validate` command runs validation rules against JUDO models to check for er
 | `--model <MODEL>` | Model to validate (esm, psm, asm, rdbms, ui). Default: esm |
 | `-a, --all` | Validate all loaded models |
 | `--strict` | Fail on warnings (not just errors) |
-| `--designer-constraints` | Validate ESM designer constraints |
 | `-q, --quiet` | Only show summary |
 | `-v, --verbose` | Enable debug logging |
 | `-h, --help` | Show help message |
@@ -87,14 +86,6 @@ judo-cli -m model.model validate --strict
 ```
 
 Exit code is non-zero if any warnings exist.
-
-### Designer Constraints
-
-Validate ESM designer constraints:
-
-```bash
-judo-cli -m model.model validate --designer-constraints
-```
 
 ### Quiet Mode
 

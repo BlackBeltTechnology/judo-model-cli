@@ -1,5 +1,11 @@
 package hu.blackbelt.judo.cli.graphql;
 
+import static graphql.Scalars.*;
+import static graphql.schema.FieldCoordinates.coordinates;
+import static graphql.schema.GraphQLFieldDefinition.newFieldDefinition;
+import static graphql.schema.GraphQLInputObjectField.newInputObjectField;
+import static graphql.schema.GraphQLObjectType.newObject;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -9,21 +15,14 @@ import graphql.GraphQL;
 import graphql.language.*;
 import graphql.schema.*;
 import hu.blackbelt.judo.cli.api.ModelSchema;
-import org.eclipse.emf.ecore.*;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
+import hu.blackbelt.judo.cli.graphql.ModelTransformationTracer;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-
-import static graphql.Scalars.*;
-import static graphql.schema.FieldCoordinates.coordinates;
-import static graphql.schema.GraphQLFieldDefinition.newFieldDefinition;
-import static graphql.schema.GraphQLObjectType.newObject;
-
-import hu.blackbelt.judo.cli.graphql.ModelTransformationTracer;
+import org.eclipse.emf.ecore.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * GraphQL schema supporting cross-model querying with nested model selection.
@@ -56,7 +55,10 @@ import hu.blackbelt.judo.cli.graphql.ModelTransformationTracer;
  */
 public class CrossModelSchema {
 
-    private static final Logger LOG = LoggerFactory.getLogger(CrossModelSchema.class);
+    private static final Logger LOG = LoggerFactory.getLogger(
+        CrossModelSchema.class
+    );
+
     // =========================================================================
     // Record Types for GraphQL Output
     // =========================================================================
@@ -85,6 +87,11 @@ public class CrossModelSchema {
     private GraphQLSchema schema;
     private boolean schemaBuilt = false;
 
+    // Reusable scalar filter types for nested where syntax
+    private GraphQLInputObjectType stringFilterType;
+    private GraphQLInputObjectType booleanFilterType;
+    private GraphQLInputObjectType intFilterType;
+
     /**
      * Optional tracer for cross-model transformation tracing.
      * When set, adds a "trace" field to the Query type.
@@ -97,7 +104,10 @@ public class CrossModelSchema {
      * @param schemaRegistry the registry containing ModelSchemas for each model type
      */
     public CrossModelSchema(ModelSchemaRegistry schemaRegistry) {
-        this.schemaRegistry = Objects.requireNonNull(schemaRegistry, "schemaRegistry must not be null");
+        this.schemaRegistry = Objects.requireNonNull(
+            schemaRegistry,
+            "schemaRegistry must not be null"
+        );
         this.objectMapper = new ObjectMapper();
         this.schemaCache = new ConcurrentHashMap<>();
     }
@@ -108,9 +118,18 @@ public class CrossModelSchema {
      * @param schemaRegistry the registry containing ModelSchemas for each model type
      * @param objectMapper   the ObjectMapper for JSON serialization
      */
-    public CrossModelSchema(ModelSchemaRegistry schemaRegistry, ObjectMapper objectMapper) {
-        this.schemaRegistry = Objects.requireNonNull(schemaRegistry, "schemaRegistry must not be null");
-        this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
+    public CrossModelSchema(
+        ModelSchemaRegistry schemaRegistry,
+        ObjectMapper objectMapper
+    ) {
+        this.schemaRegistry = Objects.requireNonNull(
+            schemaRegistry,
+            "schemaRegistry must not be null"
+        );
+        this.objectMapper = Objects.requireNonNull(
+            objectMapper,
+            "objectMapper must not be null"
+        );
         this.schemaCache = new ConcurrentHashMap<>();
     }
 
@@ -210,10 +229,14 @@ public class CrossModelSchema {
      * @param operationName the operation name (may be null)
      * @return JSON string containing the query results
      */
-    public String execute(String query, Map<String, Object> variables, String operationName) {
+    public String execute(
+        String query,
+        Map<String, Object> variables,
+        String operationName
+    ) {
         try {
-            ExecutionInput.Builder inputBuilder = ExecutionInput.newExecutionInput()
-                    .query(query);
+            ExecutionInput.Builder inputBuilder =
+                ExecutionInput.newExecutionInput().query(query);
 
             if (variables != null && !variables.isEmpty()) {
                 inputBuilder.variables(variables);
@@ -241,10 +264,15 @@ public class CrossModelSchema {
                 for (var error : result.getErrors()) {
                     ObjectNode errorNode = objectMapper.createObjectNode();
                     errorNode.put("message", error.getMessage());
-                    if (error.getLocations() != null && !error.getLocations().isEmpty()) {
-                        ArrayNode locationsNode = objectMapper.createArrayNode();
+                    if (
+                        error.getLocations() != null &&
+                        !error.getLocations().isEmpty()
+                    ) {
+                        ArrayNode locationsNode =
+                            objectMapper.createArrayNode();
                         for (var location : error.getLocations()) {
-                            ObjectNode locNode = objectMapper.createObjectNode();
+                            ObjectNode locNode =
+                                objectMapper.createObjectNode();
                             locNode.put("line", location.getLine());
                             locNode.put("column", location.getColumn());
                             locationsNode.add(locNode);
@@ -256,7 +284,9 @@ public class CrossModelSchema {
                 responseNode.set("errors", errorsNode);
             }
 
-            return objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(responseNode);
+            return objectMapper
+                .writerWithDefaultPrettyPrinter()
+                .writeValueAsString(responseNode);
         } catch (Exception e) {
             LOG.error("Failed to execute GraphQL query", e);
             return createErrorResponse(e.getMessage());
@@ -278,172 +308,133 @@ public class CrossModelSchema {
      * <p>
      * Uses {@link GraphQLCodeRegistry} to wire data fetchers to field coordinates,
      * following the recommended graphql-java pattern.
+     * <p>
+     * Note: Schema building uses only metamodel EPackages (compile-time knowledge),
+     * not actual model data. Models are loaded lazily when queries execute.
      */
     private void buildSchema() {
-        LOG.debug("Building GraphQL schema for models: {}", schemaRegistry.getRegisteredModelTypes());
+        // Note: Models are loaded lazily when data fetchers execute, not at schema build time.
+        // The schema structure comes from metamodel EPackages (getConcreteEClasses()),
+        // which are registered at compile time and don't require model data.
 
-        GraphQLCodeRegistry.Builder codeRegistryBuilder = GraphQLCodeRegistry.newCodeRegistry();
+        LOG.debug(
+            "Building GraphQL schema for models: {}",
+            schemaRegistry.getRegisteredModelTypes()
+        );
+
+        // Build reusable filter types first (used by all model where clauses)
+        buildScalarFilterTypes();
+
+        GraphQLCodeRegistry.Builder codeRegistryBuilder =
+            GraphQLCodeRegistry.newCodeRegistry();
         GraphQLObjectType.Builder queryTypeBuilder = newObject().name("Query");
 
         // Build model-specific query types for each registered model
         for (String modelType : schemaRegistry.getRegisteredModelTypes()) {
             // Build the model query type structure
-            GraphQLObjectType modelQueryType = buildModelQueryType(modelType, codeRegistryBuilder);
+            GraphQLObjectType modelQueryType = buildModelQueryType(
+                modelType,
+                codeRegistryBuilder
+            );
 
             // Add nested model query field (e.g., psm { ... }, rdbms { ... })
-            queryTypeBuilder.field(newFieldDefinition()
+            queryTypeBuilder.field(
+                newFieldDefinition()
                     .name(modelType)
                     .type(modelQueryType)
-                    .build());
+                    .build()
+            );
 
             // Register data fetcher for the model field
             codeRegistryBuilder.dataFetcher(
-                    coordinates("Query", modelType),
-                    (DataFetcher<ModelContext>) env -> {
-                        Optional<ModelSchema> schemaOpt = schemaRegistry.get(modelType);
-                        if (schemaOpt.isEmpty()) {
-                            LOG.warn("Model {} is not registered, skipping", modelType);
-                            return null;
-                        }
-                        ModelSchema modelSchema = schemaOpt.get();
-                        if (!modelSchema.isBound()) {
-                            LOG.warn("Model {} is not bound, skipping", modelType);
-                            return null;
-                        }
-                        return new ModelContext(modelType, modelSchema);
-                    });
+                coordinates("Query", modelType),
+                (DataFetcher<ModelContext>) env -> {
+                    // Ensure model is loaded before accessing data
+                    schemaRegistry.ensureLoaded(modelType);
+
+                    Optional<ModelSchema> schemaOpt = schemaRegistry.get(
+                        modelType
+                    );
+                    if (schemaOpt.isEmpty()) {
+                        LOG.warn(
+                            "Model {} is not registered, skipping",
+                            modelType
+                        );
+                        return null;
+                    }
+                    ModelSchema modelSchema = schemaOpt.get();
+                    if (!modelSchema.isBound()) {
+                        LOG.warn("Model {} is not bound, skipping", modelType);
+                        return null;
+                    }
+                    return new ModelContext(modelType, modelSchema);
+                }
+            );
         }
 
         // Add default ESM fields at root level if ESM is available
         Optional<ModelSchema> esmSchemaOpt = schemaRegistry.get("esm");
         if (esmSchemaOpt.isPresent() && esmSchemaOpt.get().isBound()) {
-            addDefaultEsmFields(queryTypeBuilder, esmSchemaOpt.get(), codeRegistryBuilder);
+            addDefaultEsmFields(
+                queryTypeBuilder,
+                esmSchemaOpt.get(),
+                codeRegistryBuilder
+            );
         }
 
-        // Add introspection helpers
-        queryTypeBuilder
-            .field(newFieldDefinition()
+        // Add simple _models introspection query - returns list of {name, loaded}
+        queryTypeBuilder.field(
+            newFieldDefinition()
                 .name("_models")
-                .description("List of available model types")
-                .type(GraphQLList.list(GraphQLString))
-                .build());
+                .description("List of available models with load status")
+                .type(GraphQLList.list(buildModelType()))
+                .build()
+        );
 
         codeRegistryBuilder.dataFetcher(
-                coordinates("Query", "_models"),
-                (DataFetcher<List<String>>) env -> new ArrayList<>(schemaRegistry.getRegisteredModelTypes()));
-
-        // Add _modelInfo introspection query
-        queryTypeBuilder
-            .field(newFieldDefinition()
-                .name("_modelInfo")
-                .description("Introspection query for model type information")
-                .type(buildModelInfoType())
-                .argument(GraphQLArgument.newArgument()
-                        .name("model")
-                        .type(GraphQLNonNull.nonNull(GraphQLString))
-                        .description("Model type to introspect (esm, psm, asm, rdbms, ui)")
-                        .build())
-                .build());
-
-        codeRegistryBuilder.dataFetcher(
-                coordinates("Query", "_modelInfo"),
-                (DataFetcher<Map<String, Object>>) env -> {
-                    String modelType = env.getArgument("model");
-                    Optional<ModelSchema> schemaOpt = schemaRegistry.get(modelType);
-
-                    if (schemaOpt.isEmpty() || !schemaOpt.get().isBound()) {
-                        return null;
-                    }
-
-                    ModelSchema modelSchema = schemaOpt.get();
-                    Map<String, Object> info = new HashMap<>();
-                    info.put("modelType", modelType);
-                    info.put("available", modelSchema.isAvailable());
-                    info.put("supportsMutations", modelSchema.supportsMutations());
-
-                    // Collect element types using getConcreteEClasses
-                    List<Map<String, Object>> elementTypes = new ArrayList<>();
-                    for (EClass eClass : (Iterable<EClass>) modelSchema.getConcreteEClasses()::iterator) {
-                        Map<String, Object> typeInfo = new HashMap<>();
-                        typeInfo.put("name", eClass.getName());
-                        typeInfo.put("typeName", eClass.getName().toLowerCase());
-
-                        // Collect attributes
-                        List<Map<String, Object>> attributes = new ArrayList<>();
-                        for (EAttribute attr : eClass.getEAllAttributes()) {
-                            if (attr.isDerived() || attr.isTransient()) {
-                                continue;
-                            }
-                            Map<String, Object> attrInfo = new HashMap<>();
-                            attrInfo.put("name", attr.getName());
-                            attrInfo.put("type", attr.getEAttributeType().getName());
-                            attrInfo.put("many", attr.isMany());
-                            attrInfo.put("required", attr.isRequired());
-                            attributes.add(attrInfo);
-                        }
-                        typeInfo.put("attributes", attributes);
-
-                        // Collect references
-                        List<Map<String, Object>> references = new ArrayList<>();
-                        for (EReference ref : eClass.getEAllReferences()) {
-                            if (ref.isContainment() || ref.isDerived() || ref.isTransient()) {
-                                continue;
-                            }
-                            Map<String, Object> refInfo = new HashMap<>();
-                            refInfo.put("name", ref.getName());
-                            refInfo.put("targetType", ref.getEReferenceType().getName());
-                            refInfo.put("many", ref.isMany());
-                            refInfo.put("required", ref.isRequired());
-                            references.add(refInfo);
-                        }
-                        typeInfo.put("references", references);
-
-                        elementTypes.add(typeInfo);
-                    }
-                    info.put("elementTypes", elementTypes);
-
-                    // Add statistics using generic introspection
-                    if (modelSchema.getResource() != null) {
-                        Map<String, Object> stats = new HashMap<>();
-                        int totalElements = (int) modelSchema.getFqnCollection().count();
-                        stats.put("totalElements", totalElements);
-
-                        // Count by type using getConcreteEClasses
-                        Map<String, Integer> countByType = new HashMap<>();
-                        for (EClass eClass : (Iterable<EClass>) modelSchema.getConcreteEClasses()::iterator) {
-                            int count = (int) modelSchema.streamInstances(eClass).count();
-                            countByType.put(eClass.getName(), count);
-                        }
-                        stats.put("elementsByType", countByType);
-
-                        info.put("statistics", stats);
-                    }
-
-                    return info;
-                });
+            coordinates("Query", "_models"),
+            (DataFetcher<List<Map<String, Object>>>) env -> {
+                return schemaRegistry
+                    .getRegisteredModelTypes()
+                    .stream()
+                    .map(name -> {
+                        Map<String, Object> model = new HashMap<>();
+                        model.put("name", name);
+                        model.put("loaded", schemaRegistry.isLoaded(name));
+                        return model;
+                    })
+                    .collect(Collectors.toList());
+            }
+        );
 
         // Add trace query type if tracer is configured (traces load lazily on first query)
         if (tracer != null) {
-            GraphQLObjectType traceQueryType = tracer.buildTraceQueryType(codeRegistryBuilder);
-            queryTypeBuilder.field(newFieldDefinition()
+            GraphQLObjectType traceQueryType = tracer.buildTraceQueryType(
+                codeRegistryBuilder
+            );
+            queryTypeBuilder.field(
+                newFieldDefinition()
                     .name("trace")
                     .description("Cross-model transformation tracing")
                     .type(traceQueryType)
-                    .build());
+                    .build()
+            );
 
             // Return non-null context for trace queries
             codeRegistryBuilder.dataFetcher(
-                    coordinates("Query", "trace"),
-                    (DataFetcher<Object>) env -> new Object()); // Dummy context, actual data fetchers are in TraceQuery
+                coordinates("Query", "trace"),
+                (DataFetcher<Object>) env -> new Object()
+            ); // Dummy context, actual data fetchers are in TraceQuery
         }
 
         GraphQLObjectType queryType = queryTypeBuilder.build();
 
         // Create JSON scalar type for arbitrary JSON data
         GraphQLScalarType jsonScalar = GraphQLScalarType.newScalar()
-                .name("JSON")
-                .description("Arbitrary JSON value")
-                .coercing(new Coercing<Object, Object>() {
+            .name("JSON")
+            .description("Arbitrary JSON value")
+            .coercing(
+                new Coercing<Object, Object>() {
                     @Override
                     public Object serialize(Object dataFetcherResult) {
                         return dataFetcherResult;
@@ -462,13 +453,20 @@ public class CrossModelSchema {
                     private Object convertAstToJava(Object input) {
                         if (input instanceof ObjectValue) {
                             Map<String, Object> map = new LinkedHashMap<>();
-                            for (ObjectField field : ((ObjectValue) input).getObjectFields()) {
-                                map.put(field.getName(), convertAstToJava(field.getValue()));
+                            for (ObjectField field : (
+                                (ObjectValue) input
+                            ).getObjectFields()) {
+                                map.put(
+                                    field.getName(),
+                                    convertAstToJava(field.getValue())
+                                );
                             }
                             return map;
                         } else if (input instanceof ArrayValue) {
                             List<Object> list = new ArrayList<>();
-                            for (Value<?> value : ((ArrayValue) input).getValues()) {
+                            for (Value<?> value : (
+                                (ArrayValue) input
+                            ).getValues()) {
                                 list.add(convertAstToJava(value));
                             }
                             return list;
@@ -477,7 +475,9 @@ public class CrossModelSchema {
                         } else if (input instanceof IntValue) {
                             return ((IntValue) input).getValue().intValue();
                         } else if (input instanceof FloatValue) {
-                            return ((FloatValue) input).getValue().doubleValue();
+                            return (
+                                (FloatValue) input
+                            ).getValue().doubleValue();
                         } else if (input instanceof BooleanValue) {
                             return ((BooleanValue) input).isValue();
                         } else if (input instanceof NullValue) {
@@ -487,8 +487,9 @@ public class CrossModelSchema {
                         }
                         return input;
                     }
-                })
-                .build();
+                }
+            )
+            .build();
 
         // Build mutation type if ESM is available
         GraphQLObjectType mutationType = null;
@@ -501,9 +502,9 @@ public class CrossModelSchema {
         GraphQLCodeRegistry codeRegistry = codeRegistryBuilder.build();
 
         GraphQLSchema.Builder schemaBuilder = GraphQLSchema.newSchema()
-                .query(queryType)
-                .codeRegistry(codeRegistry)
-                .additionalType(jsonScalar);
+            .query(queryType)
+            .codeRegistry(codeRegistry)
+            .additionalType(jsonScalar);
 
         if (mutationType != null) {
             schemaBuilder.mutation(mutationType);
@@ -514,7 +515,10 @@ public class CrossModelSchema {
         graphQL = GraphQL.newGraphQL(schema).build();
         schemaBuilt = true;
 
-        LOG.debug("GraphQL schema built with {} model types", schemaRegistry.getRegisteredModelTypes().size());
+        LOG.debug(
+            "GraphQL schema built with {} model types",
+            schemaRegistry.getRegisteredModelTypes().size()
+        );
     }
 
     /**
@@ -533,284 +537,328 @@ public class CrossModelSchema {
      * @param codeRegistryBuilder the code registry builder to register data fetchers
      * @return the built GraphQL object type
      */
-    private GraphQLObjectType buildModelQueryType(String modelType, GraphQLCodeRegistry.Builder codeRegistryBuilder) {
+    private GraphQLObjectType buildModelQueryType(
+        String modelType,
+        GraphQLCodeRegistry.Builder codeRegistryBuilder
+    ) {
         String typeName = modelType.toUpperCase() + "Query";
 
         GraphQLObjectType.Builder builder = newObject()
-                .name(typeName)
-                .description("Query type for " + modelType.toUpperCase() + " model");
+            .name(typeName)
+            .description(
+                "Query type for " + modelType.toUpperCase() + " model"
+            );
 
-        ModelSchema modelSchema = schemaRegistry.getOrThrow(modelType);
+        // Get schema - get() doesn't trigger loading, schema structure is known at registration time
+        Optional<ModelSchema> schemaOpt = schemaRegistry.get(modelType);
+        if (schemaOpt.isEmpty()) {
+            // Return empty query type - model not registered
+            return newObject()
+                .name(typeName)
+                .description(
+                    "Query type for " +
+                        modelType.toUpperCase() +
+                        " model (not available)"
+                )
+                .build();
+        }
+        ModelSchema modelSchema = schemaOpt.get();
 
         // Track all type-specific GraphQL types we create (for reference resolution)
         Map<String, GraphQLObjectType> typeRegistry = new HashMap<>();
 
         // Add generic element type for backward compatibility
-        GraphQLObjectType genericElementType = buildGenericElementType(modelType);
+        GraphQLObjectType genericElementType = buildGenericElementType(
+            modelType
+        );
 
         // Build type-specific GraphQL types using getConcreteEClasses
-        for (EClass eClass : (Iterable<EClass>) modelSchema.getConcreteEClasses()::iterator) {
+        for (EClass eClass : (Iterable<
+            EClass
+        >) modelSchema.getConcreteEClasses()::iterator) {
             String eClassTypeName = eClass.getName().toLowerCase();
-            String specificTypeName = buildSpecificTypeName(modelType, eClassTypeName);
+            String specificTypeName = buildSpecificTypeName(
+                modelType,
+                eClassTypeName
+            );
 
             // Build the GraphQL type for this EClass
-            GraphQLObjectType specificType = buildTypeFromEClass(modelType, eClass, specificTypeName, typeRegistry);
+            GraphQLObjectType specificType = buildTypeFromEClass(
+                modelType,
+                eClass,
+                specificTypeName,
+                typeRegistry
+            );
             typeRegistry.put(eClass.getName(), specificType);
 
             // Add query field for this type (e.g., "entitytypes", "datamembers")
             String pluralFieldName = pluralize(eClassTypeName);
-            builder.field(newFieldDefinition()
+            builder.field(
+                newFieldDefinition()
                     .name(pluralFieldName)
                     .description("Query " + eClass.getName() + " elements")
-                    .type(newObject()
+                    .type(
+                        newObject()
                             .name(specificTypeName + "Connection")
-                            .description("Connection wrapper for " + eClass.getName())
-                            .field(newFieldDefinition()
+                            .description(
+                                "Connection wrapper for " + eClass.getName()
+                            )
+                            .field(
+                                newFieldDefinition()
                                     .name("items")
-                                    .description("List of " + eClass.getName() + " elements")
+                                    .description(
+                                        "List of " +
+                                            eClass.getName() +
+                                            " elements"
+                                    )
                                     .type(GraphQLList.list(specificType))
-                                    .build())
-                            .field(newFieldDefinition()
+                                    .build()
+                            )
+                            .field(
+                                newFieldDefinition()
                                     .name("totalCount")
-                                    .description("Total count of matching elements")
+                                    .description(
+                                        "Total count of matching elements"
+                                    )
                                     .type(GraphQLInt)
-                                    .build())
-                            .build())
-                    .argument(GraphQLArgument.newArgument()
+                                    .build()
+                            )
+                            .build()
+                    )
+                    .argument(
+                        GraphQLArgument.newArgument()
                             .name("where")
                             .type(buildWhereInputType(modelType, eClass))
                             .description("Filter conditions")
-                            .build())
-                    .argument(GraphQLArgument.newArgument()
+                            .build()
+                    )
+                    .argument(
+                        GraphQLArgument.newArgument()
                             .name("limit")
                             .type(GraphQLInt)
                             .description("Maximum number of items to return")
-                            .build())
-                    .argument(GraphQLArgument.newArgument()
+                            .build()
+                    )
+                    .argument(
+                        GraphQLArgument.newArgument()
                             .name("offset")
                             .type(GraphQLInt)
                             .defaultValueProgrammatic(0)
                             .description("Number of items to skip")
-                            .build())
-                    .build());
+                            .build()
+                    )
+                    .build()
+            );
 
             // Capture eClass for lambda
             final EClass capturedEClass = eClass;
 
             // Register data fetcher for this type using generic introspection
             codeRegistryBuilder.dataFetcher(
-                    coordinates(typeName, pluralFieldName),
-                    (DataFetcher<Map<String, Object>>) env -> {
-                        Map<String, Object> where = env.getArgument("where");
-                        Integer limit = env.getArgument("limit");
-                        Integer offset = env.getArgumentOrDefault("offset", 0);
+                coordinates(typeName, pluralFieldName),
+                (DataFetcher<Map<String, Object>>) env -> {
+                    Map<String, Object> where = env.getArgument("where");
+                    Integer limit = env.getArgument("limit");
+                    Integer offset = env.getArgumentOrDefault("offset", 0);
 
-                        // Check if model is available
-                        if (modelSchema.getResource() == null) {
-                            LOG.warn("Model not available for {}", modelType);
-                            Map<String, Object> emptyConnection = new HashMap<>();
-                            emptyConnection.put("items", Collections.emptyList());
-                            emptyConnection.put("totalCount", 0);
-                            return emptyConnection;
-                        }
+                    // Check if model is available
+                    if (modelSchema.getResource() == null) {
+                        LOG.warn("Model not available for {}", modelType);
+                        Map<String, Object> emptyConnection = new HashMap<>();
+                        emptyConnection.put("items", Collections.emptyList());
+                        emptyConnection.put("totalCount", 0);
+                        return emptyConnection;
+                    }
 
-                        // Stream elements using generic EMF introspection
-                        Stream<Map<String, Object>> stream = streamInstancesAsMaps(modelSchema, capturedEClass);
+                    // Stream elements using generic EMF introspection
+                    Stream<Map<String, Object>> stream = streamInstancesAsMaps(
+                        modelSchema,
+                        capturedEClass
+                    );
 
-                        // Apply where filters
-                        if (where != null && !where.isEmpty()) {
-                            stream = applyWhereFilters(stream, where);
-                        }
+                    // Apply where filters
+                    if (where != null && !where.isEmpty()) {
+                        stream = applyWhereFilters(stream, where);
+                    }
 
-                        // Collect to list for counting and slicing
-                        List<Map<String, Object>> allItems = stream.collect(Collectors.toList());
-                        int totalCount = allItems.size();
+                    // Collect to list for counting and slicing
+                    List<Map<String, Object>> allItems = stream.collect(
+                        Collectors.toList()
+                    );
+                    int totalCount = allItems.size();
 
-                        // Apply offset and limit
-                        Stream<Map<String, Object>> resultStream = allItems.stream().skip(offset);
-                        if (limit != null && limit > 0) {
-                            resultStream = resultStream.limit(limit);
-                        }
+                    // Apply offset and limit
+                    Stream<Map<String, Object>> resultStream = allItems
+                        .stream()
+                        .skip(offset);
+                    if (limit != null && limit > 0) {
+                        resultStream = resultStream.limit(limit);
+                    }
 
-                        Map<String, Object> connection = new HashMap<>();
-                        connection.put("items", resultStream.collect(Collectors.toList()));
-                        connection.put("totalCount", totalCount);
-                        return connection;
-                    });
+                    Map<String, Object> connection = new HashMap<>();
+                    connection.put(
+                        "items",
+                        resultStream.collect(Collectors.toList())
+                    );
+                    connection.put("totalCount", totalCount);
+                    return connection;
+                }
+            );
         }
 
         // Add generic elements field for backward compatibility
-        builder.field(newFieldDefinition()
+        builder.field(
+            newFieldDefinition()
                 .name("elements")
-                .description("All elements in the " + modelType + " model (generic)")
+                .description(
+                    "All elements in the " + modelType + " model (generic)"
+                )
                 .type(GraphQLList.list(genericElementType))
-                .argument(GraphQLArgument.newArgument()
+                .argument(
+                    GraphQLArgument.newArgument()
                         .name("type")
                         .type(GraphQLString)
                         .description("Filter by element type name")
-                        .build())
-                .argument(GraphQLArgument.newArgument()
+                        .build()
+                )
+                .argument(
+                    GraphQLArgument.newArgument()
                         .name("fqnPattern")
                         .type(GraphQLString)
                         .description("Filter by FQN pattern (regex)")
-                        .build())
-                .build());
+                        .build()
+                )
+                .build()
+        );
 
         codeRegistryBuilder.dataFetcher(
-                coordinates(typeName, "elements"),
-                (DataFetcher<List<ElementRecord>>) env -> {
-                    ModelSchema schema = schemaRegistry.getOrThrow(modelType);
-                    return fetchElements(env, modelType, schema);
-                });
+            coordinates(typeName, "elements"),
+            (DataFetcher<List<ElementRecord>>) env -> {
+                ModelSchema schema = schemaRegistry.getOrThrow(modelType);
+                return fetchElements(env, modelType, schema);
+            }
+        );
 
         // Add resolve field - resolve a single element by FQN
-        builder.field(newFieldDefinition()
+        builder.field(
+            newFieldDefinition()
                 .name("resolve")
                 .description("Resolve an element by its FQN")
                 .type(genericElementType)
-                .argument(GraphQLArgument.newArgument()
+                .argument(
+                    GraphQLArgument.newArgument()
                         .name("fqn")
                         .type(GraphQLNonNull.nonNull(GraphQLString))
                         .description("The fully qualified name to resolve")
-                        .build())
-                .build());
+                        .build()
+                )
+                .build()
+        );
 
         codeRegistryBuilder.dataFetcher(
-                coordinates(typeName, "resolve"),
-                (DataFetcher<ElementRecord>) env -> {
-                    String fqn = env.getArgument("fqn");
-                    ModelSchema schema = schemaRegistry.getOrThrow(modelType);
-                    return schema.resolve(fqn)
-                            .map(obj -> createElementRecord(obj, schema))
-                            .orElse(null);
-                });
+            coordinates(typeName, "resolve"),
+            (DataFetcher<ElementRecord>) env -> {
+                String fqn = env.getArgument("fqn");
+                ModelSchema schema = schemaRegistry.getOrThrow(modelType);
+                return schema
+                    .resolve(fqn)
+                    .map(obj -> createElementRecord(obj, schema))
+                    .orElse(null);
+            }
+        );
 
         // Add fqns field - list all FQNs
-        builder.field(newFieldDefinition()
+        builder.field(
+            newFieldDefinition()
                 .name("fqns")
                 .description("List all FQNs in the model")
                 .type(GraphQLList.list(GraphQLString))
-                .argument(GraphQLArgument.newArgument()
+                .argument(
+                    GraphQLArgument.newArgument()
                         .name("pattern")
                         .type(GraphQLString)
                         .description("Filter by FQN pattern (regex)")
-                        .build())
-                .build());
+                        .build()
+                )
+                .build()
+        );
 
         codeRegistryBuilder.dataFetcher(
-                coordinates(typeName, "fqns"),
-                (DataFetcher<List<String>>) env -> {
-                    ModelSchema schema = schemaRegistry.getOrThrow(modelType);
-                    String pattern = env.getArgument("pattern");
-                    if (pattern != null && !pattern.isEmpty()) {
-                        return schema.findByPattern(pattern).collect(Collectors.toList());
-                    }
-                    return schema.getFqnCollection().collect(Collectors.toList());
-                });
+            coordinates(typeName, "fqns"),
+            (DataFetcher<List<String>>) env -> {
+                ModelSchema schema = schemaRegistry.getOrThrow(modelType);
+                String pattern = env.getArgument("pattern");
+                if (pattern != null && !pattern.isEmpty()) {
+                    return schema
+                        .findByPattern(pattern)
+                        .collect(Collectors.toList());
+                }
+                return schema.getFqnCollection().collect(Collectors.toList());
+            }
+        );
 
         // Add count field
-        builder.field(newFieldDefinition()
+        builder.field(
+            newFieldDefinition()
                 .name("count")
                 .description("Count elements in the model")
                 .type(GraphQLInt)
-                .argument(GraphQLArgument.newArgument()
+                .argument(
+                    GraphQLArgument.newArgument()
                         .name("type")
                         .type(GraphQLString)
                         .description("Filter by element type name")
-                        .build())
-                .build());
+                        .build()
+                )
+                .build()
+        );
 
         codeRegistryBuilder.dataFetcher(
-                coordinates(typeName, "count"),
-                (DataFetcher<Integer>) env -> {
-                    ModelSchema schema = schemaRegistry.getOrThrow(modelType);
-                    String typeNameFilter = env.getArgument("type");
-                    return (int) schema.getFqnCollection()
-                            .map(fqn -> schema.resolve(fqn).orElse(null))
-                            .filter(Objects::nonNull)
-                            .filter(obj -> typeNameFilter == null || obj.eClass().getName().equals(typeNameFilter))
-                            .count();
-                });
+            coordinates(typeName, "count"),
+            (DataFetcher<Integer>) env -> {
+                ModelSchema schema = schemaRegistry.getOrThrow(modelType);
+                String typeNameFilter = env.getArgument("type");
+                return (int) schema
+                    .getFqnCollection()
+                    .map(fqn -> schema.resolve(fqn).orElse(null))
+                    .filter(Objects::nonNull)
+                    .filter(
+                        obj ->
+                            typeNameFilter == null ||
+                            obj.eClass().getName().equals(typeNameFilter)
+                    )
+                    .count();
+            }
+        );
 
         return builder.build();
     }
 
     /**
-     * Builds the ModelInfo type for introspection queries.
+     * Builds the simple Model type for _models introspection query.
+     * Returns just name and loaded status.
      */
-    private GraphQLObjectType buildModelInfoType() {
-        // TypeInfo type for element type information
-        GraphQLObjectType typeInfoType = newObject()
-                .name("TypeInfo")
-                .description("Element type information")
-                .field(newFieldDefinition()
-                        .name("name")
-                        .description("EClass name")
-                        .type(GraphQLString)
-                        .build())
-                .field(newFieldDefinition()
-                        .name("typeName")
-                        .description("Lowercase type name")
-                        .type(GraphQLString)
-                        .build())
-                .field(newFieldDefinition()
-                        .name("attributes")
-                        .description("List of attributes")
-                        .type(GraphQLList.list(GraphQLTypeReference.typeRef("JSON")))
-                        .build())
-                .field(newFieldDefinition()
-                        .name("references")
-                        .description("List of references")
-                        .type(GraphQLList.list(GraphQLTypeReference.typeRef("JSON")))
-                        .build())
-                .build();
-
-        // StatisticsInfo type
-        GraphQLObjectType statisticsInfoType = newObject()
-                .name("StatisticsInfo")
-                .description("Model statistics")
-                .field(newFieldDefinition()
-                        .name("totalElements")
-                        .description("Total number of elements with FQNs")
-                        .type(GraphQLInt)
-                        .build())
-                .field(newFieldDefinition()
-                        .name("elementsByType")
-                        .description("Count of elements by type")
-                        .type(GraphQLTypeReference.typeRef("JSON"))
-                        .build())
-                .build();
-
-        // ModelInfo type
+    private GraphQLObjectType buildModelType() {
         return newObject()
-                .name("ModelInfo")
-                .description("Model introspection information")
-                .field(newFieldDefinition()
-                        .name("modelType")
-                        .description("Model type identifier")
-                        .type(GraphQLString)
-                        .build())
-                .field(newFieldDefinition()
-                        .name("available")
-                        .description("Whether the model is available for queries")
-                        .type(GraphQLBoolean)
-                        .build())
-                .field(newFieldDefinition()
-                        .name("supportsMutations")
-                        .description("Whether the model supports mutations")
-                        .type(GraphQLBoolean)
-                        .build())
-                .field(newFieldDefinition()
-                        .name("elementTypes")
-                        .description("List of element types in the model")
-                        .type(GraphQLList.list(typeInfoType))
-                        .build())
-                .field(newFieldDefinition()
-                        .name("statistics")
-                        .description("Model statistics")
-                        .type(statisticsInfoType)
-                        .build())
-                .build();
+            .name("Model")
+            .description("Model status information")
+            .field(
+                newFieldDefinition()
+                    .name("name")
+                    .description("Model type name (esm, psm, asm, rdbms, ui)")
+                    .type(GraphQLNonNull.nonNull(GraphQLString))
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("loaded")
+                    .description(
+                        "Whether the model is currently loaded in memory"
+                    )
+                    .type(GraphQLNonNull.nonNull(GraphQLBoolean))
+                    .build()
+            )
+            .build();
     }
 
     /**
@@ -818,29 +866,37 @@ public class CrossModelSchema {
      */
     private GraphQLObjectType buildGenericElementType(String modelType) {
         return newObject()
-                .name(modelType.toUpperCase() + "Element")
-                .description("Generic element from " + modelType + " model")
-                .field(newFieldDefinition()
-                        .name("fqn")
-                        .type(GraphQLString)
-                        .description("Fully qualified name")
-                        .build())
-                .field(newFieldDefinition()
-                        .name("type")
-                        .type(GraphQLString)
-                        .description("Element type name (EClass)")
-                        .build())
-                .field(newFieldDefinition()
-                        .name("name")
-                        .type(GraphQLString)
-                        .description("Element name (if available)")
-                        .build())
-                .field(newFieldDefinition()
-                        .name("attributes")
-                        .type(GraphQLTypeReference.typeRef("JSON"))
-                        .description("All attributes as JSON")
-                        .build())
-                .build();
+            .name(modelType.toUpperCase() + "Element")
+            .description("Generic element from " + modelType + " model")
+            .field(
+                newFieldDefinition()
+                    .name("fqn")
+                    .type(GraphQLString)
+                    .description("Fully qualified name")
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("type")
+                    .type(GraphQLString)
+                    .description("Element type name (EClass)")
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("name")
+                    .type(GraphQLString)
+                    .description("Element name (if available)")
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("attributes")
+                    .type(GraphQLTypeReference.typeRef("JSON"))
+                    .description("All attributes as JSON")
+                    .build()
+            )
+            .build();
     }
 
     /**
@@ -852,84 +908,111 @@ public class CrossModelSchema {
      * @param esmSchema           the ESM model schema
      * @param codeRegistryBuilder the code registry builder to register data fetchers
      */
-    private void addDefaultEsmFields(GraphQLObjectType.Builder builder,
-                                     ModelSchema esmSchema,
-                                     GraphQLCodeRegistry.Builder codeRegistryBuilder) {
+    private void addDefaultEsmFields(
+        GraphQLObjectType.Builder builder,
+        ModelSchema esmSchema,
+        GraphQLCodeRegistry.Builder codeRegistryBuilder
+    ) {
         GraphQLObjectType elementType = buildGenericElementType("esm_default");
 
         // Add entities field - convenience for ESM EntityType
-        builder.field(newFieldDefinition()
+        builder.field(
+            newFieldDefinition()
                 .name("entities")
                 .description("Query ESM entities (shortcut for esm.elements)")
                 .type(GraphQLList.list(elementType))
-                .argument(GraphQLArgument.newArgument()
+                .argument(
+                    GraphQLArgument.newArgument()
                         .name("name")
                         .type(GraphQLString)
                         .description("Filter by entity name")
-                        .build())
-                .build());
+                        .build()
+                )
+                .build()
+        );
 
         codeRegistryBuilder.dataFetcher(
-                coordinates("Query", "entities"),
-                (DataFetcher<List<ElementRecord>>) env -> {
-                    String nameFilter = env.getArgument("name");
-                    return esmSchema.getFqnCollection()
-                            .map(fqn -> esmSchema.resolve(fqn).orElse(null))
-                            .filter(Objects::nonNull)
-                            .filter(obj -> obj.eClass().getName().equals("EntityType"))
-                            .filter(obj -> {
-                                if (nameFilter == null) return true;
-                                Object name = getAttributeValue(obj, "name");
-                                return nameFilter.equals(name);
-                            })
-                            .map(obj -> createElementRecord(obj, esmSchema))
-                            .collect(Collectors.toList());
-                });
+            coordinates("Query", "entities"),
+            (DataFetcher<List<ElementRecord>>) env -> {
+                String nameFilter = env.getArgument("name");
+                return esmSchema
+                    .getFqnCollection()
+                    .map(fqn -> esmSchema.resolve(fqn).orElse(null))
+                    .filter(Objects::nonNull)
+                    .filter(obj -> obj.eClass().getName().equals("EntityType"))
+                    .filter(obj -> {
+                        if (nameFilter == null) return true;
+                        Object name = getAttributeValue(obj, "name");
+                        return nameFilter.equals(name);
+                    })
+                    .map(obj -> createElementRecord(obj, esmSchema))
+                    .collect(Collectors.toList());
+            }
+        );
 
-        builder.field(newFieldDefinition()
+        builder.field(
+            newFieldDefinition()
                 .name("resolve")
                 .description("Resolve an element by FQN (defaults to ESM)")
                 .type(elementType)
-                .argument(GraphQLArgument.newArgument()
+                .argument(
+                    GraphQLArgument.newArgument()
                         .name("fqn")
                         .type(GraphQLNonNull.nonNull(GraphQLString))
-                        .build())
-                .argument(GraphQLArgument.newArgument()
+                        .build()
+                )
+                .argument(
+                    GraphQLArgument.newArgument()
                         .name("model")
                         .type(GraphQLString)
                         .defaultValueProgrammatic("esm")
                         .description("Model to search in (default: esm)")
-                        .build())
-                .build());
+                        .build()
+                )
+                .build()
+        );
 
         codeRegistryBuilder.dataFetcher(
-                coordinates("Query", "resolve"),
-                (DataFetcher<ElementRecord>) env -> {
-                    String fqn = env.getArgument("fqn");
-                    String model = env.getArgumentOrDefault("model", "esm");
-                    ModelSchema schema = schemaRegistry.get(model).orElse(esmSchema);
-                    return schema.resolve(fqn)
-                            .map(obj -> createElementRecord(obj, schema))
-                            .orElse(null);
-                });
+            coordinates("Query", "resolve"),
+            (DataFetcher<ElementRecord>) env -> {
+                String fqn = env.getArgument("fqn");
+                String model = env.getArgumentOrDefault("model", "esm");
+                ModelSchema schema = schemaRegistry
+                    .get(model)
+                    .orElse(esmSchema);
+                return schema
+                    .resolve(fqn)
+                    .map(obj -> createElementRecord(obj, schema))
+                    .orElse(null);
+            }
+        );
     }
 
     /**
      * Fetches elements based on query arguments.
      */
-    private List<ElementRecord> fetchElements(DataFetchingEnvironment env,
-                                              String modelType,
-                                              ModelSchema schema) {
+    private List<ElementRecord> fetchElements(
+        DataFetchingEnvironment env,
+        String modelType,
+        ModelSchema schema
+    ) {
         String typeFilter = env.getArgument("type");
         String fqnPattern = env.getArgument("fqnPattern");
 
-        return schema.getFqnCollection()
-                .filter(fqn -> fqnPattern == null || matchesPattern(fqn, fqnPattern))
-                .map(fqn -> schema.resolve(fqn).orElse(null))
-                .filter(Objects::nonNull)
-                .filter(obj -> typeFilter == null || obj.eClass().getName().equals(typeFilter))
-                .map(obj -> createElementRecord(obj, schema))
-                .collect(Collectors.toList());
+        return schema
+            .getFqnCollection()
+            .filter(
+                fqn -> fqnPattern == null || matchesPattern(fqn, fqnPattern)
+            )
+            .map(fqn -> schema.resolve(fqn).orElse(null))
+            .filter(Objects::nonNull)
+            .filter(
+                obj ->
+                    typeFilter == null ||
+                    obj.eClass().getName().equals(typeFilter)
+            )
+            .map(obj -> createElementRecord(obj, schema))
+            .collect(Collectors.toList());
     }
 
     /**
@@ -948,7 +1031,10 @@ public class CrossModelSchema {
                 Object value = obj.eGet(attr);
                 if (value != null) {
                     if (value instanceof Enum<?>) {
-                        attributes.put(attr.getName(), ((Enum<?>) value).name());
+                        attributes.put(
+                            attr.getName(),
+                            ((Enum<?>) value).name()
+                        );
                     } else {
                         attributes.put(attr.getName(), value);
                     }
@@ -963,7 +1049,9 @@ public class CrossModelSchema {
      * Gets an attribute value from an EObject by name.
      */
     private Object getAttributeValue(EObject obj, String attributeName) {
-        EStructuralFeature feature = obj.eClass().getEStructuralFeature(attributeName);
+        EStructuralFeature feature = obj
+            .eClass()
+            .getEStructuralFeature(attributeName);
         if (feature != null && feature instanceof EAttribute) {
             return obj.eGet(feature);
         }
@@ -989,9 +1077,15 @@ public class CrossModelSchema {
             error.put("message", message);
             errors.add(error);
             response.set("errors", errors);
-            return objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(response);
+            return objectMapper
+                .writerWithDefaultPrettyPrinter()
+                .writeValueAsString(response);
         } catch (Exception e) {
-            return "{\"data\":null,\"errors\":[{\"message\":\"" + message.replace("\"", "\\\"") + "\"}]}";
+            return (
+                "{\"data\":null,\"errors\":[{\"message\":\"" +
+                message.replace("\"", "\\\"") +
+                "\"}]}"
+            );
         }
     }
 
@@ -1001,10 +1095,101 @@ public class CrossModelSchema {
      * @param modelType the model type name
      * @param schema    the model schema instance
      */
-    public record ModelContext(
-        String modelType,
-        ModelSchema schema
-    ) {}
+    public record ModelContext(String modelType, ModelSchema schema) {}
+
+    // =========================================================================
+    // Reusable Filter Types
+    // =========================================================================
+
+    /**
+     * Builds reusable scalar filter types for nested where syntax.
+     * <p>
+     * Creates three filter types that are reused across all model queries:
+     * <ul>
+     *   <li>StringFilter: eq, contains, startsWith</li>
+     *   <li>BooleanFilter: eq</li>
+     *   <li>IntFilter: eq, gt, lt, gte, lte</li>
+     * </ul>
+     */
+    private void buildScalarFilterTypes() {
+        stringFilterType = GraphQLInputObjectType.newInputObject()
+            .name("StringFilter")
+            .description("Filter operators for String fields")
+            .field(
+                newInputObjectField()
+                    .name("eq")
+                    .type(GraphQLString)
+                    .description("Equals")
+                    .build()
+            )
+            .field(
+                newInputObjectField()
+                    .name("contains")
+                    .type(GraphQLString)
+                    .description("Contains substring")
+                    .build()
+            )
+            .field(
+                newInputObjectField()
+                    .name("startsWith")
+                    .type(GraphQLString)
+                    .description("Starts with prefix")
+                    .build()
+            )
+            .build();
+
+        booleanFilterType = GraphQLInputObjectType.newInputObject()
+            .name("BooleanFilter")
+            .description("Filter operators for Boolean fields")
+            .field(
+                newInputObjectField()
+                    .name("eq")
+                    .type(GraphQLBoolean)
+                    .description("Equals")
+                    .build()
+            )
+            .build();
+
+        intFilterType = GraphQLInputObjectType.newInputObject()
+            .name("IntFilter")
+            .description("Filter operators for Int fields")
+            .field(
+                newInputObjectField()
+                    .name("eq")
+                    .type(GraphQLInt)
+                    .description("Equals")
+                    .build()
+            )
+            .field(
+                newInputObjectField()
+                    .name("gt")
+                    .type(GraphQLInt)
+                    .description("Greater than")
+                    .build()
+            )
+            .field(
+                newInputObjectField()
+                    .name("lt")
+                    .type(GraphQLInt)
+                    .description("Less than")
+                    .build()
+            )
+            .field(
+                newInputObjectField()
+                    .name("gte")
+                    .type(GraphQLInt)
+                    .description("Greater than or equal")
+                    .build()
+            )
+            .field(
+                newInputObjectField()
+                    .name("lte")
+                    .type(GraphQLInt)
+                    .description("Less than or equal")
+                    .build()
+            )
+            .build();
+    }
 
     // =========================================================================
     // Type-Specific Schema Building Helper Methods
@@ -1018,7 +1203,10 @@ public class CrossModelSchema {
      * @param modelSchema the model schema for FQN resolution
      * @return a Map containing all attributes and references
      */
-    private Map<String, Object> describeObject(EObject eObject, ModelSchema modelSchema) {
+    private Map<String, Object> describeObject(
+        EObject eObject,
+        ModelSchema modelSchema
+    ) {
         Map<String, Object> result = new LinkedHashMap<>();
         EClass eClass = eObject.eClass();
 
@@ -1042,7 +1230,9 @@ public class CrossModelSchema {
                 }
             } else {
                 // Return empty string for null string attributes (consistency with generated code)
-                if (attr.getEAttributeType().getInstanceClass() == String.class) {
+                if (
+                    attr.getEAttributeType().getInstanceClass() == String.class
+                ) {
                     result.put(attr.getName(), "");
                 }
             }
@@ -1058,7 +1248,8 @@ public class CrossModelSchema {
                 if (ref.isMany()) {
                     @SuppressWarnings("unchecked")
                     List<EObject> targets = (List<EObject>) value;
-                    List<String> fqns = targets.stream()
+                    List<String> fqns = targets
+                        .stream()
                         .map(modelSchema::getFqn)
                         .filter(Optional::isPresent)
                         .map(Optional::get)
@@ -1067,9 +1258,9 @@ public class CrossModelSchema {
                         result.put(ref.getName(), fqns);
                     }
                 } else {
-                    modelSchema.getFqn((EObject) value).ifPresent(fqn ->
-                        result.put(ref.getName(), fqn)
-                    );
+                    modelSchema
+                        .getFqn((EObject) value)
+                        .ifPresent(fqn -> result.put(ref.getName(), fqn));
                 }
             }
         }
@@ -1080,8 +1271,12 @@ public class CrossModelSchema {
     /**
      * Streams all instances of an EClass as Maps for GraphQL.
      */
-    private Stream<Map<String, Object>> streamInstancesAsMaps(ModelSchema modelSchema, EClass eClass) {
-        return modelSchema.streamInstances(eClass)
+    private Stream<Map<String, Object>> streamInstancesAsMaps(
+        ModelSchema modelSchema,
+        EClass eClass
+    ) {
+        return modelSchema
+            .streamInstances(eClass)
             .map(obj -> describeObject(obj, modelSchema));
     }
 
@@ -1089,12 +1284,19 @@ public class CrossModelSchema {
      * Builds a specific GraphQL type name from model type and element type.
      * Example: buildSpecificTypeName("esm", "entitytype") -> "ESM_EntityType"
      */
-    private String buildSpecificTypeName(String modelType, String elementTypeName) {
+    private String buildSpecificTypeName(
+        String modelType,
+        String elementTypeName
+    ) {
         // Capitalize first letter of each word
         String[] parts = elementTypeName.split("(?=[A-Z])");
         String capitalized = Arrays.stream(parts)
-                .map(s -> s.substring(0, 1).toUpperCase() + s.substring(1).toLowerCase())
-                .collect(Collectors.joining());
+            .map(
+                s ->
+                    s.substring(0, 1).toUpperCase() +
+                    s.substring(1).toLowerCase()
+            )
+            .collect(Collectors.joining());
         return modelType.toUpperCase() + "_" + capitalized;
     }
 
@@ -1119,25 +1321,33 @@ public class CrossModelSchema {
      * @param typeRegistry registry of already-built types for reference resolution
      * @return the built GraphQL object type
      */
-    private GraphQLObjectType buildTypeFromEClass(String modelType, EClass eClass, String typeName,
-                                                    Map<String, GraphQLObjectType> typeRegistry) {
+    private GraphQLObjectType buildTypeFromEClass(
+        String modelType,
+        EClass eClass,
+        String typeName,
+        Map<String, GraphQLObjectType> typeRegistry
+    ) {
         GraphQLObjectType.Builder typeBuilder = newObject()
-                .name(typeName)
-                .description(eClass.getName() + " from " + modelType + " model");
+            .name(typeName)
+            .description(eClass.getName() + " from " + modelType + " model");
 
         // Add FQN field (always present)
-        typeBuilder.field(newFieldDefinition()
+        typeBuilder.field(
+            newFieldDefinition()
                 .name("fqn")
                 .description("Fully qualified name")
                 .type(GraphQLString)
-                .build());
+                .build()
+        );
 
         // Add type field (always present)
-        typeBuilder.field(newFieldDefinition()
+        typeBuilder.field(
+            newFieldDefinition()
                 .name("type")
                 .description("Element type name")
                 .type(GraphQLString)
-                .build());
+                .build()
+        );
 
         // Add fields for all attributes
         for (EAttribute attr : eClass.getEAllAttributes()) {
@@ -1146,16 +1356,22 @@ public class CrossModelSchema {
             }
 
             GraphQLOutputType fieldType = mapEAttributeToGraphQLType(attr);
-            String description = getEAnnotationValue(attr, "http://www.eclipse.org/emf/2002/GenModel", "documentation");
+            String description = getEAnnotationValue(
+                attr,
+                "http://www.eclipse.org/emf/2002/GenModel",
+                "documentation"
+            );
             if (description == null || description.isEmpty()) {
                 description = attr.getName() + " attribute";
             }
 
-            typeBuilder.field(newFieldDefinition()
+            typeBuilder.field(
+                newFieldDefinition()
                     .name(attr.getName())
                     .description(description)
                     .type(fieldType)
-                    .build());
+                    .build()
+            );
         }
 
         // Add fields for all references (as FQN strings or lists of FQN strings)
@@ -1164,21 +1380,28 @@ public class CrossModelSchema {
                 continue; // Skip containment, derived, and transient references
             }
 
-            String description = getEAnnotationValue(ref, "http://www.eclipse.org/emf/2002/GenModel", "documentation");
+            String description = getEAnnotationValue(
+                ref,
+                "http://www.eclipse.org/emf/2002/GenModel",
+                "documentation"
+            );
             if (description == null || description.isEmpty()) {
-                description = "Reference to " + ref.getEReferenceType().getName();
+                description =
+                    "Reference to " + ref.getEReferenceType().getName();
             }
 
             // References are serialized as FQN strings (or list of FQN strings)
             GraphQLOutputType fieldType = ref.isMany()
-                    ? GraphQLList.list(GraphQLString)
-                    : GraphQLString;
+                ? GraphQLList.list(GraphQLString)
+                : GraphQLString;
 
-            typeBuilder.field(newFieldDefinition()
+            typeBuilder.field(
+                newFieldDefinition()
                     .name(ref.getName())
                     .description(description)
                     .type(fieldType)
-                    .build());
+                    .build()
+            );
         }
 
         return typeBuilder.build();
@@ -1192,19 +1415,34 @@ public class CrossModelSchema {
         GraphQLScalarType scalarType;
 
         // Map EMF types to GraphQL scalar types
-        if (type.getName().equals("EString") || type.getName().equals("String")) {
+        if (
+            type.getName().equals("EString") || type.getName().equals("String")
+        ) {
             scalarType = GraphQLString;
-        } else if (type.getName().equals("EInt") || type.getName().equals("Integer")) {
+        } else if (
+            type.getName().equals("EInt") || type.getName().equals("Integer")
+        ) {
             scalarType = GraphQLInt;
-        } else if (type.getName().equals("ELong") || type.getName().equals("Long")) {
+        } else if (
+            type.getName().equals("ELong") || type.getName().equals("Long")
+        ) {
             scalarType = GraphQLInt; // GraphQL doesn't have Long, use Int
-        } else if (type.getName().equals("EBoolean") || type.getName().equals("Boolean")) {
+        } else if (
+            type.getName().equals("EBoolean") ||
+            type.getName().equals("Boolean")
+        ) {
             scalarType = GraphQLBoolean;
-        } else if (type.getName().equals("EFloat") || type.getName().equals("Float")) {
+        } else if (
+            type.getName().equals("EFloat") || type.getName().equals("Float")
+        ) {
             scalarType = GraphQLFloat;
-        } else if (type.getName().equals("EDouble") || type.getName().equals("Double")) {
+        } else if (
+            type.getName().equals("EDouble") || type.getName().equals("Double")
+        ) {
             scalarType = GraphQLFloat;
-        } else if (type.getInstanceClass() != null && type.getInstanceClass().isEnum()) {
+        } else if (
+            type.getInstanceClass() != null && type.getInstanceClass().isEnum()
+        ) {
             // Enums are mapped to String
             scalarType = GraphQLString;
         } else {
@@ -1223,7 +1461,11 @@ public class CrossModelSchema {
     /**
      * Gets an annotation value from an EModelElement.
      */
-    private String getEAnnotationValue(EModelElement element, String source, String key) {
+    private String getEAnnotationValue(
+        EModelElement element,
+        String source,
+        String key
+    ) {
         EAnnotation annotation = element.getEAnnotation(source);
         if (annotation != null) {
             return annotation.getDetails().get(key);
@@ -1232,34 +1474,35 @@ public class CrossModelSchema {
     }
 
     /**
-     * Builds a where input type for filtering.
-     * Supports field operators like: name_eq, name_contains, name_startsWith, etc.
+     * Builds a where input type for filtering using nested filter structure.
+     * <p>
+     * Uses reusable scalar filter types for a clean, GraphQL-best-practice syntax:
+     * <pre>
+     * { entityTypes(where: { name: { contains: "Customer" }, fqn: { startsWith: "demo" } }) { ... } }
+     * </pre>
      */
-    private GraphQLInputObjectType buildWhereInputType(String modelType, EClass eClass) {
-        String typeName = buildSpecificTypeName(modelType, eClass.getName()) + "WhereInput";
+    private GraphQLInputObjectType buildWhereInputType(
+        String modelType,
+        EClass eClass
+    ) {
+        String typeName =
+            buildSpecificTypeName(modelType, eClass.getName()) + "WhereInput";
 
-        GraphQLInputObjectType.Builder builder = GraphQLInputObjectType.newInputObject()
+        GraphQLInputObjectType.Builder builder =
+            GraphQLInputObjectType.newInputObject()
                 .name(typeName)
                 .description("Filter conditions for " + eClass.getName());
 
-        // Add FQN filters
-        builder.field(GraphQLInputObjectField.newInputObjectField()
-                .name("fqn_eq")
-                .description("FQN equals")
-                .type(GraphQLString)
-                .build());
-        builder.field(GraphQLInputObjectField.newInputObjectField()
-                .name("fqn_contains")
-                .description("FQN contains")
-                .type(GraphQLString)
-                .build());
-        builder.field(GraphQLInputObjectField.newInputObjectField()
-                .name("fqn_startsWith")
-                .description("FQN starts with")
-                .type(GraphQLString)
-                .build());
+        // Add FQN filter using StringFilter
+        builder.field(
+            newInputObjectField()
+                .name("fqn")
+                .description("Filter by fully qualified name")
+                .type(stringFilterType)
+                .build()
+        );
 
-        // Add filters for all string attributes
+        // Add filters for all attributes using appropriate filter types
         for (EAttribute attr : eClass.getEAllAttributes()) {
             if (attr.isDerived() || attr.isTransient() || attr.isMany()) {
                 continue;
@@ -1268,48 +1511,41 @@ public class CrossModelSchema {
             EClassifier type = attr.getEAttributeType();
             String attrName = attr.getName();
 
-            if (type.getName().equals("EString") || type.getName().equals("String")) {
-                // String operators
-                builder.field(GraphQLInputObjectField.newInputObjectField()
-                        .name(attrName + "_eq")
-                        .description(attrName + " equals")
-                        .type(GraphQLString)
-                        .build());
-                builder.field(GraphQLInputObjectField.newInputObjectField()
-                        .name(attrName + "_contains")
-                        .description(attrName + " contains")
-                        .type(GraphQLString)
-                        .build());
-                builder.field(GraphQLInputObjectField.newInputObjectField()
-                        .name(attrName + "_startsWith")
-                        .description(attrName + " starts with")
-                        .type(GraphQLString)
-                        .build());
-            } else if (type.getName().equals("EBoolean") || type.getName().equals("Boolean")) {
-                // Boolean operator
-                builder.field(GraphQLInputObjectField.newInputObjectField()
-                        .name(attrName + "_eq")
-                        .description(attrName + " equals")
-                        .type(GraphQLBoolean)
-                        .build());
-            } else if (type.getName().equals("EInt") || type.getName().equals("Integer") ||
-                       type.getName().equals("ELong") || type.getName().equals("Long")) {
-                // Numeric operators
-                builder.field(GraphQLInputObjectField.newInputObjectField()
-                        .name(attrName + "_eq")
-                        .description(attrName + " equals")
-                        .type(GraphQLInt)
-                        .build());
-                builder.field(GraphQLInputObjectField.newInputObjectField()
-                        .name(attrName + "_gt")
-                        .description(attrName + " greater than")
-                        .type(GraphQLInt)
-                        .build());
-                builder.field(GraphQLInputObjectField.newInputObjectField()
-                        .name(attrName + "_lt")
-                        .description(attrName + " less than")
-                        .type(GraphQLInt)
-                        .build());
+            if (
+                type.getName().equals("EString") ||
+                type.getName().equals("String")
+            ) {
+                builder.field(
+                    newInputObjectField()
+                        .name(attrName)
+                        .description("Filter by " + attrName)
+                        .type(stringFilterType)
+                        .build()
+                );
+            } else if (
+                type.getName().equals("EBoolean") ||
+                type.getName().equals("Boolean")
+            ) {
+                builder.field(
+                    newInputObjectField()
+                        .name(attrName)
+                        .description("Filter by " + attrName)
+                        .type(booleanFilterType)
+                        .build()
+                );
+            } else if (
+                type.getName().equals("EInt") ||
+                type.getName().equals("Integer") ||
+                type.getName().equals("ELong") ||
+                type.getName().equals("Long")
+            ) {
+                builder.field(
+                    newInputObjectField()
+                        .name(attrName)
+                        .description("Filter by " + attrName)
+                        .type(intFilterType)
+                        .build()
+                );
             }
         }
 
@@ -1319,48 +1555,41 @@ public class CrossModelSchema {
     /**
      * Applies where filters to a stream of element maps.
      */
-    private Stream<Map<String, Object>> applyWhereFilters(Stream<Map<String, Object>> stream,
-                                                            Map<String, Object> where) {
+    private Stream<Map<String, Object>> applyWhereFilters(
+        Stream<Map<String, Object>> stream,
+        Map<String, Object> where
+    ) {
         return stream.filter(item -> matchesWhereConditions(item, where));
     }
 
     /**
-     * Checks if an item matches all where conditions.
+     * Checks if an item matches all where conditions using nested filter structure.
+     * <p>
+     * Expected format: { fieldName: { operator: value, ... }, ... }
+     * Example: { name: { contains: "Customer" }, fqn: { startsWith: "demo" } }
      */
-    private boolean matchesWhereConditions(Map<String, Object> item, Map<String, Object> where) {
+    @SuppressWarnings("unchecked")
+    private boolean matchesWhereConditions(
+        Map<String, Object> item,
+        Map<String, Object> where
+    ) {
         for (Map.Entry<String, Object> condition : where.entrySet()) {
-            String key = condition.getKey();
-            Object value = condition.getValue();
+            String fieldName = condition.getKey();
+            Object filterValue = condition.getValue();
 
-            if (value == null) {
+            if (filterValue == null) {
                 continue; // Skip null conditions
             }
 
-            // Parse operator suffix (_eq, _contains, _startsWith, _gt, _lt)
-            String fieldName;
-            String operator;
-
-            if (key.endsWith("_eq")) {
-                fieldName = key.substring(0, key.length() - 3);
-                operator = "eq";
-            } else if (key.endsWith("_contains")) {
-                fieldName = key.substring(0, key.length() - 9);
-                operator = "contains";
-            } else if (key.endsWith("_startsWith")) {
-                fieldName = key.substring(0, key.length() - 11);
-                operator = "startsWith";
-            } else if (key.endsWith("_gt")) {
-                fieldName = key.substring(0, key.length() - 3);
-                operator = "gt";
-            } else if (key.endsWith("_lt")) {
-                fieldName = key.substring(0, key.length() - 3);
-                operator = "lt";
-            } else {
-                continue; // Unknown operator, skip
+            // Filter value should be a map with operators: { eq: "x", contains: "y", ... }
+            if (!(filterValue instanceof Map)) {
+                continue; // Skip invalid filter format
             }
 
+            Map<String, Object> filter = (Map<String, Object>) filterValue;
             Object itemValue = item.get(fieldName);
-            if (!matchesOperator(itemValue, operator, value)) {
+
+            if (!matchesNestedFilter(itemValue, filter)) {
                 return false; // Condition not met
             }
         }
@@ -1369,38 +1598,88 @@ public class CrossModelSchema {
     }
 
     /**
-     * Checks if a value matches an operator condition.
+     * Checks if a value matches all operators in a nested filter.
+     * <p>
+     * Supports operators:
+     * <ul>
+     *   <li>eq - equals</li>
+     *   <li>contains - string contains (case-sensitive)</li>
+     *   <li>startsWith - string starts with (case-sensitive)</li>
+     *   <li>gt - greater than</li>
+     *   <li>lt - less than</li>
+     *   <li>gte - greater than or equal</li>
+     *   <li>lte - less than or equal</li>
+     * </ul>
+     *
+     * @param value  the item value to check
+     * @param filter the filter map with operators
+     * @return true if all operators match
      */
-    private boolean matchesOperator(Object itemValue, String operator, Object conditionValue) {
-        if (itemValue == null) {
-            return false;
+    @SuppressWarnings("unchecked")
+    private boolean matchesNestedFilter(
+        Object value,
+        Map<String, Object> filter
+    ) {
+        if (filter == null || filter.isEmpty()) {
+            return true;
         }
 
-        switch (operator) {
-            case "eq":
-                return itemValue.equals(conditionValue);
-            case "contains":
-                if (itemValue instanceof String && conditionValue instanceof String) {
-                    return ((String) itemValue).contains((String) conditionValue);
-                }
+        for (Map.Entry<String, Object> entry : filter.entrySet()) {
+            String op = entry.getKey();
+            Object expected = entry.getValue();
+
+            if (expected == null) {
+                continue; // Skip null expected values
+            }
+
+            boolean matches = switch (op) {
+                case "eq" -> Objects.equals(value, expected);
+                case "contains" -> value != null &&
+                value.toString().contains(expected.toString());
+                case "startsWith" -> value != null &&
+                value.toString().startsWith(expected.toString());
+                case "gt" -> compareNumbers(value, expected) > 0;
+                case "gte" -> compareNumbers(value, expected) >= 0;
+                case "lt" -> compareNumbers(value, expected) < 0;
+                case "lte" -> compareNumbers(value, expected) <= 0;
+                default -> true; // Unknown operator, skip
+            };
+
+            if (!matches) {
                 return false;
-            case "startsWith":
-                if (itemValue instanceof String && conditionValue instanceof String) {
-                    return ((String) itemValue).startsWith((String) conditionValue);
-                }
-                return false;
-            case "gt":
-                if (itemValue instanceof Number && conditionValue instanceof Number) {
-                    return ((Number) itemValue).doubleValue() > ((Number) conditionValue).doubleValue();
-                }
-                return false;
-            case "lt":
-                if (itemValue instanceof Number && conditionValue instanceof Number) {
-                    return ((Number) itemValue).doubleValue() < ((Number) conditionValue).doubleValue();
-                }
-                return false;
-            default:
-                return false;
+            }
         }
+
+        return true;
+    }
+
+    /**
+     * Compares two values as numbers.
+     *
+     * @return negative if value < expected, positive if value > expected, 0 if equal
+     */
+    private int compareNumbers(Object value, Object expected) {
+        if (value == null || expected == null) {
+            return value == null ? -1 : 1;
+        }
+
+        if (value instanceof Number && expected instanceof Number) {
+            double v = ((Number) value).doubleValue();
+            double e = ((Number) expected).doubleValue();
+            return Double.compare(v, e);
+        }
+
+        // Try to compare as comparable
+        if (value instanceof Comparable && expected instanceof Comparable) {
+            try {
+                @SuppressWarnings("rawtypes")
+                Comparable v = (Comparable) value;
+                return v.compareTo(expected);
+            } catch (ClassCastException e) {
+                return 0;
+            }
+        }
+
+        return 0;
     }
 }

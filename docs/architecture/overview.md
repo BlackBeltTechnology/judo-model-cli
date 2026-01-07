@@ -13,7 +13,7 @@ This document describes the internal architecture of the JUDO Model CLI.
 │                                                                      │
 │  ┌──────────────────┐          ┌──────────────────────────────────┐ │
 │  │  JudoModelClient │◄────────►│       JudoModelServer            │ │
-│  │  (Thin Client)   │   IPC    │       (Daemon Process)           │ │
+│  │  (Thin Client)   │   IPC    │       (Server Process)           │ │
 │  └──────────────────┘          │                                  │ │
 │                                │  ┌────────────────────────────┐  │ │
 │                                │  │     Model Registry         │  │ │
@@ -59,7 +59,7 @@ The thin client that users interact with:
 
 ### JudoModelServer
 
-The daemon process that holds models and executes commands:
+The server process that holds models and executes commands:
 
 - Loads and caches models in memory
 - Executes GraphQL queries
@@ -69,15 +69,15 @@ The daemon process that holds models and executes commands:
 
 **Key Classes:**
 - `JudoModelServer.java` - Server main class
-- `daemon/ServerManager.java` - Session management
-- `daemon/FileWatcher.java` - File change detection
-- `daemon/PersistenceThread.java` - Dirty state persistence
+- `server/ServerManager.java` - Session management
+- `server/FileWatcher.java` - File change detection
+- `server/PersistenceThread.java` - Dirty state persistence
 
 ### Model Registry
 
 Manages loaded models:
 
-- Lazy loading on first access
+- On-demand loading when model is first queried
 - Model discovery from project layout
 - Multi-dialect RDBMS support
 
@@ -187,19 +187,53 @@ File rdbmsModel = new File(generatedDir, "myproject-rdbms_postgresql.model");
 File uiModel = new File(generatedDir, "myproject-ui.model");
 ```
 
-### Lazy Loading
+### On-Demand Model Loading
 
-Models are loaded on first access:
+Derived models (PSM, ASM, RDBMS, UI) load on-demand when first queried:
 
-```java
-// Only ESM loaded initially
-server.start(esmModel);
+```
+Server Startup:
+  └─ Load ESM (synchronous, ~0.5s)
+  └─ Build GraphQL schema (uses metamodel structure, not model data)
+  └─ Server ready and listening
 
-// PSM loaded when first queried
-graphql("{ psm { count } }");  // Triggers PSM loading
+Query for specific model (e.g., RDBMS):
+  └─ Data fetcher calls get("rdbms")
+     └─ triggerLazyLoad("rdbms") → loads model synchronously
+  └─ Returns result
 
-// RDBMS loaded when first queried
-graphql("{ rdbms { count } }");  // Triggers RDBMS loading
+Subsequent queries for same model:
+  └─ get("rdbms") → returns immediately (already loaded)
+```
+
+**Key Classes:**
+- `ModelSchemaRegistry.java` - Manages on-demand loading
+- `CrossModelSchema.java` - Builds schema from metamodel EPackages
+
+### Model Loading States
+
+Models can be in one of four states:
+
+| State | Description |
+|-------|-------------|
+| `loaded` | Model is fully loaded and available for queries |
+| `loading` | Model is currently being loaded in a background thread |
+| `pending` | Model has a loader registered but loading hasn't started |
+| `registered` | Model schema is registered (no loader, e.g., ESM) |
+
+Check loading status with `server status`:
+```bash
+judo-cli -m model.model -v server status
+```
+
+Output:
+```
+Models:
+  ✓ ASM (loaded)
+  ✓ ESM (loaded)
+  ⟳ PSM (loading)
+  ✓ RDBMS (loaded)
+  ✓ UI (loaded)
 ```
 
 ## GraphQL Schema Generation

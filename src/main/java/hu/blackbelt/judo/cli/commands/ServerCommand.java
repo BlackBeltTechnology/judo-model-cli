@@ -4,7 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import hu.blackbelt.judo.cli.JudoModelServer;
-import hu.blackbelt.judo.cli.daemon.PersistenceThread;
+import hu.blackbelt.judo.cli.graphql.ModelSchemaRegistry;
+import hu.blackbelt.judo.cli.server.PersistenceThread;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -79,6 +81,12 @@ public class ServerCommand implements Callable<Integer> {
                 persistence != null &&
                 (persistence.isDirty() || persistence.dirtyFileExists());
 
+            // Get model loading status
+            ModelSchemaRegistry registry = server.getModelSchemaRegistry();
+            Map<String, String> modelStatus = registry != null
+                ? registry.getLoadingStatus()
+                : Map.of();
+
             if (jsonOutput) {
                 ObjectNode json = objectMapper.createObjectNode();
                 json.put("running", true);
@@ -91,6 +99,12 @@ public class ServerCommand implements Callable<Integer> {
                         persistence.getDirtyFilePath().toString()
                     );
                 }
+                // Add model loading status
+                ObjectNode modelsNode = objectMapper.createObjectNode();
+                for (Map.Entry<String, String> entry : modelStatus.entrySet()) {
+                    modelsNode.put(entry.getKey(), entry.getValue());
+                }
+                json.set("models", modelsNode);
                 try {
                     LOG.info(objectMapper.writeValueAsString(json));
                 } catch (Exception e) {
@@ -113,6 +127,24 @@ public class ServerCommand implements Callable<Integer> {
                     LOG.info(
                         "Dirty File:      {}",
                         persistence.getDirtyFilePath()
+                    );
+                }
+
+                // Show model loading status
+                LOG.info("");
+                LOG.info("Models:");
+                for (Map.Entry<String, String> entry : modelStatus.entrySet()) {
+                    String statusIcon = switch (entry.getValue()) {
+                        case "loaded" -> "✓";
+                        case "loading" -> "⟳";
+                        case "pending" -> "○";
+                        default -> "?";
+                    };
+                    LOG.info(
+                        "  {} {} ({})",
+                        statusIcon,
+                        entry.getKey().toUpperCase(),
+                        entry.getValue()
                     );
                 }
             }
