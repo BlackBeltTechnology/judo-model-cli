@@ -168,7 +168,7 @@ The CLI uses the **source ESM model** path to discover the project:
 
 ```bash
 # Correct: Use source model
-judo-cli -m ~/myproject/model/myproject.model graphql '{ _models }'
+judo-cli -m ~/myproject/model/myproject.model graphql '{ _models { name } }'
 
 # Incorrect: Don't use generated ESM
 # judo-cli -m ~/myproject/application/model/target/.../myproject-esm.model
@@ -216,12 +216,12 @@ judo-cli --version
 judo-cli --help
 
 # 3. Query a model (replace with your model path)
-judo-cli -m ~/myproject/model/myproject.model graphql '{ _models }'
+judo-cli -m ~/myproject/model/myproject.model graphql '{ _models { name } }'
 
 # Expected output:
 # {
 #   "data" : {
-#     "_models" : [ "asm", "esm", "psm", "rdbms", "ui" ]
+#     "_models" : [{"name": "asm"}, {"name": "esm"}, {"name": "psm"}, {"name": "rdbms"}, {"name": "ui"}]
 #   }
 # }
 ```

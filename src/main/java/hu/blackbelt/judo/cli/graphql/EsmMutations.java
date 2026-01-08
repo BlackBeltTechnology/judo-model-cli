@@ -4,15 +4,19 @@ import static graphql.Scalars.*;
 import static graphql.schema.FieldCoordinates.coordinates;
 import static graphql.schema.GraphQLArgument.newArgument;
 import static graphql.schema.GraphQLFieldDefinition.newFieldDefinition;
+import static graphql.schema.GraphQLInputObjectField.newInputObjectField;
+import static graphql.schema.GraphQLInputObjectType.newInputObject;
 import static graphql.schema.GraphQLObjectType.newObject;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import graphql.schema.*;
+import hu.blackbelt.judo.cli.GenericModelSchema;
 import hu.blackbelt.judo.cli.JudoModelServer;
-import hu.blackbelt.judo.cli.api.ModelSchema;
+import hu.blackbelt.judo.cli.api.CliValidationException;
 import hu.blackbelt.judo.meta.esm.cli.EsmFqnResolverImpl;
 import java.util.*;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.eclipse.emf.ecore.*;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.slf4j.Logger;
@@ -25,9 +29,9 @@ import org.slf4j.LoggerFactory;
  * exclusively on the ESM model. Other models (PSM, ASM, RDBMS, UI) are
  * read-only derived artifacts and cannot be modified through these mutations.
  * <p>
- * <b>Unified ModelSchema Design (Decision 26)</b>: This class uses the unified
- * {@link ModelSchema} interface which combines FQN resolution and validation
- * in a single interface.
+ * <b>Unified Schema Design (Decision 26)</b>: This class uses the unified
+ * {@link GenericModelSchema} class which combines FQN resolution and validation
+ * in a single class.
  * <p>
  * All mutations use FQN-based addressing - users never interact with
  * xmi:id or XML internals.
@@ -57,27 +61,33 @@ public class EsmMutations {
         EsmMutations.class
     );
 
-    private final ModelSchema esmSchema;
+    private final GenericModelSchema esmSchema;
     private final ObjectMapper objectMapper;
     private final Supplier<Logger> validationLoggerSupplier;
 
     /**
+     * Maps slot names (camelCase type names) to their corresponding EClass.
+     * Populated during schema building and used for create mutation resolution.
+     */
+    private final Map<String, EClass> slotNameToEClass = new HashMap<>();
+
+    /**
      * Creates a new EsmMutations handler.
      *
-     * @param esmSchema the ModelSchema for ESM model
+     * @param esmSchema the GenericModelSchema for ESM model
      */
-    public EsmMutations(ModelSchema esmSchema) {
+    public EsmMutations(GenericModelSchema esmSchema) {
         this(esmSchema, () -> LoggerFactory.getLogger("ESM.Validation"));
     }
 
     /**
      * Creates a new EsmMutations handler with a custom validation logger supplier.
      *
-     * @param esmSchema                the ModelSchema for ESM model
+     * @param esmSchema                the GenericModelSchema for ESM model
      * @param validationLoggerSupplier supplier for the validation logger
      */
     public EsmMutations(
-        ModelSchema esmSchema,
+        GenericModelSchema esmSchema,
         Supplier<Logger> validationLoggerSupplier
     ) {
         this.esmSchema = Objects.requireNonNull(
@@ -85,16 +95,24 @@ public class EsmMutations {
             "esmSchema must not be null"
         );
         this.objectMapper = new ObjectMapper();
-        this.validationLoggerSupplier = validationLoggerSupplier != null
-            ? validationLoggerSupplier
-            : () -> LoggerFactory.getLogger("ESM.Validation");
+        this.validationLoggerSupplier =
+            validationLoggerSupplier != null
+                ? validationLoggerSupplier
+                : () -> LoggerFactory.getLogger("ESM.Validation");
     }
 
     /**
      * Builds the GraphQL mutation type for ESM operations.
      * <p>
-     * Generates both generic mutations (backward compatible) and type-specific mutations
-     * with type-specific input types and structured error handling.
+     * Uses the Input Container Pattern (OneOf) for type-safe creation:
+     * <ul>
+     *   <li>{@code create(input: EsmCreateInput!)} - Create using typed input slots</li>
+     *   <li>{@code update(fqn: String!, input: JSON!)} - Update by FQN</li>
+     *   <li>{@code delete(fqn: String!, force: Boolean)} - Delete by FQN</li>
+     * </ul>
+     * <p>
+     * The EsmCreateInput type has a slot for each concrete ESM type (60+ types).
+     * Exactly ONE slot must be provided (OneOf validation).
      *
      * @param codeRegistryBuilder the code registry builder to register data fetchers
      * @return the mutation type
@@ -103,7 +121,6 @@ public class EsmMutations {
         GraphQLCodeRegistry.Builder codeRegistryBuilder
     ) {
         // Reference the JSON scalar already defined in CrossModelSchema
-        // This allows fully dynamic input - validation happens at runtime against EClass metadata
         GraphQLTypeReference jsonType = GraphQLTypeReference.typeRef("JSON");
 
         // Error code enum for structured error handling
@@ -128,6 +145,11 @@ public class EsmMutations {
                 "Permission denied"
             )
             .value("INVALID_INPUT", "INVALID_INPUT", "Invalid input")
+            .value(
+                "AMBIGUOUS_INPUT",
+                "AMBIGUOUS_INPUT",
+                "Multiple type slots provided"
+            )
             .value("INTERNAL_ERROR", "INTERNAL_ERROR", "Internal error")
             .build();
 
@@ -165,12 +187,10 @@ public class EsmMutations {
             )
             .build();
 
-        // Generic result type for backward compatibility
+        // Mutation result type
         GraphQLObjectType mutationResultType = newObject()
             .name("EsmMutationResult")
-            .description(
-                "Result of an ESM mutation (generic, backward compatible)"
-            )
+            .description("Result of an ESM mutation")
             .field(
                 newFieldDefinition()
                     .name("success")
@@ -242,33 +262,29 @@ public class EsmMutations {
             )
             .build();
 
+        // Build EsmCreateInput with slots for ALL concrete ESM types
+        GraphQLInputObjectType esmCreateInput = buildEsmCreateInput();
+
         GraphQLObjectType.Builder mutationTypeBuilder = newObject()
             .name("Mutation")
             .description("ESM model mutations (create, update, delete)");
 
-        // Add generic mutations for backward compatibility
+        // Create mutation using Input Container Pattern (OneOf)
         mutationTypeBuilder
             .field(
                 newFieldDefinition()
                     .name("create")
                     .description(
-                        "Create a new ESM element (generic, backward compatible)"
+                        "Create a new ESM element. Provide exactly ONE type slot in the input."
                     )
                     .type(mutationResultType)
                     .argument(
                         newArgument()
-                            .name("type")
-                            .type(GraphQLNonNull.nonNull(GraphQLString))
-                            .description(
-                                "Element type to create (e.g., EntityType, DataMember)"
-                            )
-                            .build()
-                    )
-                    .argument(
-                        newArgument()
                             .name("input")
-                            .type(GraphQLNonNull.nonNull(jsonType))
-                            .description("Element properties as JSON object")
+                            .type(GraphQLNonNull.nonNull(esmCreateInput))
+                            .description(
+                                "Input with exactly ONE type slot populated (e.g., { entityType: { ... } })"
+                            )
                             .build()
                     )
                     .build()
@@ -276,9 +292,7 @@ public class EsmMutations {
             .field(
                 newFieldDefinition()
                     .name("update")
-                    .description(
-                        "Update an existing ESM element by FQN (generic, backward compatible)"
-                    )
+                    .description("Update an existing ESM element by FQN")
                     .type(mutationResultType)
                     .argument(
                         newArgument()
@@ -319,8 +333,7 @@ public class EsmMutations {
                     .build()
             );
 
-        // Register generic mutation data fetchers
-        // These handle ANY ESM type via EMF introspection at runtime
+        // Register mutation data fetchers
         codeRegistryBuilder.dataFetcher(
             coordinates("Mutation", "create"),
             this::handleCreate
@@ -338,13 +351,220 @@ public class EsmMutations {
     }
 
     /**
-     * Handles the create mutation.
+     * Builds the EsmCreateInput type with a slot for each concrete ESM EClass.
+     * <p>
+     * This implements the Input Container Pattern (OneOf): the user provides exactly
+     * ONE slot populated, and that determines which type to create.
+     * <p>
+     * Example:
+     * <pre>{@code
+     * mutation {
+     *   create(input: {
+     *     entityType: { container: "demo", name: "Person" }
+     *   }) { fqn }
+     * }
+     * }</pre>
+     *
+     * @return the EsmCreateInput GraphQL input type
      */
+    private GraphQLInputObjectType buildEsmCreateInput() {
+        GraphQLInputObjectType.Builder builder = newInputObject()
+            .name("EsmCreateInput")
+            .description(
+                "Input for creating ESM elements. Provide exactly ONE type slot."
+            );
+
+        // Clear the slot name mapping
+        slotNameToEClass.clear();
+
+        // Get all concrete ESM EClasses and create a slot for each
+        List<EClass> concreteClasses = esmSchema
+            .getConcreteEClasses()
+            .collect(Collectors.toList());
+
+        LOG.debug(
+            "Building EsmCreateInput with {} concrete types",
+            concreteClasses.size()
+        );
+
+        for (EClass eClass : concreteClasses) {
+            // Build type-specific input type
+            GraphQLInputObjectType typeInput = buildTypeSpecificInput(eClass);
+
+            // Slot name is camelCase of class name (EntityType -> entityType)
+            String slotName = toCamelCase(eClass.getName());
+
+            // Store mapping for resolution during create
+            slotNameToEClass.put(slotName, eClass);
+
+            builder.field(
+                newInputObjectField()
+                    .name(slotName)
+                    .description("Create a new " + eClass.getName())
+                    .type(typeInput)
+                    .build()
+            );
+        }
+
+        return builder.build();
+    }
+
+    /**
+     * Builds a type-specific input type for an EClass.
+     * <p>
+     * Includes:
+     * <ul>
+     *   <li>container (required) - FQN of parent container/namespace</li>
+     *   <li>All non-derived, non-transient attributes</li>
+     *   <li>Non-containment references as FQN strings</li>
+     * </ul>
+     *
+     * @param eClass the EClass to build input for
+     * @return the GraphQL input type
+     */
+    private GraphQLInputObjectType buildTypeSpecificInput(EClass eClass) {
+        String typeName = eClass.getName() + "CreateInput";
+
+        GraphQLInputObjectType.Builder builder = newInputObject()
+            .name(typeName)
+            .description("Input for creating " + eClass.getName());
+
+        // Container field (required for all creations)
+        builder.field(
+            newInputObjectField()
+                .name("container")
+                .description("FQN of the parent container/namespace")
+                .type(GraphQLNonNull.nonNull(GraphQLString))
+                .build()
+        );
+
+        // Optional containment field for types with multiple containment options
+        builder.field(
+            newInputObjectField()
+                .name("containment")
+                .description(
+                    "Name of containment reference (if multiple options exist)"
+                )
+                .type(GraphQLString)
+                .build()
+        );
+
+        // Add all non-derived, non-transient attributes
+        for (EAttribute attr : eClass.getEAllAttributes()) {
+            if (attr.isDerived() || attr.isTransient()) {
+                continue;
+            }
+
+            GraphQLInputType inputType = mapEAttributeToInputType(attr);
+            boolean isRequired =
+                attr.getLowerBound() >= 1 && attr.getDefaultValue() == null;
+
+            builder.field(
+                newInputObjectField()
+                    .name(attr.getName())
+                    .description(attr.getName() + " attribute")
+                    .type(
+                        isRequired
+                            ? GraphQLNonNull.nonNull(inputType)
+                            : inputType
+                    )
+                    .build()
+            );
+        }
+
+        // Add non-containment references as FQN strings
+        for (EReference ref : eClass.getEAllReferences()) {
+            if (ref.isContainment() || ref.isDerived() || ref.isTransient()) {
+                continue;
+            }
+
+            GraphQLInputType inputType = ref.isMany()
+                ? GraphQLList.list(GraphQLString)
+                : GraphQLString;
+
+            builder.field(
+                newInputObjectField()
+                    .name(ref.getName())
+                    .description(
+                        "Reference to " +
+                            ref.getEReferenceType().getName() +
+                            " (FQN)"
+                    )
+                    .type(inputType)
+                    .build()
+            );
+        }
+
+        return builder.build();
+    }
+
+    /**
+     * Maps an EAttribute to a GraphQL input type.
+     */
+    private GraphQLInputType mapEAttributeToInputType(EAttribute attr) {
+        EClassifier type = attr.getEAttributeType();
+
+        if (
+            type.getName().equals("EString") || type.getName().equals("String")
+        ) {
+            return GraphQLString;
+        } else if (
+            type.getName().equals("EBoolean") ||
+            type.getName().equals("Boolean")
+        ) {
+            return GraphQLBoolean;
+        } else if (
+            type.getName().equals("EInt") ||
+            type.getName().equals("Integer") ||
+            type.getName().equals("ELong") ||
+            type.getName().equals("Long")
+        ) {
+            return GraphQLInt;
+        } else if (
+            type.getName().equals("EFloat") ||
+            type.getName().equals("Float") ||
+            type.getName().equals("EDouble") ||
+            type.getName().equals("Double")
+        ) {
+            return GraphQLFloat;
+        } else if (
+            type.getInstanceClass() != null && type.getInstanceClass().isEnum()
+        ) {
+            // Enums are represented as strings
+            return GraphQLString;
+        }
+
+        // Default to String for unknown types
+        return GraphQLString;
+    }
+
+    /**
+     * Converts a PascalCase name to camelCase.
+     * Example: "EntityType" -> "entityType"
+     */
+    private String toCamelCase(String pascalCase) {
+        if (pascalCase == null || pascalCase.isEmpty()) {
+            return pascalCase;
+        }
+        return (
+            Character.toLowerCase(pascalCase.charAt(0)) +
+            pascalCase.substring(1)
+        );
+    }
+
+    /**
+     * Handles the create mutation using Input Container Pattern (OneOf).
+     * <p>
+     * Expects input with exactly ONE slot populated:
+     * <pre>{@code
+     * { entityType: { container: "...", name: "..." } }
+     * }</pre>
+     */
+    @SuppressWarnings("unchecked")
     private Map<String, Object> handleCreate(DataFetchingEnvironment env) {
-        String typeName = env.getArgument("type");
         Map<String, Object> input = env.getArgument("input");
 
-        LOG.debug("Create mutation: type={}, input={}", typeName, input);
+        LOG.debug("Create mutation: input={}", input);
 
         try {
             // Validate schema is bound
@@ -352,31 +572,64 @@ public class EsmMutations {
                 return createErrorResult("ESM model is not loaded");
             }
 
-            // Get the namespace to create in
-            String namespace = (String) input.get("namespace");
-            if (namespace == null || namespace.isBlank()) {
+            // OneOf validation: exactly ONE slot must be populated
+            // Filter out null values to find which slots are actually provided
+            Map<String, Object> populatedSlots = new HashMap<>();
+            for (Map.Entry<String, Object> entry : input.entrySet()) {
+                if (entry.getValue() != null) {
+                    populatedSlots.put(entry.getKey(), entry.getValue());
+                }
+            }
+
+            if (populatedSlots.isEmpty()) {
                 return createErrorResult(
-                    "Namespace is required for create operation"
+                    "No type slot provided. Provide exactly ONE type slot (e.g., { entityType: { ... } })"
+                );
+            }
+
+            if (populatedSlots.size() > 1) {
+                return createErrorResult(
+                    "Ambiguous input: Multiple type slots provided (" +
+                        String.join(", ", populatedSlots.keySet()) +
+                        "). Provide exactly ONE."
+                );
+            }
+
+            // Get the single populated slot
+            String slotName = populatedSlots.keySet().iterator().next();
+            Map<String, Object> typeInput = (Map<
+                String,
+                Object
+            >) populatedSlots.get(slotName);
+
+            // Resolve slot name to EClass
+            EClass eClass = slotNameToEClass.get(slotName);
+            if (eClass == null) {
+                return createErrorResult("Unknown type slot: " + slotName);
+            }
+
+            String typeName = eClass.getName();
+
+            // Get the container to create in
+            String containerFqn = (String) typeInput.get("container");
+            if (containerFqn == null || containerFqn.isBlank()) {
+                return createErrorResult(
+                    "Container is required for create operation"
                 );
             }
 
             // Get optional containment name (for elements with multiple possible containments)
-            // E.g., Operation has input, output, faults - all can hold Parameter
-            String containmentName = (String) input.get("containment");
+            String containmentName = (String) typeInput.get("containment");
 
-            // Resolve the namespace container
-            Optional<EObject> containerOpt = esmSchema.resolve(namespace);
+            // Resolve the container
+            Optional<EObject> containerOpt = esmSchema.resolve(containerFqn);
             if (containerOpt.isEmpty()) {
-                return createErrorResult("Namespace not found: " + namespace);
+                return createErrorResult(
+                    "Container not found: " + containerFqn
+                );
             }
 
             EObject container = containerOpt.get();
-
-            // Find the EClass for the type to create
-            EClass eClass = findEClass(container.eResource(), typeName);
-            if (eClass == null) {
-                return createErrorResult("Unknown type: " + typeName);
-            }
 
             // Find a containment reference that can hold this type
             // If containmentName is specified, find that specific reference
@@ -407,7 +660,10 @@ public class EsmMutations {
             }
 
             // Pre-validate required attributes before creating element
-            String validationError = validateRequiredAttributes(eClass, input);
+            String validationError = validateRequiredAttributes(
+                eClass,
+                typeInput
+            );
             if (validationError != null) {
                 return createErrorResult(validationError);
             }
@@ -419,7 +675,7 @@ public class EsmMutations {
                 .create(eClass);
 
             // Set attributes from input
-            setAttributes(newElement, input);
+            setAttributes(newElement, typeInput);
 
             // Add to container
             addToContainer(container, containmentRef, newElement);
@@ -427,7 +683,7 @@ public class EsmMutations {
             // Set context-specific defaults for TransferObjectType containers
             // EMF defaults (STORED, ASSOCIATION, INSTANCE) are designed for EntityType
             // TransferObjectType requires different defaults (TRANSIENT, AGGREGATION, STATIC)
-            setDefaultsForTransferObjectType(newElement, container, input);
+            setDefaultsForTransferObjectType(newElement, container, typeInput);
 
             // Set self-binding for STORED members on EntityTypes
             // This is required by ESM validation rules
@@ -604,41 +860,6 @@ public class EsmMutations {
     }
 
     /**
-     * Finds an EClass by name using the schema's EPackages.
-     */
-    private EClass findEClass(Resource resource, String typeName) {
-        // Search through the schema's concrete EClasses
-        return esmSchema
-            .getConcreteEClasses()
-            .filter(eClass -> eClass.getName().equals(typeName))
-            .findFirst()
-            .orElse(null);
-    }
-
-    /**
-     * Recursively searches for an EClass in a package and its subpackages.
-     */
-    private EClass findEClassInPackage(EPackage ePackage, String typeName) {
-        for (EClassifier classifier : ePackage.getEClassifiers()) {
-            if (
-                classifier instanceof EClass &&
-                classifier.getName().equals(typeName)
-            ) {
-                return (EClass) classifier;
-            }
-        }
-
-        for (EPackage subPackage : ePackage.getESubpackages()) {
-            EClass found = findEClassInPackage(subPackage, typeName);
-            if (found != null) {
-                return found;
-            }
-        }
-
-        return null;
-    }
-
-    /**
      * Finds a containment reference in the container that can hold the given type.
      * If containmentName is specified, returns only the matching reference.
      * Otherwise, returns the first compatible reference (backward compatible).
@@ -744,8 +965,12 @@ public class EsmMutations {
             String attrName = entry.getKey();
             Object value = entry.getValue();
 
-            // Skip namespace - it's only used for create
-            if ("namespace".equals(attrName)) {
+            // Skip special fields that are only used for create routing
+            if (
+                "container".equals(attrName) ||
+                "containment".equals(attrName) ||
+                "namespace".equals(attrName)
+            ) {
                 continue;
             }
 
@@ -976,17 +1201,17 @@ public class EsmMutations {
     }
 
     /**
-     * Runs validation using the unified ModelSchema.
+     * Runs validation using the GenericModelSchema.
      */
     private void runValidation() {
         try {
             Logger validationLogger = validationLoggerSupplier.get();
-            ModelSchema.ValidationResult result = esmSchema.validateSafely(
-                validationLogger
+            esmSchema.validate(validationLogger);
+        } catch (CliValidationException e) {
+            LOG.warn(
+                "ESM validation errors: {}",
+                String.join(", ", e.getErrors())
             );
-            if (!result.isSuccess()) {
-                LOG.warn("ESM validation warnings: {}", result.getMessage());
-            }
         } catch (Exception e) {
             LOG.warn("ESM validation failed: {}", e.getMessage());
         }

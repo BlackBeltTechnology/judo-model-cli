@@ -290,6 +290,195 @@ judo-cli -m model.model create -t EnumType --ns demo -n Status
 judo-cli -m model.model create -t EnumMember --ns demo::Status -n ACTIVE
 ```
 
+## Attribute Types for Mutations
+
+When setting attributes via `--set` or GraphQL mutations, values are converted based on the attribute's data type:
+
+### String Attributes
+
+String values are passed directly. Use quotes for values with spaces.
+
+```bash
+# CLI
+judo-cli -m model.model update -f demo::Person --set name="John Doe"
+judo-cli -m model.model update -f demo::Person --set documentation="A person entity"
+
+# GraphQL
+graphql 'mutation { update(fqn: "demo::Person", input: {name: "John Doe"}) { success } }'
+```
+
+### Boolean Attributes
+
+Boolean values: `true` or `false` (case-insensitive).
+
+```bash
+# CLI
+judo-cli -m model.model update -f demo::Person --set createable=true
+judo-cli -m model.model update -f demo::Person --set abstract=false
+
+# GraphQL
+graphql 'mutation { update(fqn: "demo::Person", input: {createable: true}) { success } }'
+```
+
+**Common boolean attributes:**
+- `createable`, `updateable`, `deleteable` - CRUD permissions
+- `abstract` - Whether the type is abstract
+- `queryable` - Whether the type is queryable
+- `required` - Whether an attribute is required
+- `identifier` - Whether an attribute is an identifier
+
+### Integer Attributes
+
+Integer values are passed as numbers.
+
+```bash
+# CLI
+judo-cli -m model.model update -f demo::types::String50 --set maxLength=50
+judo-cli -m model.model update -f demo::Person::age --set lowerBound=0
+
+# GraphQL
+graphql 'mutation { update(fqn: "demo::Person::name", input: {lowerBound: 1, upperBound: 1}) { success } }'
+```
+
+**Common integer attributes:**
+- `lowerBound`, `upperBound` - Cardinality (0..1, 1..*, etc.)
+- `maxLength` - Maximum string length
+- `precision`, `scale` - Numeric precision and scale
+
+### Enum Attributes
+
+Enum values are passed as strings matching the enum literal name (case-insensitive).
+
+```bash
+# CLI
+judo-cli -m model.model update -f demo::Person::status --set memberType=STORED
+judo-cli -m model.model update -f demo::Person::orders --set relationKind=AGGREGATION
+
+# GraphQL
+graphql 'mutation { update(fqn: "demo::Person::status", input: {memberType: "STORED"}) { success } }'
+```
+
+**Common enum attributes:**
+
+| Attribute | Valid Values | Description |
+|-----------|--------------|-------------|
+| `memberType` | `STORED`, `DERIVED`, `MAPPED`, `TRANSIENT` | How the attribute is stored |
+| `relationKind` | `ASSOCIATION`, `AGGREGATION`, `COMPOSITION` | Relationship semantics |
+| `operationType` | `INSTANCE`, `STATIC` | Operation binding type |
+
+### Reference Attributes
+
+References to other model elements are set using the target element's FQN.
+
+```bash
+# CLI
+judo-cli -m model.model update -f demo::Person::address --set dataType=demo::types::AddressType
+
+# GraphQL
+graphql 'mutation { update(fqn: "demo::Person::address", input: {dataType: "demo::types::AddressType"}) { success } }'
+```
+
+### Multiple Attributes
+
+Set multiple attributes in one operation:
+
+```bash
+# CLI with multiple --set
+judo-cli -m model.model update -f demo::Person \
+  --set createable=true \
+  --set updateable=true \
+  --set deleteable=false \
+  --set abstract=false
+
+# GraphQL with multiple fields
+graphql 'mutation {
+  update(fqn: "demo::Person", input: {
+    createable: true,
+    updateable: true,
+    deleteable: false
+  }) { success fqn message }
+}'
+```
+
+## Using GraphQL Mutations Directly
+
+While the CLI commands provide a convenient interface, you can also use GraphQL mutations directly for more control.
+
+### Create Mutation (Input Container Pattern)
+
+The create mutation uses the **Input Container Pattern** where the type is specified via a typed slot:
+
+```bash
+# Create an EntityType
+judo-cli -m model.model graphql 'mutation {
+  create(input: {
+    entityType: {
+      container: "demo::entities",
+      name: "Customer",
+      createable: true,
+      updateable: true
+    }
+  }) { success fqn type message }
+}'
+
+# Create a DataMember
+judo-cli -m model.model graphql 'mutation {
+  create(input: {
+    dataMember: {
+      container: "demo::entities::Customer",
+      name: "email",
+      lowerBound: 0,
+      upperBound: 1
+    }
+  }) { success fqn type message }
+}'
+
+# Create an EnumType
+judo-cli -m model.model graphql 'mutation {
+  create(input: {
+    enumType: {
+      container: "demo::types",
+      name: "OrderStatus"
+    }
+  }) { success fqn type message }
+}'
+```
+
+**Key points:**
+- Use camelCase slot names: `entityType`, `dataMember`, `enumType`, `enumMember`, etc.
+- The `container` field specifies the parent namespace FQN
+- The `name` field is required for all types
+- Provide exactly ONE type slot per mutation
+
+### Update Mutation
+
+```bash
+judo-cli -m model.model graphql 'mutation {
+  update(fqn: "demo::entities::Customer", input: {
+    createable: false,
+    description: "Updated customer entity"
+  }) { success fqn type message }
+}'
+```
+
+### Delete Mutation
+
+```bash
+# Delete with confirmation (fails if referenced)
+judo-cli -m model.model graphql 'mutation {
+  delete(fqn: "demo::entities::Customer") {
+    success deletedFqn message
+  }
+}'
+
+# Force delete (ignores references)
+judo-cli -m model.model graphql 'mutation {
+  delete(fqn: "demo::entities::Customer", force: true) {
+    success deletedFqn message
+  }
+}'
+```
+
 ## Workflow Examples
 
 ### Create and Save Workflow

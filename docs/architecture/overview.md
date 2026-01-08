@@ -251,7 +251,7 @@ Models:
 
 ```graphql
 type Query {
-  _models: [String!]!
+  _models: [Model!]!          # Requires subselection: { name }
   esm: EsmQuery
   psm: PsmQuery
   asm: AsmQuery

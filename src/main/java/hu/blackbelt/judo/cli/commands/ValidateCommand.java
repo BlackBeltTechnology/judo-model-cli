@@ -1,10 +1,12 @@
 package hu.blackbelt.judo.cli.commands;
 
 import hu.blackbelt.judo.cli.JudoModelServer;
-import hu.blackbelt.judo.cli.api.ModelSchema;
+import hu.blackbelt.judo.cli.api.CliValidationException;
+import hu.blackbelt.judo.cli.api.ValidationType;
 import hu.blackbelt.judo.cli.graphql.ModelSchemaRegistry;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.Callable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,6 +41,13 @@ public class ValidateCommand implements Callable<Integer> {
     private boolean all;
 
     @Option(
+        names = { "--type", "-t" },
+        description = "Validation type: epsilon, zeta, or both. Default: epsilon",
+        defaultValue = "epsilon"
+    )
+    private String validationTypeStr;
+
+    @Option(
         names = { "--strict" },
         description = "Fail on any validation issues"
     )
@@ -55,6 +64,20 @@ public class ValidateCommand implements Callable<Integer> {
         ModelSchemaRegistry registry = server.getModelSchemaRegistry();
         if (registry == null) {
             LOG.error("Schema registry not available");
+            return 1;
+        }
+
+        // Parse validation type
+        ValidationType validationType;
+        try {
+            validationType = ValidationType.valueOf(
+                validationTypeStr.toUpperCase(Locale.ROOT)
+            );
+        } catch (IllegalArgumentException e) {
+            LOG.error(
+                "Invalid validation type: {}. Valid values: epsilon, zeta, both",
+                validationTypeStr
+            );
             return 1;
         }
 
@@ -75,7 +98,7 @@ public class ValidateCommand implements Callable<Integer> {
         int totalIssues = 0;
 
         for (String modelType : modelsToValidate) {
-            String normalized = modelType.toLowerCase();
+            String normalized = modelType.toLowerCase(Locale.ROOT);
 
             if (!registry.hasSchema(normalized)) {
                 LOG.error(
@@ -91,19 +114,33 @@ public class ValidateCommand implements Callable<Integer> {
 
             var schemaOpt = registry.get(normalized);
             if (schemaOpt.isEmpty() || !schemaOpt.get().isBound()) {
-                LOG.warn("{} model not available", normalized.toUpperCase());
+                LOG.warn(
+                    "{} model not available",
+                    normalized.toUpperCase(Locale.ROOT)
+                );
                 continue;
             }
 
-            LOG.info("Validating {} model...", normalized.toUpperCase());
-            ModelSchema.ValidationResult result = schemaOpt
-                .get()
-                .validateSafely(LOG);
-
-            if (!result.isSuccess()) {
-                int issueCount = result.getErrors().size();
+            LOG.info(
+                "Validating {} model with {} validator...",
+                normalized.toUpperCase(Locale.ROOT),
+                validationType.name()
+            );
+            try {
+                schemaOpt.get().validate(LOG, validationType);
+            } catch (CliValidationException e) {
+                int issueCount = e.getErrors().size();
                 totalIssues += issueCount;
-                failedModels.add(normalized.toUpperCase());
+                failedModels.add(normalized.toUpperCase(Locale.ROOT));
+
+                // Format error output with validation type prefix
+                String typePrefix =
+                    e.getValidationType() != null
+                        ? "[" + e.getValidationType().name() + "] "
+                        : "";
+                for (String error : e.getErrors()) {
+                    LOG.error("  {}{}", typePrefix, error);
+                }
             }
         }
 

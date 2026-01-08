@@ -56,7 +56,7 @@ Always use the **source ESM model** (not the generated ESM):
 
 ```bash
 # Correct - source model
-judo-cli -m ~/myproject/model/myproject.model graphql '{ _models }'
+judo-cli -m ~/myproject/model/myproject.model graphql '{ _models { name } }'
 
 # Incorrect - generated ESM (gets overwritten during builds!)
 judo-cli -m ~/myproject/application/model/target/.../myproject-esm.model ...
@@ -251,13 +251,13 @@ Configure server idle timeout:
 
 ```bash
 # Default: 15 minutes
-judo-cli -m model.model graphql '{ _models }'
+judo-cli -m model.model graphql '{ _models { name } }'
 
 # Custom timeout: 60 minutes
-judo-cli -m model.model --idle-timeout 60 graphql '{ _models }'
+judo-cli -m model.model --idle-timeout 60 graphql '{ _models { name } }'
 
 # Disable timeout (server runs indefinitely)
-judo-cli -m model.model --idle-timeout 0 graphql '{ _models }'
+judo-cli -m model.model --idle-timeout 0 graphql '{ _models { name } }'
 ```
 
 ## GraphQL Schema
@@ -268,13 +268,18 @@ The CLI generates a unified GraphQL schema from loaded models.
 
 ```graphql
 type Query {
-  _models: [String!]!       # List loaded model names
+  _models: [Model!]!        # List loaded models
   esm: EsmQuery             # ESM model queries
   psm: PsmQuery             # PSM model queries
   asm: AsmQuery             # ASM model queries
   rdbms: RdbmsQuery         # RDBMS model queries
   ui: UiQuery               # UI model queries
   trace: TraceQuery         # Cross-model tracing
+}
+
+type Model {
+  name: String!             # Model name (esm, psm, asm, rdbms, ui)
+  loaded: Boolean!          # Whether the model is currently loaded
 }
 ```
 

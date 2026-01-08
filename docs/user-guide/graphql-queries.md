@@ -8,18 +8,33 @@ This guide covers how to query JUDO models using the GraphQL interface.
 
 ### List Loaded Models
 
+The `_models` query returns information about available models:
+
 ```bash
-judo-cli -m model.model graphql '{ _models }'
+# List model names and load status
+judo-cli -m model.model graphql '{ _models { name loaded } }'
 ```
 
 Output:
 ```json
 {
   "data": {
-    "_models": ["asm", "esm", "psm", "rdbms", "ui"]
+    "_models": [
+      {"name": "asm", "loaded": true},
+      {"name": "esm", "loaded": true},
+      {"name": "psm", "loaded": true},
+      {"name": "rdbms", "loaded": true},
+      {"name": "ui", "loaded": false}
+    ]
   }
 }
 ```
+
+**Model fields:**
+- `name` - Model identifier (esm, psm, asm, rdbms, ui)
+- `loaded` - Whether the model is currently loaded in memory
+
+Models load on-demand when first queried. The `loaded` field helps you understand which models have been loaded without triggering additional loading.
 
 ### Count Elements
 
@@ -69,11 +84,13 @@ judo-cli -m model.model graphql '{
 
 ### Filtering with Where Clause
 
+The where clause uses nested filter objects with typed filter inputs:
+
 ```bash
 # Filter by name (exact match)
 judo-cli -m model.model graphql '{
   esm {
-    entitytypes(where: {name_eq: "Person"}) {
+    entitytypes(where: {name: {eq: "Person"}}) {
       items { fqn name }
       totalCount
     }
@@ -83,7 +100,7 @@ judo-cli -m model.model graphql '{
 # Filter by boolean attribute
 judo-cli -m model.model graphql '{
   esm {
-    entitytypes(where: {createable_eq: true}) {
+    entitytypes(where: {createable: {eq: true}}) {
       items { fqn name createable }
       totalCount
     }
@@ -93,7 +110,16 @@ judo-cli -m model.model graphql '{
 # Filter with contains (substring match)
 judo-cli -m model.model graphql '{
   esm {
-    entitytypes(where: {name_contains: "User"}) {
+    entitytypes(where: {name: {contains: "User"}}) {
+      items { fqn name }
+    }
+  }
+}'
+
+# Filter by FQN prefix
+judo-cli -m model.model graphql '{
+  esm {
+    entitytypes(where: {fqn: {startsWith: "demo::entities"}}) {
       items { fqn name }
     }
   }
@@ -102,13 +128,66 @@ judo-cli -m model.model graphql '{
 
 ### Available Where Operators
 
-| Operator | Types | Description | Example |
-|----------|-------|-------------|---------|
-| `_eq` | All | Exact match | `name_eq: "Person"` |
-| `_contains` | String | Substring match | `name_contains: "User"` |
-| `_startsWith` | String | Prefix match | `fqn_startsWith: "demo::"` |
-| `_gt` | Number | Greater than | `lower_gt: 0` |
-| `_lt` | Number | Less than | `upper_lt: 10` |
+Where clauses use nested filter objects. Each field has a typed filter input based on its data type:
+
+**StringFilter** (for string fields like `name`, `fqn`, `documentation`):
+
+| Operator | Description | Example |
+|----------|-------------|---------|
+| `eq` | Exact match | `{name: {eq: "Person"}}` |
+| `ne` | Not equal | `{name: {ne: "Deprecated"}}` |
+| `contains` | Substring match | `{name: {contains: "User"}}` |
+| `startsWith` | Prefix match | `{fqn: {startsWith: "demo::"}}` |
+| `endsWith` | Suffix match | `{name: {endsWith: "Type"}}` |
+| `in` | Match any in list | `{name: {in: ["Person", "User"]}}` |
+| `isNull` | Check for null | `{documentation: {isNull: true}}` |
+
+**BooleanFilter** (for boolean fields like `createable`, `updateable`, `abstract`):
+
+| Operator | Description | Example |
+|----------|-------------|---------|
+| `eq` | Exact match | `{createable: {eq: true}}` |
+| `ne` | Not equal | `{abstract: {ne: true}}` |
+| `isNull` | Check for null | `{queryable: {isNull: false}}` |
+
+**IntFilter** (for integer fields like `lowerBound`, `upperBound`, `precision`):
+
+| Operator | Description | Example |
+|----------|-------------|---------|
+| `eq` | Exact match | `{lowerBound: {eq: 1}}` |
+| `ne` | Not equal | `{upperBound: {ne: -1}}` |
+| `lt` | Less than | `{precision: {lt: 10}}` |
+| `lte` | Less than or equal | `{scale: {lte: 2}}` |
+| `gt` | Greater than | `{lowerBound: {gt: 0}}` |
+| `gte` | Greater than or equal | `{upperBound: {gte: 1}}` |
+| `in` | Match any in list | `{precision: {in: [8, 10, 12]}}` |
+| `isNull` | Check for null | `{maxLength: {isNull: false}}` |
+
+**EnumFilter** (for enum fields like `memberType`, `relationKind`, `operationType`):
+
+| Operator | Description | Example |
+|----------|-------------|---------|
+| `eq` | Exact match | `{memberType: {eq: "STORED"}}` |
+| `ne` | Not equal | `{relationKind: {ne: "ASSOCIATION"}}` |
+| `in` | Match any in list | `{memberType: {in: ["STORED", "DERIVED"]}}` |
+
+### Combining Filters
+
+Multiple field filters are ANDed together:
+
+```bash
+# Find non-abstract, createable entity types in demo namespace
+judo-cli -m model.model graphql '{
+  esm {
+    entitytypes(where: {
+      abstract: {eq: false},
+      createable: {eq: true},
+      fqn: {startsWith: "demo::"}
+    }) {
+      items { fqn name }
+    }
+  }
+}'
 ```
 
 ## Connection Pattern (ESM)
@@ -350,7 +429,7 @@ graphql "{ esm { count(type: \"${TYPE}\") } }"
 **Solution**:
 ```bash
 # Check which models are loaded
-graphql '{ _models }'
+graphql '{ _models { name } }'
 
 # Build models if needed
 cd ~/myproject && mvn clean install

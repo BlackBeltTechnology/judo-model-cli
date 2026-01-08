@@ -149,9 +149,8 @@ public class QueryCommand implements Callable<Integer> {
 
     /**
      * Builds a GraphQL query from the simple query syntax.
-     * Uses type-specific query fields (e.g., entitytypes) when filtering with --where,
-     * as they support proper where input objects. Falls back to generic elements field
-     * for simple queries without filtering.
+     * Always uses type-specific query fields (e.g., entitytypes) which support
+     * where input objects, limit, and offset.
      *
      * @param modelType the model type (esm, psm, asm, rdbms, ui)
      * @param type      the type name to query
@@ -164,66 +163,51 @@ public class QueryCommand implements Callable<Integer> {
         // Model selection (e.g., "esm" or "psm")
         graphql.append(modelType).append(" { ");
 
-        // Determine if we should use type-specific field (required for where clause or limit)
-        boolean useTypeSpecific =
-            (whereConditions != null && !whereConditions.isEmpty()) ||
-            limit != null;
+        // Use type-specific field which supports where input and limit
+        // Field name is lowercase plural of type name (e.g., EntityType -> entitytypes)
+        String fieldName = type.toLowerCase() + "s";
+        graphql.append(fieldName);
 
-        if (useTypeSpecific) {
-            // Use type-specific field which supports where input and limit
-            // Field name is lowercase plural of type name (e.g., EntityType -> entitytypes)
-            String fieldName = type.toLowerCase() + "s";
-            graphql.append(fieldName);
+        // Build arguments
+        boolean hasArgs = false;
+        StringBuilder args = new StringBuilder();
 
-            // Build arguments
-            graphql.append("(");
-
-            boolean hasArgs = false;
-
-            // Build where input object if conditions exist
-            if (whereConditions != null && !whereConditions.isEmpty()) {
-                graphql.append("where: { ");
-                String whereClause = whereConditions
-                    .entrySet()
-                    .stream()
-                    .map(e -> formatWhereCondition(e.getKey(), e.getValue()))
-                    .collect(Collectors.joining(", "));
-                graphql.append(whereClause);
-                graphql.append(" }");
-                hasArgs = true;
-            }
-
-            // Add limit if specified
-            if (limit != null) {
-                if (hasArgs) {
-                    graphql.append(", ");
-                }
-                graphql.append("limit: ").append(limit);
-            }
-
-            graphql.append(") { items { ");
-
-            // Field selection
-            if (selectFields != null && !selectFields.isEmpty()) {
-                graphql.append(String.join(" ", selectFields));
-            } else {
-                graphql.append("fqn type name");
-            }
-
-            graphql.append(" } totalCount }");
-        } else {
-            // Use generic elements query (no filtering or limit support but works for all types)
-            graphql.append("elements(type: \"").append(type).append("\") { ");
-
-            // Field selection
-            if (selectFields != null && !selectFields.isEmpty()) {
-                graphql.append(String.join(" ", selectFields));
-            } else {
-                graphql.append("fqn type name");
-            }
-
-            graphql.append(" }");
+        // Build where input object if conditions exist
+        if (whereConditions != null && !whereConditions.isEmpty()) {
+            args.append("where: { ");
+            String whereClause = whereConditions
+                .entrySet()
+                .stream()
+                .map(e -> formatWhereCondition(e.getKey(), e.getValue()))
+                .collect(Collectors.joining(", "));
+            args.append(whereClause);
+            args.append(" }");
+            hasArgs = true;
         }
+
+        // Add limit if specified
+        if (limit != null) {
+            if (hasArgs) {
+                args.append(", ");
+            }
+            args.append("limit: ").append(limit);
+            hasArgs = true;
+        }
+
+        if (hasArgs) {
+            graphql.append("(").append(args).append(")");
+        }
+
+        graphql.append(" { items { ");
+
+        // Field selection
+        if (selectFields != null && !selectFields.isEmpty()) {
+            graphql.append(String.join(" ", selectFields));
+        } else {
+            graphql.append("fqn type name");
+        }
+
+        graphql.append(" } totalCount }");
 
         graphql.append(" } }");
 
@@ -231,20 +215,24 @@ public class QueryCommand implements Callable<Integer> {
     }
 
     /**
-     * Formats a where condition value, handling booleans and numbers without quotes.
+     * Formats a where condition using nested filter syntax.
+     * <p>
+     * Converts key=value to: key: { eq: value }
+     * <p>
+     * Handles booleans and numbers without quotes, strings with quotes.
      */
     private String formatWhereCondition(String key, String value) {
         // Boolean values (true/false) should not be quoted
         if ("true".equalsIgnoreCase(value) || "false".equalsIgnoreCase(value)) {
-            return key + "_eq: " + value.toLowerCase();
+            return key + ": { eq: " + value.toLowerCase() + " }";
         }
         // Numeric values should not be quoted
         try {
             Double.parseDouble(value);
-            return key + "_eq: " + value;
+            return key + ": { eq: " + value + " }";
         } catch (NumberFormatException e) {
             // String values need quotes
-            return key + "_eq: \"" + escapeGraphQL(value) + "\"";
+            return key + ": { eq: \"" + escapeGraphQL(value) + "\" }";
         }
     }
 

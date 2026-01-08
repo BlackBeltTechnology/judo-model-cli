@@ -51,9 +51,9 @@ Waiting for server... (timeout after 30s)
 **Solutions:**
 
 ```bash
-# Clean sessions and restart
-rm -rf ~/.judo/sessions/*
-judo-cli -m model.model graphql '{ _models }'
+# Stop any running server and restart
+judo-cli -m model.model server stop --force
+judo-cli -m model.model graphql '{ _models { name } }'
 
 # Check for stale processes
 ps aux | grep JudoModelServer
@@ -77,10 +77,7 @@ Error: Connection refused
 ```bash
 # Force stop and restart
 judo-cli -m model.model server stop --force
-judo-cli -m model.model graphql '{ _models }'
-
-# Clean everything
-rm -rf ~/.judo/sessions/*
+judo-cli -m model.model graphql '{ _models { name } }'
 ```
 
 ### Wrong Model Path
@@ -89,8 +86,8 @@ rm -rf ~/.judo/sessions/*
 
 **Symptoms:**
 ```bash
-judo-cli -m ~/myproject/application/model/target/.../myproject-esm.model graphql '{ _models }'
-# Returns: {"data":{"_models":["esm"]}}
+judo-cli -m ~/myproject/application/model/target/.../myproject-esm.model graphql '{ _models { name } }'
+# Returns: {"data":{"_models":[{"name": "esm"}]}}
 # Missing: psm, asm, rdbms, ui
 ```
 
@@ -99,8 +96,8 @@ judo-cli -m ~/myproject/application/model/target/.../myproject-esm.model graphql
 **Solution:**
 ```bash
 # Use source model path
-judo-cli -m ~/myproject/model/myproject.model graphql '{ _models }'
-# Returns: {"data":{"_models":["asm","esm","psm","rdbms","ui"]}}
+judo-cli -m ~/myproject/model/myproject.model graphql '{ _models { name } }'
+# Returns: {"data":{"_models":[{"name":"asm"},{"name":"esm"},{"name":"psm"},{"name":"rdbms"},{"name":"ui"}]}}
 ```
 
 ### Unsaved Changes Blocking Operations
@@ -162,7 +159,7 @@ chmod 755 ~/.judo/sessions
 
 # Or clean and recreate
 rm -rf ~/.judo
-judo-cli -m model.model graphql '{ _models }'
+judo-cli -m model.model graphql '{ _models { name } }'
 ```
 
 ### GraphQL Syntax Errors
@@ -285,7 +282,7 @@ judo-cli -m model.model server stop --force
 Enable verbose output for detailed diagnostics:
 
 ```bash
-judo-cli -m model.model -v graphql '{ _models }'
+judo-cli -m model.model -v graphql '{ _models { name } }'
 ```
 
 Log output includes:
@@ -319,7 +316,7 @@ If problems persist:
    ```bash
    judo-cli --version
    java -version
-   judo-cli -m model.model -v graphql '{ _models }' 2>&1 | tee debug.log
+   judo-cli -m model.model -v graphql '{ _models { name } }' 2>&1 | tee debug.log
    ```
 
 2. Report at: https://github.com/BlackBeltTechnology/judo-tatami/issues
@@ -329,7 +326,7 @@ If problems persist:
 | Problem | Solution |
 |---------|----------|
 | Models not loading | Check path, build project |
-| Server hangs | `rm -rf ~/.judo/sessions/*` |
+| Server hangs | `server stop --force`, then restart |
 | Dirty state blocks | `save` or `discard --force` |
 | OOM during transform | Use `-Xmx2g` |
 | Syntax errors | Use single quotes, check escaping |

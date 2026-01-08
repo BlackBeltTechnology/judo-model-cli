@@ -21,13 +21,24 @@ import hu.blackbelt.judo.meta.asm.runtime.AsmModel;
 import hu.blackbelt.judo.meta.esm.cli.EsmFqnResolverImpl;
 import hu.blackbelt.judo.meta.esm.cli.EsmValidatorImpl;
 import hu.blackbelt.judo.meta.esm.runtime.EsmModel;
+import hu.blackbelt.judo.meta.psm.PsmPackage;
+import hu.blackbelt.judo.meta.psm.accesspoint.AccesspointPackage;
 import hu.blackbelt.judo.meta.psm.cli.PsmFqnResolverImpl;
 import hu.blackbelt.judo.meta.psm.cli.PsmValidatorImpl;
+import hu.blackbelt.judo.meta.psm.constraint.ConstraintPackage;
+import hu.blackbelt.judo.meta.psm.data.DataPackage;
+import hu.blackbelt.judo.meta.psm.derived.DerivedPackage;
+import hu.blackbelt.judo.meta.psm.measure.MeasurePackage;
+import hu.blackbelt.judo.meta.psm.namespace.NamespacePackage;
 import hu.blackbelt.judo.meta.psm.runtime.PsmModel;
+import hu.blackbelt.judo.meta.psm.script.ScriptPackage;
+import hu.blackbelt.judo.meta.psm.service.ServicePackage;
+import hu.blackbelt.judo.meta.psm.type.TypePackage;
 import hu.blackbelt.judo.meta.rdbms.RdbmsPackage;
 import hu.blackbelt.judo.meta.rdbms.cli.RdbmsFqnResolverImpl;
 import hu.blackbelt.judo.meta.rdbms.cli.RdbmsValidatorImpl;
 import hu.blackbelt.judo.meta.rdbms.runtime.RdbmsModel;
+import hu.blackbelt.judo.meta.ui.UiPackage;
 import hu.blackbelt.judo.meta.ui.cli.UiFqnResolverImpl;
 import hu.blackbelt.judo.meta.ui.cli.UiValidatorImpl;
 import hu.blackbelt.judo.meta.ui.runtime.UiModel;
@@ -528,10 +539,23 @@ public class JudoModelServer implements Callable<Integer> {
             .build();
         modelSchemaRegistry.registerPlainSchema(esmSchema);
 
-        // PSM - namespace discovery
+        // PSM - all packages (root + subpackages for complete type coverage)
+        // Note: We list all packages explicitly because EMF lazy initialization
+        // can cause subpackages to be empty if accessed in wrong order
         psmSchema = GenericModelSchema.builder()
             .modelType("psm")
-            .namespaceUriPrefix("http://blackbelt.hu/judo/meta/psm")
+            .packages(
+                PsmPackage.eINSTANCE,
+                NamespacePackage.eINSTANCE,
+                TypePackage.eINSTANCE,
+                DataPackage.eINSTANCE,
+                ConstraintPackage.eINSTANCE,
+                ScriptPackage.eINSTANCE,
+                DerivedPackage.eINSTANCE,
+                ServicePackage.eINSTANCE,
+                AccesspointPackage.eINSTANCE,
+                MeasurePackage.eINSTANCE
+            )
             .fqnResolver(new PsmFqnResolverImpl())
             .validator(new PsmValidatorImpl())
             .build();
@@ -555,10 +579,13 @@ public class JudoModelServer implements Callable<Integer> {
             .build();
         modelSchemaRegistry.registerPlainSchema(rdbmsSchema);
 
-        // UI - namespace discovery
+        // UI - all packages (root + data subpackage for complete type coverage)
         uiSchema = GenericModelSchema.builder()
             .modelType("ui")
-            .namespaceUriPrefix("http://blackbelt.hu/judo/meta/ui")
+            .packages(
+                UiPackage.eINSTANCE,
+                hu.blackbelt.judo.meta.ui.data.DataPackage.eINSTANCE
+            )
             .fqnResolver(new UiFqnResolverImpl())
             .validator(new UiValidatorImpl())
             .build();

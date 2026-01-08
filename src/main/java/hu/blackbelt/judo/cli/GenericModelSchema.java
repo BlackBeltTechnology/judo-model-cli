@@ -1,26 +1,28 @@
 package hu.blackbelt.judo.cli;
 
+import hu.blackbelt.judo.cli.api.CliValidationException;
+import hu.blackbelt.judo.cli.api.FqnResolver;
+import hu.blackbelt.judo.cli.api.ModelValidator;
+import hu.blackbelt.judo.cli.api.ValidationType;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-
+import java.util.stream.StreamSupport;
+import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EPackage;
+import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.slf4j.Logger;
 
-import hu.blackbelt.judo.cli.api.FqnResolver;
-import hu.blackbelt.judo.cli.api.ModelSchema;
-import hu.blackbelt.judo.cli.api.ModelValidator;
-
 /**
- * Generic model schema implementation that replaces generated ModelSchema classes.
+ * Generic model schema for all JUDO metamodels.
  * <p>
- * This class provides a single implementation of {@link ModelSchema} that works
- * for all JUDO metamodels (ESM, PSM, ASM, RDBMS, UI) through constructor injection
- * of model-specific components.
+ * This class provides a unified schema implementation that works for all JUDO
+ * metamodels (ESM, PSM, ASM, RDBMS, UI) through constructor injection of
+ * model-specific components.
  * <p>
  * Two package discovery modes are supported:
  * <ul>
@@ -30,11 +32,11 @@ import hu.blackbelt.judo.cli.api.ModelValidator;
  *       (to exclude sub-models) and ASM (to include Ecore).</li>
  * </ul>
  */
-public class GenericModelSchema implements ModelSchema {
+public class GenericModelSchema {
 
     private final String modelType;
-    private final String namespaceUriPrefix;  // null if using explicit packages
-    private final List<EPackage> explicitPackages;  // null if using discovery
+    private final String namespaceUriPrefix; // null if using explicit packages
+    private final List<EPackage> explicitPackages; // null if using discovery
     private final FqnResolver fqnResolver;
     private final ModelValidator validator;
     private final boolean supportsMutations;
@@ -56,6 +58,7 @@ public class GenericModelSchema implements ModelSchema {
      * Builder for creating GenericModelSchema instances.
      */
     public static class Builder {
+
         private String modelType;
         private String namespaceUriPrefix;
         private List<EPackage> explicitPackages;
@@ -135,7 +138,9 @@ public class GenericModelSchema implements ModelSchema {
             Objects.requireNonNull(modelType, "modelType is required");
             Objects.requireNonNull(fqnResolver, "fqnResolver is required");
             if (namespaceUriPrefix == null && explicitPackages == null) {
-                throw new IllegalStateException("Either namespaceUriPrefix or packages must be set");
+                throw new IllegalStateException(
+                    "Either namespaceUriPrefix or packages must be set"
+                );
             }
             return new GenericModelSchema(this);
         }
@@ -172,15 +177,19 @@ public class GenericModelSchema implements ModelSchema {
     }
 
     // =========================================================================
-    // ModelSchema interface implementation
+    // Identity
     // =========================================================================
 
-    @Override
+    /**
+     * Returns the model type identifier (e.g., "esm", "psm", "asm").
+     */
     public String getModelType() {
         return modelType;
     }
 
-    @Override
+    /**
+     * Returns true if the model is currently available for queries.
+     */
     public boolean isAvailable() {
         if (availabilityChecker != null) {
             return availabilityChecker.isAvailable();
@@ -188,36 +197,73 @@ public class GenericModelSchema implements ModelSchema {
         return sharedModel != null;
     }
 
-    @Override
+    /**
+     * Returns true if this model supports mutations (only ESM).
+     */
     public boolean supportsMutations() {
         return supportsMutations;
     }
 
-    @Override
+    // =========================================================================
+    // Resource Binding
+    // =========================================================================
+
+    /**
+     * Binds this schema to a ResourceSet containing the model.
+     */
     public void bind(ResourceSet resourceSet) {
         this.boundResourceSet = resourceSet;
         fqnResolver.bind(resourceSet);
     }
 
-    @Override
+    /**
+     * Unbinds this schema from its ResourceSet.
+     */
     public void unbind() {
         this.boundResourceSet = null;
         fqnResolver.unbind();
     }
 
-    @Override
+    /**
+     * Checks if this schema is currently bound to a ResourceSet.
+     */
     public boolean isBound() {
         return fqnResolver.isBound();
     }
 
-    @Override
+    /**
+     * Returns the bound ResourceSet.
+     */
     public ResourceSet getResourceSet() {
         return boundResourceSet;
     }
 
-    @Override
+    /**
+     * Returns the primary Resource containing the model.
+     */
+    public Resource getResource() {
+        ResourceSet rs = getResourceSet();
+        if (rs == null || rs.getResources().isEmpty()) {
+            return null;
+        }
+        return rs.getResources().get(0);
+    }
+
+    // =========================================================================
+    // EPackage and EClass Access
+    // =========================================================================
+
+    /**
+     * Returns the EPackages for this model's metamodel.
+     */
     public Stream<EPackage> getEPackages() {
         if (explicitPackages != null) {
+            // Force initialization of subpackages by accessing them
+            // EMF packages use lazy initialization, and subpackages may not be
+            // fully initialized until accessed
+            for (EPackage pkg : explicitPackages) {
+                forceSubpackageInit(pkg);
+            }
             return explicitPackages.stream();
         }
         if (cachedPackages == null) {
@@ -227,10 +273,66 @@ public class GenericModelSchema implements ModelSchema {
     }
 
     /**
+     * Returns all concrete (non-abstract) EClasses from this model's EPackages.
+     * Recursively scans all subpackages to find all EClasses.
+     */
+    public Stream<EClass> getConcreteEClasses() {
+        return getEPackages()
+            .flatMap(GenericModelSchema::getAllEClassesRecursive)
+            .filter(ec -> !ec.isAbstract() && !ec.isInterface());
+    }
+
+    /**
+     * Recursively collects all EClasses from a package and its subpackages.
+     */
+    private static Stream<EClass> getAllEClassesRecursive(EPackage pkg) {
+        Stream<EClass> directClasses = pkg
+            .getEClassifiers()
+            .stream()
+            .filter(EClass.class::isInstance)
+            .map(EClass.class::cast);
+
+        Stream<EClass> subpackageClasses = pkg
+            .getESubpackages()
+            .stream()
+            .flatMap(GenericModelSchema::getAllEClassesRecursive);
+
+        return Stream.concat(directClasses, subpackageClasses);
+    }
+
+    /**
+     * Streams all instances of a given EClass in the model.
+     */
+    public Stream<EObject> streamInstances(EClass eClass) {
+        Resource resource = getResource();
+        if (resource == null) {
+            return Stream.empty();
+        }
+        Iterable<EObject> iterable = resource::getAllContents;
+        return StreamSupport.stream(iterable.spliterator(), false).filter(
+            eClass::isInstance
+        );
+    }
+
+    /**
+     * Forces initialization of all subpackages by accessing them.
+     * EMF packages have lazy initialization, and getESubpackages() may return
+     * uninitialized packages unless we touch each one.
+     */
+    private void forceSubpackageInit(EPackage pkg) {
+        for (EPackage sub : pkg.getESubpackages()) {
+            // Accessing the subpackage triggers its initialization
+            sub.getEClassifiers(); // Force classifiers to load
+            forceSubpackageInit(sub); // Recurse into nested subpackages
+        }
+    }
+
+    /**
      * Discovers EPackages from the registry using namespace URI prefix.
      */
     private List<EPackage> discoverPackages() {
-        return EPackage.Registry.INSTANCE.keySet().stream()
+        return EPackage.Registry.INSTANCE.keySet()
+            .stream()
             .map(Object::toString)
             .filter(uri -> uri.startsWith(namespaceUriPrefix))
             .map(EPackage.Registry.INSTANCE::getEPackage)
@@ -238,31 +340,84 @@ public class GenericModelSchema implements ModelSchema {
             .collect(Collectors.toList());
     }
 
-    @Override
+    // =========================================================================
+    // FQN Resolution
+    // =========================================================================
+
+    /**
+     * Resolves a Fully Qualified Name to an EObject.
+     */
     public Optional<EObject> resolve(String fqn) {
         return fqnResolver.resolve(fqn);
     }
 
-    @Override
+    /**
+     * Resolves an FQN and casts to the expected type.
+     */
+    public <T extends EObject> Optional<T> resolve(String fqn, Class<T> type) {
+        return resolve(fqn).filter(type::isInstance).map(type::cast);
+    }
+
+    /**
+     * Gets the Fully Qualified Name for an EObject.
+     */
     public Optional<String> getFqn(EObject eObject) {
         return fqnResolver.getFqn(eObject);
     }
 
-    @Override
+    /**
+     * Returns a stream of all FQNs in the bound model.
+     */
     public Stream<String> getFqnCollection() {
         return fqnResolver.getFqnCollection();
     }
 
-    @Override
-    public ValidationResult validate(Logger logger) {
+    /**
+     * Returns a stream of FQNs matching a regex pattern.
+     */
+    public Stream<String> findByPattern(String pattern) {
+        if (pattern == null || pattern.isEmpty()) {
+            return getFqnCollection();
+        }
+        return getFqnCollection().filter(fqn -> fqn.matches(pattern));
+    }
+
+    // =========================================================================
+    // Validation
+    // =========================================================================
+
+    /**
+     * Validates the bound model using the default validation type (EPSILON).
+     *
+     * @param logger the logger to use for validation messages
+     * @throws CliValidationException if validation fails
+     */
+    public void validate(Logger logger) throws CliValidationException {
+        validate(logger, ValidationType.EPSILON);
+    }
+
+    /**
+     * Validates the bound model using the specified validation type.
+     *
+     * @param logger the logger to use for validation messages
+     * @param type   the validation type to use (EPSILON, ZETA, or BOTH)
+     * @throws CliValidationException if validation fails
+     */
+    public void validate(Logger logger, ValidationType type)
+        throws CliValidationException {
         if (validator == null) {
-            return ValidationResult.success(modelType);
+            return; // No validator configured, assume valid
         }
         try {
-            validator.validate(logger, sharedModel);
-            return ValidationResult.success(modelType);
+            validator.validate(logger, sharedModel, type);
+        } catch (CliValidationException e) {
+            throw e;
         } catch (Exception e) {
-            return ValidationResult.failure(modelType, e.getMessage(), e);
+            throw new CliValidationException(
+                modelType,
+                "Validation failed: " + e.getMessage(),
+                e
+            );
         }
     }
 }

@@ -1,7 +1,20 @@
 package hu.blackbelt.judo.cli.graphql;
 
-import hu.blackbelt.judo.cli.api.ModelSchema;
-import java.util.*;
+import hu.blackbelt.judo.cli.GenericModelSchema;
+import hu.blackbelt.judo.cli.api.CliValidationException;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -13,11 +26,11 @@ import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.slf4j.Logger;
 
 /**
- * Unified registry for ModelSchema implementations.
+ * Unified registry for GenericModelSchema implementations.
  * <p>
  * The registry supports:
  * <ul>
- *   <li>Direct registration of ModelSchema implementations</li>
+ *   <li>Direct registration of GenericModelSchema implementations</li>
  *   <li>Parallel background loading of models</li>
  *   <li>Cross-model FQN resolution</li>
  *   <li>Model validation (single model or all models)</li>
@@ -28,11 +41,11 @@ import org.slf4j.Logger;
  *
  * <h2>Usage Example</h2>
  * <pre>{@code
- * ModelSchemaRegistry registry = new ModelSchemaRegistry();
+ * GenericModelSchemaRegistry registry = new GenericModelSchemaRegistry();
  *
  * // Direct registration (all model modules are compile-time dependencies)
- * registry.registerPlainSchema(EsmModelSchema.getInstance());
- * registry.registerPlainSchema(PsmModelSchema.getInstance());
+ * registry.registerPlainSchema(EsmGenericModelSchema.getInstance());
+ * registry.registerPlainSchema(PsmGenericModelSchema.getInstance());
  *
  * // Bind a model
  * registry.bind("esm", resourceSet);
@@ -44,7 +57,7 @@ import org.slf4j.Logger;
  * ValidationResult result = registry.validate("esm", logger);
  *
  * // Get all available schemas for GraphQL
- * Collection<ModelSchema> available = registry.getAvailable();
+ * Collection<GenericModelSchema> available = registry.getAvailable();
  * }</pre>
  */
 public class ModelSchemaRegistry {
@@ -52,7 +65,8 @@ public class ModelSchemaRegistry {
     /**
      * Map of model type identifiers to their schemas.
      */
-    private final Map<String, ModelSchema> schemas = new ConcurrentHashMap<>();
+    private final Map<String, GenericModelSchema> schemas =
+        new ConcurrentHashMap<>();
 
     /**
      * Map of model type identifiers to loaders that load models in background.
@@ -104,28 +118,28 @@ public class ModelSchemaRegistry {
     // ========================================================================
 
     /**
-     * Registers a schema instance that implements the {@link ModelSchema} interface.
+     * Registers a schema instance that implements the {@link GenericModelSchema} interface.
      * <p>
-     * Model modules generate schema classes that directly implement the {@code ModelSchema}
+     * Model modules generate schema classes that directly implement the {@code GenericModelSchema}
      * interface from model-cli-api, enabling type-safe registration without reflection.
      *
-     * @param schema the schema instance (e.g., EsmModelSchema.getInstance())
-     * @throws IllegalArgumentException if the schema is not a ModelSchema instance
+     * @param schema the schema instance (e.g., EsmGenericModelSchema.getInstance())
+     * @throws IllegalArgumentException if the schema is not a GenericModelSchema instance
      */
-    public void registerPlainSchema(ModelSchema schema) {
+    public void registerPlainSchema(GenericModelSchema schema) {
         Objects.requireNonNull(schema, "schema must not be null");
         register(schema);
     }
 
     /**
-     * Registers a ModelSchema.
+     * Registers a GenericModelSchema.
      * <p>
      * If a schema is already registered for the model type, it will be replaced.
      *
      * @param schema the schema to register
      * @throws NullPointerException if schema is null
      */
-    public void register(ModelSchema schema) {
+    public void register(GenericModelSchema schema) {
         Objects.requireNonNull(schema, "schema must not be null");
         schemas.put(normalizeModelType(schema.getModelType()), schema);
     }
@@ -136,7 +150,7 @@ public class ModelSchemaRegistry {
      * @param modelType the model type identifier
      * @return the previously registered schema, or null if none was registered
      */
-    public ModelSchema unregister(String modelType) {
+    public GenericModelSchema unregister(String modelType) {
         String normalized = normalizeModelType(modelType);
         modelLoaders.remove(normalized);
         loadedModels.remove(normalized);
@@ -280,7 +294,7 @@ public class ModelSchemaRegistry {
 
         for (String modelType : getRegisteredModelTypes()) {
             String normalized = normalizeModelType(modelType);
-            ModelSchema schema = schemas.get(normalized);
+            GenericModelSchema schema = schemas.get(normalized);
 
             // Check if schema is bound (actually usable) - catches ESM which loads at startup
             if (schema != null && schema.isBound()) {
@@ -338,7 +352,7 @@ public class ModelSchemaRegistry {
         String normalized = normalizeModelType(modelType);
         loadedModels.remove(normalized);
         modelFilePaths.remove(normalized);
-        ModelSchema schema = schemas.get(normalized);
+        GenericModelSchema schema = schemas.get(normalized);
         if (schema != null) {
             schema.unbind();
         }
@@ -366,7 +380,7 @@ public class ModelSchemaRegistry {
      * @param modelType the model type identifier (e.g., "esm", "psm")
      * @return an Optional containing the schema, or empty if not registered
      */
-    public Optional<ModelSchema> get(String modelType) {
+    public Optional<GenericModelSchema> get(String modelType) {
         String normalized = normalizeModelType(modelType);
         return Optional.ofNullable(schemas.get(normalized));
     }
@@ -437,10 +451,10 @@ public class ModelSchemaRegistry {
      * @return the schema
      * @throws NoSuchElementException if no schema is registered for the model type
      */
-    public ModelSchema getOrThrow(String modelType) {
+    public GenericModelSchema getOrThrow(String modelType) {
         return get(modelType).orElseThrow(() ->
             new NoSuchElementException(
-                "No ModelSchema registered for model type: " +
+                "No GenericModelSchema registered for model type: " +
                     modelType +
                     ". Available types: " +
                     getRegisteredModelTypes()
@@ -472,7 +486,7 @@ public class ModelSchemaRegistry {
      *
      * @return an unmodifiable collection of all schemas
      */
-    public Collection<ModelSchema> getAll() {
+    public Collection<GenericModelSchema> getAll() {
         return Collections.unmodifiableCollection(schemas.values());
     }
 
@@ -484,11 +498,11 @@ public class ModelSchemaRegistry {
      *
      * @return collection of available schemas
      */
-    public Collection<ModelSchema> getAvailable() {
+    public Collection<GenericModelSchema> getAvailable() {
         return schemas
             .values()
             .stream()
-            .filter(ModelSchema::isAvailable)
+            .filter(GenericModelSchema::isAvailable)
             .collect(Collectors.toList());
     }
 
@@ -508,7 +522,7 @@ public class ModelSchemaRegistry {
      */
     public boolean bind(String modelType, ResourceSet resourceSet) {
         String normalized = normalizeModelType(modelType);
-        ModelSchema schema = schemas.get(normalized);
+        GenericModelSchema schema = schemas.get(normalized);
         if (schema != null) {
             schema.bind(resourceSet);
             loadedModels.add(normalized);
@@ -524,7 +538,7 @@ public class ModelSchemaRegistry {
      * @return true if the schema was found and unbound, false otherwise
      */
     public boolean unbind(String modelType) {
-        ModelSchema schema = schemas.get(normalizeModelType(modelType));
+        GenericModelSchema schema = schemas.get(normalizeModelType(modelType));
         if (schema != null) {
             schema.unbind();
             return true;
@@ -545,7 +559,7 @@ public class ModelSchemaRegistry {
      * Unbinds all registered schemas.
      */
     public void unbindAll() {
-        schemas.values().forEach(ModelSchema::unbind);
+        schemas.values().forEach(GenericModelSchema::unbind);
     }
 
     // ========================================================================
@@ -595,7 +609,7 @@ public class ModelSchemaRegistry {
         return schemas
             .values()
             .stream()
-            .filter(ModelSchema::isBound)
+            .filter(GenericModelSchema::isBound)
             .map(schema -> schema.resolve(fqn))
             .flatMap(Optional::stream)
             .findFirst();
@@ -679,70 +693,65 @@ public class ModelSchemaRegistry {
      *
      * @param modelType the model type identifier
      * @param logger    the logger to use for validation messages
-     * @return the validation result
+     * @throws CliValidationException if validation fails
+     * @throws NoSuchElementException if no schema is registered for the model type
      */
-    public ModelSchema.ValidationResult validate(
-        String modelType,
-        Logger logger
-    ) {
-        return get(modelType)
-            .map(schema -> schema.validateSafely(logger))
-            .orElse(
-                ModelSchema.ValidationResult.failure(
-                    modelType,
-                    "No schema registered for model type: " + modelType,
-                    null
-                )
-            );
+    public void validate(String modelType, Logger logger)
+        throws CliValidationException {
+        GenericModelSchema schema = get(modelType).orElseThrow(() ->
+            new NoSuchElementException(
+                "No schema registered for model type: " + modelType
+            )
+        );
+        schema.validate(logger);
     }
 
     /**
-     * Validates all bound models.
+     * Validates all bound models and collects any failures.
      *
      * @param logger the logger to use for validation messages
-     * @return a map of model type to validation result
+     * @return a map of model type to exception (empty if all valid)
      */
-    public Map<String, ModelSchema.ValidationResult> validateAll(
-        Logger logger
-    ) {
-        return schemas
-            .entrySet()
-            .stream()
-            .filter(e -> e.getValue().isBound())
-            .collect(
-                Collectors.toMap(Map.Entry::getKey, e ->
-                    e.getValue().validateSafely(logger)
-                )
-            );
+    public Map<String, CliValidationException> validateAll(Logger logger) {
+        Map<String, CliValidationException> failures = new LinkedHashMap<>();
+
+        for (Map.Entry<String, GenericModelSchema> entry : schemas.entrySet()) {
+            if (entry.getValue().isBound()) {
+                try {
+                    entry.getValue().validate(logger);
+                } catch (CliValidationException e) {
+                    failures.put(entry.getKey(), e);
+                }
+            }
+        }
+
+        return failures;
     }
 
     /**
      * Validates all bound models and throws if any fail.
      *
      * @param logger the logger to use for validation messages
-     * @throws RuntimeException if any validation fails, with all errors aggregated
+     * @throws CliValidationException if any validation fails, with all errors aggregated
      */
-    public void validateAllOrThrow(Logger logger) {
-        Map<String, ModelSchema.ValidationResult> results = validateAll(logger);
-
-        List<ModelSchema.ValidationResult> failures = results
-            .values()
-            .stream()
-            .filter(r -> !r.isSuccess())
-            .collect(Collectors.toList());
+    public void validateAllOrThrow(Logger logger)
+        throws CliValidationException {
+        Map<String, CliValidationException> failures = validateAll(logger);
 
         if (!failures.isEmpty()) {
-            StringBuilder message = new StringBuilder(
-                "Validation failed for models:"
-            );
-            for (ModelSchema.ValidationResult failure : failures) {
-                message
-                    .append("\n  [")
-                    .append(failure.getModelType().toUpperCase())
-                    .append("] ")
-                    .append(failure.getMessage());
+            List<String> allErrors = new ArrayList<>();
+            for (Map.Entry<
+                String,
+                CliValidationException
+            > entry : failures.entrySet()) {
+                allErrors.add(
+                    "[" +
+                        entry.getKey().toUpperCase() +
+                        "] " +
+                        entry.getValue().getMessage()
+                );
             }
-            throw new RuntimeException(message.toString());
+            throw new CliValidationException("all", allErrors);
         }
     }
 
@@ -798,7 +807,7 @@ public class ModelSchemaRegistry {
             ", available=" +
             getAvailable()
                 .stream()
-                .map(ModelSchema::getModelType)
+                .map(GenericModelSchema::getModelType)
                 .collect(Collectors.toList()) +
             '}'
         );

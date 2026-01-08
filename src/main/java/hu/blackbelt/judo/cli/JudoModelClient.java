@@ -230,9 +230,7 @@ public class JudoModelClient implements Callable<Integer> {
         boolean serverRunning =
             modelFile != null && ServerManager.isDaemonRunning(modelFile);
 
-        // Always add server and help commands
-        cmd.addSubcommand("server", new ClientServerCommand());
-        cmd.addSubcommand("help", new CommandLine.HelpCommand());
+        // Note: server and help commands are already in @Command subcommands annotation
 
         if (serverRunning) {
             // Server is running - add all model commands
@@ -423,13 +421,21 @@ public class JudoModelClient implements Callable<Integer> {
             StringBuilder command = new StringBuilder("EXEC");
             for (String arg : args) {
                 command.append(" ");
-                if (arg.contains(" ") || arg.contains("'")) {
+                // Normalize newlines - collapse to single space for protocol safety
+                // (GraphQL and other commands don't require newlines)
+                String normalizedArg = arg
+                    .replace("\r\n", " ")
+                    .replace("\n", " ")
+                    .replace("\r", " ");
+                if (
+                    normalizedArg.contains(" ") || normalizedArg.contains("'")
+                ) {
                     command
                         .append("\"")
-                        .append(arg.replace("\"", "\\\""))
+                        .append(normalizedArg.replace("\"", "\\\""))
                         .append("\"");
                 } else {
-                    command.append(arg);
+                    command.append(normalizedArg);
                 }
             }
             out.println(command);

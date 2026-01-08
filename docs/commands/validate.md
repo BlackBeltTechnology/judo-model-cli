@@ -18,12 +18,21 @@ The `validate` command runs validation rules against JUDO models to check for er
 
 | Option | Description |
 |--------|-------------|
-| `--model <MODEL>` | Model to validate (esm, psm, asm, rdbms, ui). Default: esm |
+| `--model <MODEL>` | Model(s) to validate (esm, psm, asm, rdbms, ui). Default: esm |
 | `-a, --all` | Validate all loaded models |
-| `--strict` | Fail on warnings (not just errors) |
+| `-t, --type <TYPE>` | Validation type: `epsilon`, `zeta`, or `both`. Default: epsilon |
+| `--strict` | Fail on any validation issues |
 | `-q, --quiet` | Only show summary |
 | `-v, --verbose` | Enable debug logging |
 | `-h, --help` | Show help message |
+
+## Validation Types
+
+| Type | Description |
+|------|-------------|
+| `epsilon` | Run Epsilon EVL validation rules (default) |
+| `zeta` | Run Zeta validation framework |
+| `both` | Run both Epsilon and Zeta validations |
 
 ## Examples
 

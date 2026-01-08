@@ -100,12 +100,18 @@ JUDO Model CLI - query and modify JUDO models
 
 ```bash
 # Correct: Use source model
-judo-cli -m ~/myproject/model/myproject.model graphql '{ _models }'
+judo-cli -m ~/myproject/model/myproject.model graphql '{ _models { name } }'
 
 # Output:
 {
   "data" : {
-    "_models" : [ "asm", "esm", "psm", "rdbms", "ui" ]
+    "_models" : [
+      {"name": "asm"},
+      {"name": "esm"},
+      {"name": "psm"},
+      {"name": "rdbms"},
+      {"name": "ui"}
+    ]
   }
 }
 ```
@@ -251,7 +257,7 @@ judo-cli -m ~/myproject/model/myproject.model server stop --force
 
 | Task | Command |
 |------|---------|
-| List models | `graphql '{ _models }'` |
+| List models | `graphql '{ _models { name } }'` |
 | Count entities | `graphql '{ esm { count(type: "EntityType") } }'` |
 | Simple query | `query esm EntityType --select fqn,name` |
 | Create element | `create -t EntityType --ns demo -n MyEntity` |

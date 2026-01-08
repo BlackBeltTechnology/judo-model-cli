@@ -12,74 +12,33 @@ Cross-model tracing allows you to:
 - Trace any element through the transformation chain
 - Navigate between source and target model elements
 
-## Basic Tracing
+## Trace API
 
-### Trace ESM to RDBMS
+The trace API provides three main operations:
 
-```bash
-judo-cli -m model.model graphql '{
-  trace {
-    toRdbms(fqn: "demo::entities::Person") {
-      rdbmsFqn
-      tableName
-    }
-  }
-}'
-```
+| Operation | Description |
+|-----------|-------------|
+| `chain` | Extract transformation chain from element's composite xmi:id (backward trace) |
+| `fromEsm` | Find all elements in a target model derived from an ESM element (forward trace) |
+| `forward` | Find all elements derived from a source element in any model (forward trace) |
 
-Output:
-```json
-{
-  "data": {
-    "trace": {
-      "toRdbms": {
-        "rdbmsFqn": "demo::entities::Person",
-        "tableName": "T_PERSON"
-      }
-    }
-  }
-}
-```
+## Chain Tracing (Backward)
 
-### Trace ESM to PSM
+The `chain` operation traces an element backward through the transformation pipeline using composite xmi:ids.
 
-```bash
-judo-cli -m model.model graphql '{
-  trace {
-    toPsm(fqn: "demo::entities::Person") {
-      psmFqn
-    }
-  }
-}'
-```
-
-### Trace ESM to ASM
-
-```bash
-judo-cli -m model.model graphql '{
-  trace {
-    toAsm(fqn: "demo::entities::Person") {
-      asmFqn
-      eClassName
-    }
-  }
-}'
-```
-
-## Trace Chain
-
-### Full Transformation Chain
-
-Trace an element through all transformations:
+### Basic Chain Query
 
 ```bash
 judo-cli -m model.model graphql '{
   trace {
     chain(fqn: "demo::entities::Person", modelType: "esm") {
-      esm { fqn }
-      psm { fqn }
-      asm { fqn }
-      rdbms { fqn tableName }
+      targetFqn
+      targetModelType
+      hops {
+        modelType
+        fqn
+        xmiId
+      }
     }
   }
 }'
@@ -91,106 +50,110 @@ Output:
   "data": {
     "trace": {
       "chain": {
-        "esm": {"fqn": "demo::entities::Person"},
-        "psm": {"fqn": "demo::entities::Person"},
-        "asm": {"fqn": "demo.entities.Person"},
-        "rdbms": {"fqn": "demo::entities::Person", "tableName": "T_PERSON"}
+        "targetFqn": "demo::entities::Person",
+        "targetModelType": "esm",
+        "hops": [
+          {
+            "modelType": "esm",
+            "fqn": "demo::entities::Person",
+            "xmiId": "_M-aBQArKEe602_7YsQhzNw"
+          }
+        ]
       }
     }
   }
 }
 ```
 
-## Reverse Tracing
-
-### RDBMS to ESM
-
-Find the source entity for a database table:
-
-```bash
-judo-cli -m model.model graphql '{
-  trace {
-    toEsm(fqn: "demo::entities::Person", modelType: "rdbms") {
-      esmFqn
-    }
-  }
-}'
-```
-
-### ASM to ESM
-
-```bash
-judo-cli -m model.model graphql '{
-  trace {
-    toEsm(fqn: "demo.entities.Person", modelType: "asm") {
-      esmFqn
-    }
-  }
-}'
-```
-
-## Trace Fields
-
-### Available Trace Fields
+### ChainResult Fields
 
 | Field | Description |
 |-------|-------------|
-| `fqn` | Fully Qualified Name in target model |
-| `tableName` | RDBMS table name (for RDBMS traces) |
-| `eClassName` | EClass name (for ASM traces) |
-| `sourceId` | XMI ID in source model |
-| `targetId` | XMI ID in target model |
+| `targetFqn` | FQN of the resolved element |
+| `targetModelType` | Model type of the element |
+| `targetXmiId` | XMI ID of the element |
+| `hops` | List of transformation hops |
 
-### RDBMS Trace Details
+Each hop contains:
+- `modelType` - The model type at this hop
+- `fqn` - FQN at this hop (if resolvable)
+- `xmiId` - XMI ID at this hop
+
+## Forward Tracing (fromEsm)
+
+The `fromEsm` operation finds all elements in a target model that were derived from an ESM element.
+
+### Trace ESM to RDBMS
 
 ```bash
 judo-cli -m model.model graphql '{
   trace {
-    toRdbms(fqn: "demo::entities::Person") {
-      rdbmsFqn
-      tableName
-      columns {
-        name
-        sqlName
-        sourceAttribute
+    fromEsm(fqn: "demo::entities::Person", targetModel: "rdbms") {
+      sourceFqn
+      sourceModelType
+      targetModelType
+      derivedElements {
+        fqn
+        xmiId
       }
     }
   }
 }'
 ```
 
-## Multiple Elements
-
-### Trace Multiple Entities
-
-```bash
-judo-cli -m model.model graphql '{
-  person: trace {
-    toRdbms(fqn: "demo::entities::Person") { tableName }
+Output:
+```json
+{
+  "data": {
+    "trace": {
+      "fromEsm": {
+        "sourceFqn": "demo::entities::Person",
+        "sourceModelType": "esm",
+        "targetModelType": "rdbms",
+        "derivedElements": [
+          {
+            "fqn": "demo.entities.Person",
+            "xmiId": "(asm/(psm/(esm/_M-aBQArKEe602_7YsQhzNw)/EntityType)/EntityClass)/Table"
+          },
+          {
+            "fqn": "demo.entities.Person#demo.entities.Person#_id",
+            "xmiId": "(asm/(psm/(esm/_M-aBQArKEe602_7YsQhzNw)/EntityType)/EntityClass)/TableIdField"
+          }
+        ]
+      }
+    }
   }
-  address: trace {
-    toRdbms(fqn: "demo::entities::Address") { tableName }
-  }
-  order: trace {
-    toRdbms(fqn: "demo::entities::Order") { tableName }
-  }
-}'
+}
 ```
 
-## Tracing Attributes
+### ForwardTraceResult Fields
 
-### Attribute to Column Mapping
+| Field | Description |
+|-------|-------------|
+| `sourceFqn` | FQN of the source element |
+| `sourceXmiId` | XMI ID of the source element |
+| `sourceModelType` | Model type of source (always "esm" for fromEsm) |
+| `targetModelType` | Target model being searched |
+| `derivedElements` | List of derived elements found |
+
+Each derived element contains:
+- `fqn` - FQN in the target model
+- `xmiId` - Composite XMI ID showing transformation path
+
+## General Forward Tracing
+
+The `forward` operation traces from any source model to any target model.
 
 ```bash
 judo-cli -m model.model graphql '{
   trace {
-    attributeToColumn(
-      entityFqn: "demo::entities::Person",
-      attributeName: "firstName"
-    ) {
-      tableName
-      columnName
-      sqlType
+    forward(fqn: "demo::entities::Person", sourceModel: "esm", targetModel: "psm") {
+      sourceFqn
+      targetModelType
+      derivedElements {
+        fqn
+        xmiId
+      }
     }
   }
 }'
@@ -198,62 +161,46 @@ judo-cli -m model.model graphql '{
 
 ## Use Cases
 
-### Database Schema Documentation
-
-Generate documentation mapping entities to tables:
+### Find Database Tables for Entity
 
 ```bash
 judo-cli -m model.model graphql '{
-  esm {
-    entitytypes(limit: 100) {
-      items {
-        fqn
-        name
-      }
+  trace {
+    fromEsm(fqn: "demo::entities::Person", targetModel: "rdbms") {
+      derivedElements { fqn }
     }
   }
-}' | jq -r '.data.esm.entitytypes.items[].fqn' | while read fqn; do
-  echo "=== $fqn ==="
-  judo-cli -m model.model graphql "{
-    trace { toRdbms(fqn: \"$fqn\") { tableName } }
-  }" | jq -r '.data.trace.toRdbms.tableName'
-done
+}'
 ```
 
 ### Debugging Transformations
 
-When a transformation produces unexpected results:
+When a transformation produces unexpected results, trace the element:
 
 ```bash
-# Trace the element through each step
 judo-cli -m model.model -v graphql '{
   trace {
-    chain(fqn: "demo::entities::ProblemEntity", modelType: "esm") {
-      esm { fqn }
-      psm { fqn }
-      asm { fqn }
-      rdbms { fqn tableName }
+    chain(fqn: "demo::entities::ProblemEntity", modelType: "rdbms") {
+      targetFqn
+      hops { modelType fqn xmiId }
     }
   }
 }'
 ```
 
-### Finding Related Elements
+### Understanding XMI ID Composition
 
-Find all UI pages for an entity:
+The composite xmi:id format reveals the transformation path:
 
-```bash
-judo-cli -m model.model graphql '{
-  trace {
-    toUi(fqn: "demo::entities::Person") {
-      pages {
-        fqn
-        pageType
-      }
-    }
-  }
-}'
 ```
+(asm/(psm/(esm/_M-aBQArKEe602_7YsQhzNw)/EntityType)/EntityClass)/Table
+```
+
+This reads as:
+- `esm/_M-aBQArKEe602_7YsQhzNw` - Original ESM element
+- `psm/.../EntityType` - PSM transformation produced EntityType
+- `asm/.../EntityClass` - ASM transformation produced EntityClass
+- `.../Table` - RDBMS transformation produced Table
 
 ## Trace Models
 

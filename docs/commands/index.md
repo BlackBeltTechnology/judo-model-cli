@@ -53,7 +53,7 @@ These options apply to all commands:
 
 ```bash
 # Query models
-judo-cli -m model.model graphql '{ _models }'
+judo-cli -m model.model graphql '{ _models { name } }'
 
 # Simple query
 judo-cli -m model.model query esm EntityType --select fqn,name

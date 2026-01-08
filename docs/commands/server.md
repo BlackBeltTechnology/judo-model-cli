@@ -173,7 +173,7 @@ The server starts automatically on first command:
 
 ```bash
 # First command - server starts, loads ESM (~0.5s)
-judo-cli -m model.model graphql '{ _models }'
+judo-cli -m model.model graphql '{ _models { name } }'
 
 # Subsequent commands - instant (~0.1s)
 judo-cli -m model.model graphql '{ esm { count(type: "EntityType") } }'
@@ -206,10 +206,10 @@ By default, the server stops after 15 minutes of inactivity:
 
 ```bash
 # Custom timeout (60 minutes)
-judo-cli -m model.model --idle-timeout 60 graphql '{ _models }'
+judo-cli -m model.model --idle-timeout 60 graphql '{ _models { name } }'
 
 # Disable timeout (runs indefinitely)
-judo-cli -m model.model --idle-timeout 0 graphql '{ _models }'
+judo-cli -m model.model --idle-timeout 0 graphql '{ _models { name } }'
 ```
 
 ### Session Isolation
@@ -232,7 +232,7 @@ judo-cli -m model.model server stop --force
 rm -rf ~/.judo/sessions/*
 
 # Next command will start fresh
-judo-cli -m model.model graphql '{ _models }'
+judo-cli -m model.model graphql '{ _models { name } }'
 ```
 
 ### Port Already in Use

@@ -96,13 +96,22 @@ judo-cli -m model.model query ui Page --select fqn,name
 
 ## Output Format
 
-Tab-separated values with header:
+The query command returns JSON output matching the GraphQL structure:
 
-```
-fqn                     name        createable
-demo::entities::Person  Person      true
-demo::entities::Address Address     true
-demo::entities::Order   Order       false
+```json
+{
+  "data": {
+    "esm": {
+      "entitytypes": {
+        "items": [
+          {"fqn": "demo::entities::Person", "name": "Person"},
+          {"fqn": "demo::entities::Address", "name": "Address"}
+        ],
+        "totalCount": 72
+      }
+    }
+  }
+}
 ```
 
 ## Comparison with GraphQL

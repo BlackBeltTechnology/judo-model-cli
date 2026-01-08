@@ -103,12 +103,6 @@ public class GraphqlCommand implements Callable<Integer> {
     )
     private boolean exportSchema;
 
-    @Option(
-        names = { "--introspect" },
-        description = "Run introspection query and print result"
-    )
-    private boolean introspect;
-
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Override
@@ -135,11 +129,6 @@ public class GraphqlCommand implements Callable<Integer> {
             if (exportSchema) {
                 printGraphQLSchema(schema);
                 return 0;
-            }
-
-            // Handle introspection
-            if (introspect) {
-                return runIntrospection(schema);
             }
 
             // Get the query
@@ -241,35 +230,6 @@ public class GraphqlCommand implements Callable<Integer> {
     private void printGraphQLSchema(CrossModelSchema schema) {
         SchemaPrinter printer = new SchemaPrinter();
         spec.commandLine().getOut().println(printer.print(schema.getSchema()));
-    }
-
-    /**
-     * Runs a GraphQL introspection query.
-     */
-    private int runIntrospection(CrossModelSchema schema) {
-        String introspectionQuery = """
-            {
-              __schema {
-                queryType { name }
-                mutationType { name }
-                types {
-                  name
-                  kind
-                  fields {
-                    name
-                    type {
-                      name
-                      kind
-                    }
-                  }
-                }
-              }
-            }
-            """;
-
-        String result = schema.execute(introspectionQuery);
-        spec.commandLine().getOut().println(result);
-        return 0;
     }
 
     /**

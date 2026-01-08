@@ -39,7 +39,7 @@ The `graphql` command executes GraphQL queries against loaded JUDO models. It su
 
 ```bash
 # List loaded models
-judo-cli -m model.model graphql '{ _models }'
+judo-cli -m model.model graphql '{ _models { name } }'
 
 # Count entity types
 judo-cli -m model.model graphql '{ esm { count(type: "EntityType") } }'
@@ -61,10 +61,12 @@ judo-cli -m model.model graphql '{
 
 ### Filtering with Where Clause
 
+Where clauses use nested filter objects:
+
 ```bash
 judo-cli -m model.model graphql '{
   esm {
-    entitytypes(where: {name_eq: "Person"}) {
+    entitytypes(where: {name: {eq: "Person"}}) {
       items {
         fqn
         name
@@ -77,11 +79,13 @@ judo-cli -m model.model graphql '{
 
 ### Available Where Operators
 
-- `_eq` - Exact match (e.g., `name_eq: "Person"`)
-- `_contains` - Substring match (e.g., `name_contains: "Pers"`)
-- `_startsWith` - Prefix match (e.g., `fqn_startsWith: "demo::entities"`)
-- `_gt`, `_lt` - Greater/less than for numbers
-```
+**StringFilter** (for `name`, `fqn`, etc.):
+- `eq` - Exact match: `{name: {eq: "Person"}}`
+- `contains` - Substring match: `{name: {contains: "Pers"}}`
+- `startsWith` - Prefix match: `{fqn: {startsWith: "demo::entities"}}`
+
+**BooleanFilter** (for `createable`, `updateable`, etc.):
+- `eq` - Exact match: `{createable: {eq: true}}`
 
 ### Cross-Model Queries
 
@@ -159,9 +163,19 @@ judo-cli -m model.model graphql '{
 # Trace ESM entity to RDBMS
 judo-cli -m model.model graphql '{
   trace {
-    toRdbms(fqn: "demo::entities::Person") {
-      rdbmsFqn
-      tableName
+    fromEsm(fqn: "demo::entities::Person", targetModel: "rdbms") {
+      sourceFqn
+      derivedElements { fqn xmiId }
+    }
+  }
+}'
+
+# Trace chain (backward trace)
+judo-cli -m model.model graphql '{
+  trace {
+    chain(fqn: "demo::entities::Person", modelType: "esm") {
+      targetFqn
+      hops { modelType fqn xmiId }
     }
   }
 }'

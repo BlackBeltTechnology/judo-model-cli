@@ -1,23 +1,20 @@
 package hu.blackbelt.judo.cli.graphql;
 
-import java.util.*;
-import java.util.Locale;
-
-// GraphQL
-import graphql.schema.*;
 import static graphql.Scalars.*;
 import static graphql.schema.FieldCoordinates.coordinates;
 import static graphql.schema.GraphQLFieldDefinition.newFieldDefinition;
 import static graphql.schema.GraphQLObjectType.newObject;
 
+// GraphQL
+import graphql.schema.*;
 // (No tatami dependencies - using XmiIdTracer for lightweight parsing)
 
-// CLI API
-import hu.blackbelt.judo.cli.api.ModelSchema;
-
+// CLI
+import hu.blackbelt.judo.cli.GenericModelSchema;
 // CLI Utils
 import hu.blackbelt.judo.cli.util.XmiIdTracer;
-
+import java.util.*;
+import java.util.Locale;
 // EMF
 import org.eclipse.emf.ecore.EObject;
 import org.slf4j.Logger;
@@ -51,7 +48,9 @@ import org.slf4j.LoggerFactory;
  */
 public class ModelTransformationTracer {
 
-    private static final Logger LOG = LoggerFactory.getLogger(ModelTransformationTracer.class);
+    private static final Logger LOG = LoggerFactory.getLogger(
+        ModelTransformationTracer.class
+    );
 
     // =========================================================================
     // Fields
@@ -72,7 +71,10 @@ public class ModelTransformationTracer {
      * @param schemaRegistry the registry for accessing model schemas
      */
     public ModelTransformationTracer(ModelSchemaRegistry schemaRegistry) {
-        this.schemaRegistry = Objects.requireNonNull(schemaRegistry, "schemaRegistry must not be null");
+        this.schemaRegistry = Objects.requireNonNull(
+            schemaRegistry,
+            "schemaRegistry must not be null"
+        );
     }
 
     // =========================================================================
@@ -154,160 +156,306 @@ public class ModelTransformationTracer {
      * @param codeRegistry the code registry builder to register data fetchers
      * @return the TraceQuery GraphQL object type
      */
-    public GraphQLObjectType buildTraceQueryType(GraphQLCodeRegistry.Builder codeRegistry) {
+    public GraphQLObjectType buildTraceQueryType(
+        GraphQLCodeRegistry.Builder codeRegistry
+    ) {
         GraphQLObjectType traceHopType = buildTraceHopType();
         GraphQLObjectType chainResultType = buildChainResultType(traceHopType);
         GraphQLObjectType derivedElementType = buildDerivedElementType();
-        GraphQLObjectType forwardTraceResultType = buildForwardTraceResultType(derivedElementType);
+        GraphQLObjectType forwardTraceResultType = buildForwardTraceResultType(
+            derivedElementType
+        );
 
         GraphQLObjectType.Builder builder = newObject()
-                .name("TraceQuery")
-                .description("Cross-model transformation tracing via XMI ID parsing");
+            .name("TraceQuery")
+            .description(
+                "Cross-model transformation tracing via XMI ID parsing"
+            );
 
         // chain(fqn, modelType) -> ChainResult (backward trace)
-        builder.field(newFieldDefinition()
+        builder.field(
+            newFieldDefinition()
                 .name("chain")
-                .description("Extract transformation chain from element's composite xmi:id (backward trace)")
+                .description(
+                    "Extract transformation chain from element's composite xmi:id (backward trace)"
+                )
                 .type(chainResultType)
-                .argument(GraphQLArgument.newArgument()
+                .argument(
+                    GraphQLArgument.newArgument()
                         .name("fqn")
                         .type(GraphQLNonNull.nonNull(GraphQLString))
                         .description("FQN in target model's native format")
-                        .build())
-                .argument(GraphQLArgument.newArgument()
+                        .build()
+                )
+                .argument(
+                    GraphQLArgument.newArgument()
                         .name("modelType")
                         .type(GraphQLNonNull.nonNull(GraphQLString))
                         .description("Model type (esm, psm, asm, rdbms, ui)")
-                        .build())
-                .build());
+                        .build()
+                )
+                .build()
+        );
 
         codeRegistry.dataFetcher(
-                coordinates("TraceQuery", "chain"),
-                (DataFetcher<ChainResult>) env -> {
-                    String fqn = env.getArgument("fqn");
-                    String modelType = env.getArgument("modelType");
-                    return getTransformationChain(fqn, modelType);
-                });
+            coordinates("TraceQuery", "chain"),
+            (DataFetcher<ChainResult>) env -> {
+                String fqn = env.getArgument("fqn");
+                String modelType = env.getArgument("modelType");
+                return getTransformationChain(fqn, modelType);
+            }
+        );
 
         // fromEsm(fqn, targetModel) -> ForwardTraceResult (forward trace)
-        builder.field(newFieldDefinition()
+        builder.field(
+            newFieldDefinition()
                 .name("fromEsm")
-                .description("Find all elements in a target model derived from an ESM element (forward trace)")
+                .description(
+                    "Find all elements in a target model derived from an ESM element (forward trace)"
+                )
                 .type(forwardTraceResultType)
-                .argument(GraphQLArgument.newArgument()
+                .argument(
+                    GraphQLArgument.newArgument()
                         .name("fqn")
                         .type(GraphQLNonNull.nonNull(GraphQLString))
-                        .description("FQN of the ESM element (e.g., 'demo::entities::Customer')")
-                        .build())
-                .argument(GraphQLArgument.newArgument()
+                        .description(
+                            "FQN of the ESM element (e.g., 'demo::entities::Customer')"
+                        )
+                        .build()
+                )
+                .argument(
+                    GraphQLArgument.newArgument()
                         .name("targetModel")
                         .type(GraphQLNonNull.nonNull(GraphQLString))
-                        .description("Target model to search (psm, asm, rdbms, ui)")
-                        .build())
-                .build());
+                        .description(
+                            "Target model to search (psm, asm, rdbms, ui)"
+                        )
+                        .build()
+                )
+                .build()
+        );
 
         codeRegistry.dataFetcher(
-                coordinates("TraceQuery", "fromEsm"),
-                (DataFetcher<ForwardTraceResult>) env -> {
-                    String fqn = env.getArgument("fqn");
-                    String targetModel = env.getArgument("targetModel");
-                    return getForwardTraceFromModel(fqn, "esm", targetModel);
-                });
+            coordinates("TraceQuery", "fromEsm"),
+            (DataFetcher<ForwardTraceResult>) env -> {
+                String fqn = env.getArgument("fqn");
+                String targetModel = env.getArgument("targetModel");
+                return getForwardTraceFromModel(fqn, "esm", targetModel);
+            }
+        );
 
         // forward(fqn, sourceModel, targetModel) -> ForwardTraceResult (unified forward trace)
-        builder.field(newFieldDefinition()
+        builder.field(
+            newFieldDefinition()
                 .name("forward")
-                .description("Find all elements derived from a source element in any model (forward trace)")
+                .description(
+                    "Find all elements derived from a source element in any model (forward trace)"
+                )
                 .type(forwardTraceResultType)
-                .argument(GraphQLArgument.newArgument()
+                .argument(
+                    GraphQLArgument.newArgument()
                         .name("fqn")
                         .type(GraphQLNonNull.nonNull(GraphQLString))
-                        .description("FQN of the source element in its native format")
-                        .build())
-                .argument(GraphQLArgument.newArgument()
+                        .description(
+                            "FQN of the source element in its native format"
+                        )
+                        .build()
+                )
+                .argument(
+                    GraphQLArgument.newArgument()
                         .name("sourceModel")
                         .type(GraphQLNonNull.nonNull(GraphQLString))
                         .description("Source model type (esm, psm, asm)")
-                        .build())
-                .argument(GraphQLArgument.newArgument()
+                        .build()
+                )
+                .argument(
+                    GraphQLArgument.newArgument()
                         .name("targetModel")
                         .type(GraphQLNonNull.nonNull(GraphQLString))
-                        .description("Target model to search (psm, asm, rdbms, ui)")
-                        .build())
-                .build());
+                        .description(
+                            "Target model to search (psm, asm, rdbms, ui)"
+                        )
+                        .build()
+                )
+                .build()
+        );
 
         codeRegistry.dataFetcher(
-                coordinates("TraceQuery", "forward"),
-                (DataFetcher<ForwardTraceResult>) env -> {
-                    String fqn = env.getArgument("fqn");
-                    String sourceModel = env.getArgument("sourceModel");
-                    String targetModel = env.getArgument("targetModel");
-                    return getForwardTraceFromModel(fqn, sourceModel, targetModel);
-                });
+            coordinates("TraceQuery", "forward"),
+            (DataFetcher<ForwardTraceResult>) env -> {
+                String fqn = env.getArgument("fqn");
+                String sourceModel = env.getArgument("sourceModel");
+                String targetModel = env.getArgument("targetModel");
+                return getForwardTraceFromModel(fqn, sourceModel, targetModel);
+            }
+        );
 
         return builder.build();
     }
 
     private GraphQLObjectType buildTraceHopType() {
         return newObject()
-                .name("TraceHop")
-                .description("Single step in the transformation chain")
-                .field(newFieldDefinition().name("modelType").type(GraphQLString)
-                        .description("Model type (esm, psm, asm, rdbms, ui)").build())
-                .field(newFieldDefinition().name("xmiId").type(GraphQLString)
-                        .description("Raw xmi:id (composite or simple)").build())
-                .field(newFieldDefinition().name("fqn").type(GraphQLString)
-                        .description("Resolved FQN in that model's native format (if resolvable)").build())
-                .field(newFieldDefinition().name("rule").type(GraphQLString)
-                        .description("Transformation rule that produced this element").build())
-                .build();
+            .name("TraceHop")
+            .description("Single step in the transformation chain")
+            .field(
+                newFieldDefinition()
+                    .name("modelType")
+                    .type(GraphQLString)
+                    .description("Model type (esm, psm, asm, rdbms, ui)")
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("xmiId")
+                    .type(GraphQLString)
+                    .description("Raw xmi:id (composite or simple)")
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("fqn")
+                    .type(GraphQLString)
+                    .description(
+                        "Resolved FQN in that model's native format (if resolvable)"
+                    )
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("rule")
+                    .type(GraphQLString)
+                    .description(
+                        "Transformation rule that produced this element"
+                    )
+                    .build()
+            )
+            .build();
     }
 
-    private GraphQLObjectType buildChainResultType(GraphQLObjectType traceHopType) {
+    private GraphQLObjectType buildChainResultType(
+        GraphQLObjectType traceHopType
+    ) {
         return newObject()
-                .name("ChainResult")
-                .description("Transformation chain extracted from composite xmi:id")
-                .field(newFieldDefinition().name("targetFqn").type(GraphQLString)
-                        .description("FQN of the queried element").build())
-                .field(newFieldDefinition().name("targetModelType").type(GraphQLString)
-                        .description("Model type of the queried element").build())
-                .field(newFieldDefinition().name("targetXmiId").type(GraphQLString)
-                        .description("Raw xmi:id of the queried element").build())
-                .field(newFieldDefinition().name("hops").type(GraphQLList.list(traceHopType))
-                        .description("Transformation chain from ESM (first) to target (last)").build())
-                .build();
+            .name("ChainResult")
+            .description("Transformation chain extracted from composite xmi:id")
+            .field(
+                newFieldDefinition()
+                    .name("targetFqn")
+                    .type(GraphQLString)
+                    .description("FQN of the queried element")
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("targetModelType")
+                    .type(GraphQLString)
+                    .description("Model type of the queried element")
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("targetXmiId")
+                    .type(GraphQLString)
+                    .description("Raw xmi:id of the queried element")
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("hops")
+                    .type(GraphQLList.list(traceHopType))
+                    .description(
+                        "Transformation chain from ESM (first) to target (last)"
+                    )
+                    .build()
+            )
+            .build();
     }
 
     private GraphQLObjectType buildDerivedElementType() {
         return newObject()
-                .name("DerivedElement")
-                .description("An element derived from an ESM source element")
-                .field(newFieldDefinition().name("fqn").type(GraphQLString)
-                        .description("FQN in the target model's native format").build())
-                .field(newFieldDefinition().name("xmiId").type(GraphQLString)
-                        .description("Composite xmi:id").build())
-                .field(newFieldDefinition().name("type").type(GraphQLString)
-                        .description("EClass type name (e.g., RdbmsTable, RdbmsField)").build())
-                .field(newFieldDefinition().name("rule").type(GraphQLString)
-                        .description("The final transformation rule that created this element").build())
-                .build();
+            .name("DerivedElement")
+            .description("An element derived from an ESM source element")
+            .field(
+                newFieldDefinition()
+                    .name("fqn")
+                    .type(GraphQLString)
+                    .description("FQN in the target model's native format")
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("xmiId")
+                    .type(GraphQLString)
+                    .description("Composite xmi:id")
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("type")
+                    .type(GraphQLString)
+                    .description(
+                        "EClass type name (e.g., RdbmsTable, RdbmsField)"
+                    )
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("rule")
+                    .type(GraphQLString)
+                    .description(
+                        "The final transformation rule that created this element"
+                    )
+                    .build()
+            )
+            .build();
     }
 
-    private GraphQLObjectType buildForwardTraceResultType(GraphQLObjectType derivedElementType) {
+    private GraphQLObjectType buildForwardTraceResultType(
+        GraphQLObjectType derivedElementType
+    ) {
         return newObject()
-                .name("ForwardTraceResult")
-                .description("Result of forward tracing from a source element to derived models")
-                .field(newFieldDefinition().name("sourceFqn").type(GraphQLString)
-                        .description("FQN of the source element").build())
-                .field(newFieldDefinition().name("sourceXmiId").type(GraphQLString)
-                        .description("xmi:id of the source element").build())
-                .field(newFieldDefinition().name("sourceModelType").type(GraphQLString)
-                        .description("Model type of the source element (esm, psm, asm)").build())
-                .field(newFieldDefinition().name("targetModelType").type(GraphQLString)
-                        .description("The target model that was searched").build())
-                .field(newFieldDefinition().name("derivedElements").type(GraphQLList.list(derivedElementType))
-                        .description("List of elements derived from the source").build())
-                .build();
+            .name("ForwardTraceResult")
+            .description(
+                "Result of forward tracing from a source element to derived models"
+            )
+            .field(
+                newFieldDefinition()
+                    .name("sourceFqn")
+                    .type(GraphQLString)
+                    .description("FQN of the source element")
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("sourceXmiId")
+                    .type(GraphQLString)
+                    .description("xmi:id of the source element")
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("sourceModelType")
+                    .type(GraphQLString)
+                    .description(
+                        "Model type of the source element (esm, psm, asm)"
+                    )
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("targetModelType")
+                    .type(GraphQLString)
+                    .description("The target model that was searched")
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("derivedElements")
+                    .type(GraphQLList.list(derivedElementType))
+                    .description("List of elements derived from the source")
+                    .build()
+            )
+            .build();
     }
 
     // =========================================================================
@@ -346,7 +494,9 @@ public class ModelTransformationTracer {
         String normalizedModelType = modelType.toLowerCase(Locale.ROOT);
 
         // 1. Resolve the FQN to get the EObject
-        Optional<ModelSchema> schema = schemaRegistry.get(normalizedModelType);
+        Optional<GenericModelSchema> schema = schemaRegistry.get(
+            normalizedModelType
+        );
         if (schema.isEmpty() || !schema.get().isBound()) {
             LOG.debug("Model {} not available", modelType);
             return null;
@@ -366,7 +516,9 @@ public class ModelTransformationTracer {
         }
 
         // 3. Parse the composite xmi:id to extract the chain
-        List<XmiIdTracer.TraceHop> parsedHops = XmiIdTracer.parseCompositeId(xmiId);
+        List<XmiIdTracer.TraceHop> parsedHops = XmiIdTracer.parseCompositeId(
+            xmiId
+        );
         if (parsedHops.isEmpty()) {
             LOG.debug("Could not parse xmi:id: {}", xmiId);
             return null;
@@ -379,12 +531,14 @@ public class ModelTransformationTracer {
         for (XmiIdTracer.TraceHop parsedHop : parsedHops) {
             String hopFqn = resolveHopFqn(parsedHop);
 
-            hops.add(new TraceHop(
-                parsedHop.getModelType(),
-                parsedHop.getXmiId(),
-                hopFqn,
-                parsedHop.getRule()
-            ));
+            hops.add(
+                new TraceHop(
+                    parsedHop.getModelType(),
+                    parsedHop.getXmiId(),
+                    hopFqn,
+                    parsedHop.getRule()
+                )
+            );
         }
 
         return new ChainResult(fqn, normalizedModelType, xmiId, hops);
@@ -400,13 +554,20 @@ public class ModelTransformationTracer {
      * @return the resolved FQN, or null if not resolvable
      */
     private String resolveHopFqn(XmiIdTracer.TraceHop hop) {
-        Optional<ModelSchema> hopSchema = schemaRegistry.get(hop.getModelType());
+        Optional<GenericModelSchema> hopSchema = schemaRegistry.get(
+            hop.getModelType()
+        );
         if (hopSchema.isEmpty() || !hopSchema.get().isBound()) {
-            LOG.debug("Model {} not available for hop resolution", hop.getModelType());
+            LOG.debug(
+                "Model {} not available for hop resolution",
+                hop.getModelType()
+            );
             return null;
         }
 
-        org.eclipse.emf.ecore.resource.Resource resource = hopSchema.get().getResource();
+        org.eclipse.emf.ecore.resource.Resource resource = hopSchema
+            .get()
+            .getResource();
         if (resource == null) {
             LOG.debug("No resource available for model {}", hop.getModelType());
             return null;
@@ -415,7 +576,11 @@ public class ModelTransformationTracer {
         // EMF's getEObject uses internal ID index - O(1) lookup
         EObject hopElement = resource.getEObject(hop.getXmiId());
         if (hopElement == null) {
-            LOG.debug("Could not find element with xmi:id {} in model {}", hop.getXmiId(), hop.getModelType());
+            LOG.debug(
+                "Could not find element with xmi:id {} in model {}",
+                hop.getXmiId(),
+                hop.getModelType()
+            );
             return null;
         }
 
@@ -438,10 +603,10 @@ public class ModelTransformationTracer {
      * <pre>{@code
      * // Query: forward(fqn: "rackinspect::entities::Country", sourceModel: "esm", targetModel: "rdbms")
      * // Returns all RDBMS elements (tables, fields, join tables) derived from ESM Country entity
-     * 
+     *
      * // Query: forward(fqn: "rackinspect::entities::Country", sourceModel: "psm", targetModel: "rdbms")
      * // Returns all RDBMS elements derived from PSM Country entity
-     * 
+     *
      * // Query: forward(fqn: "rackinspect.entities.Country", sourceModel: "asm", targetModel: "rdbms")
      * // Returns all RDBMS elements derived from ASM Country class
      * }</pre>
@@ -451,12 +616,18 @@ public class ModelTransformationTracer {
      * @param targetModel the target model to search (psm, asm, rdbms, ui)
      * @return ForwardTraceResult with all derived elements, or null if source not found
      */
-    private ForwardTraceResult getForwardTraceFromModel(String fqn, String sourceModel, String targetModel) {
+    private ForwardTraceResult getForwardTraceFromModel(
+        String fqn,
+        String sourceModel,
+        String targetModel
+    ) {
         String normalizedSource = sourceModel.toLowerCase(Locale.ROOT);
         String normalizedTarget = targetModel.toLowerCase(Locale.ROOT);
 
         // 1. Resolve the source FQN to get the source element's xmi:id
-        Optional<ModelSchema> sourceSchema = schemaRegistry.get(normalizedSource);
+        Optional<GenericModelSchema> sourceSchema = schemaRegistry.get(
+            normalizedSource
+        );
         if (sourceSchema.isEmpty() || !sourceSchema.get().isBound()) {
             LOG.debug("Source model {} not available", sourceModel);
             return null;
@@ -464,24 +635,35 @@ public class ModelTransformationTracer {
 
         Optional<EObject> sourceElement = sourceSchema.get().resolve(fqn);
         if (sourceElement.isEmpty()) {
-            LOG.debug("Could not resolve FQN {} in source model {}", fqn, sourceModel);
+            LOG.debug(
+                "Could not resolve FQN {} in source model {}",
+                fqn,
+                sourceModel
+            );
             return null;
         }
 
-        String sourceXmiId = sourceElement.get().eResource().getURIFragment(sourceElement.get());
+        String sourceXmiId = sourceElement
+            .get()
+            .eResource()
+            .getURIFragment(sourceElement.get());
         if (sourceXmiId == null || sourceXmiId.isEmpty()) {
             LOG.debug("Could not get xmi:id for source element");
             return null;
         }
 
         // 2. Get the target model's resource
-        Optional<ModelSchema> targetSchema = schemaRegistry.get(normalizedTarget);
+        Optional<GenericModelSchema> targetSchema = schemaRegistry.get(
+            normalizedTarget
+        );
         if (targetSchema.isEmpty() || !targetSchema.get().isBound()) {
             LOG.debug("Target model {} not available", targetModel);
             return null;
         }
 
-        org.eclipse.emf.ecore.resource.Resource targetResource = targetSchema.get().getResource();
+        org.eclipse.emf.ecore.resource.Resource targetResource = targetSchema
+            .get()
+            .getResource();
         if (targetResource == null) {
             LOG.debug("No resource available for target model {}", targetModel);
             return null;
@@ -501,27 +683,49 @@ public class ModelTransformationTracer {
             }
 
             // Extract the intermediate model's ID from the composite xmi:id
-            String extractedId = XmiIdTracer.extractIdForModel(xmiId, normalizedSource);
+            String extractedId = XmiIdTracer.extractIdForModel(
+                xmiId,
+                normalizedSource
+            );
             if (extractedId != null && extractedId.equals(sourceXmiId)) {
                 // This element is derived from our source
-                String targetFqn = targetSchema.get().getFqn(element).orElse(null);
-                
+                String targetFqn = targetSchema
+                    .get()
+                    .getFqn(element)
+                    .orElse(null);
+
                 // Skip elements without proper FQN (those that fall back to URI contain # or file paths)
                 // These are internal elements not meant to be queried directly
-                if (targetFqn == null || targetFqn.contains(".model#") || targetFqn.startsWith("file:")) {
+                if (
+                    targetFqn == null ||
+                    targetFqn.contains(".model#") ||
+                    targetFqn.startsWith("file:")
+                ) {
                     continue;
                 }
-                
+
                 String type = element.eClass().getName();
 
                 // Extract the final transformation rule from the composite ID
-                List<XmiIdTracer.TraceHop> hops = XmiIdTracer.parseCompositeId(xmiId);
-                String rule = hops.isEmpty() ? null : hops.get(hops.size() - 1).getRule();
+                List<XmiIdTracer.TraceHop> hops = XmiIdTracer.parseCompositeId(
+                    xmiId
+                );
+                String rule = hops.isEmpty()
+                    ? null
+                    : hops.get(hops.size() - 1).getRule();
 
-                derivedElements.add(new DerivedElement(targetFqn, xmiId, type, rule));
+                derivedElements.add(
+                    new DerivedElement(targetFqn, xmiId, type, rule)
+                );
             }
         }
 
-        return new ForwardTraceResult(fqn, sourceXmiId, normalizedSource, normalizedTarget, derivedElements);
+        return new ForwardTraceResult(
+            fqn,
+            sourceXmiId,
+            normalizedSource,
+            normalizedTarget,
+            derivedElements
+        );
     }
 }

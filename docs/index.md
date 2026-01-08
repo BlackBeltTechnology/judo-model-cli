@@ -51,14 +51,16 @@ Complete API documentation:
 
 | Task | Command |
 |------|---------|
-| List loaded models | `graphql '{ _models }'` |
+| List loaded models | `graphql '{ _models { name } }'` |
 | Count entity types | `graphql '{ esm { count(type: "EntityType") } }'` |
 | List entities | `query esm EntityType --select fqn,name` |
+| Filter entities | `graphql '{ esm { entitytypes(where: {name: {eq: "Person"}}) { items { fqn } } } }'` |
 | Create element | `create -t EntityType --ns demo::entities -n Customer` |
 | Update element | `update -f demo::entities::Customer --set createable=true` |
 | Delete element | `delete -f demo::entities::Customer --yes` |
 | Run transformation | `transform` |
 | Skip RDBMS | `transform --skip rdbms,keycloak,liquibase` |
+| Validate model | `validate` |
 | Save changes | `save` |
 | Discard changes | `discard --force` |
 | Check server status | `server status` |
@@ -70,7 +72,7 @@ Always use the **source ESM model** path with the `-m` flag:
 
 ```bash
 # Correct
-judo-cli -m ~/myproject/model/myproject.model graphql '{ _models }'
+judo-cli -m ~/myproject/model/myproject.model graphql '{ _models { name } }'
 
 # Incorrect (don't use generated ESM)
 judo-cli -m ~/myproject/application/model/target/.../myproject-esm.model ...

@@ -183,16 +183,30 @@ public class CreateCommand implements Callable<Integer> {
     }
 
     /**
-     * Builds the GraphQL create mutation.
+     * Builds the GraphQL create mutation using Input Container Pattern.
+     * <p>
+     * The mutation uses typed slots where the type name determines the element type:
+     * <pre>{@code
+     * mutation { create(input: { entityType: { container: "demo", name: "Person" } }) { fqn } }
+     * }</pre>
      */
     private String buildCreateMutation() {
         StringBuilder mutation = new StringBuilder();
+
+        // Convert type to camelCase slot name (EntityType -> entityType)
+        String slotName = toCamelCase(type);
+
+        mutation.append("mutation { create(input: { ");
+        mutation.append(slotName).append(": { ");
+
+        // container is the namespace FQN (required)
         mutation
-            .append("mutation { create(type: \"")
-            .append(type)
-            .append("\", input: {");
-        mutation.append("name: \"").append(name).append("\"");
-        mutation.append(", namespace: \"").append(namespace).append("\"");
+            .append("container: \"")
+            .append(escapeGraphQL(namespace))
+            .append("\"");
+
+        // name is required
+        mutation.append(", name: \"").append(escapeGraphQL(name)).append("\"");
 
         if (description != null && !description.isBlank()) {
             mutation
@@ -227,8 +241,22 @@ public class CreateCommand implements Callable<Integer> {
             }
         }
 
-        mutation.append("}) { success fqn type message } }");
+        mutation.append(" } }) { success fqn type message } }");
         return mutation.toString();
+    }
+
+    /**
+     * Converts a PascalCase type name to camelCase slot name.
+     * Example: "EntityType" -> "entityType"
+     */
+    private String toCamelCase(String pascalCase) {
+        if (pascalCase == null || pascalCase.isEmpty()) {
+            return pascalCase;
+        }
+        return (
+            Character.toLowerCase(pascalCase.charAt(0)) +
+            pascalCase.substring(1)
+        );
     }
 
     /**

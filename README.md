@@ -441,7 +441,7 @@ Copyright (c) 2018-2025 BlackBelt Technology
 - [judo-meta-esm](https://github.com/BlackBeltTechnology/judo-meta-esm) - ESM metamodel
 - [judo-meta-psm](https://github.com/BlackBeltTechnology/judo-meta-psm) - PSM metamodel
 - [judo-tatami](https://github.com/BlackBeltTechnology/judo-tatami) - Model transformations
-- [judo-model-cli-api](https://github.com/BlackBeltTechnology/judo-model-cli-api) - CLI API interfaces
+- [judo-cli-api](https://github.com/BlackBeltTechnology/judo-cli-api) - CLI API interfaces
 - [judo-zeta](https://github.com/BlackBeltTechnology/judo-zeta) - Validation framework
 
 ## Contributors

@@ -349,7 +349,7 @@ java -Xmx2g -jar judo-cli.jar -m model.model transform
 judo-cli -m model.model server stop --force
 
 # Re-run query
-judo-cli -m model.model graphql '{ _models }'
+judo-cli -m model.model graphql '{ _models { name } }'
 ```
 
 ---
