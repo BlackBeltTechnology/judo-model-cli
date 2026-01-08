@@ -907,7 +907,7 @@ judo-model-cli -m <model-path> validate --strict
 
 ```bash
 # Check loaded models
-judo-model-cli -m <model-path> graphql '{ _models }'
+judo-model-cli -m <model-path> graphql '{ _models { name loaded } }'
 
 # Large models: increase JVM heap
 JAVA_OPTS="-Xmx4g" judo-model-cli -m <model-path> ...
@@ -990,7 +990,7 @@ Observation: Crash recovery works correctly.
 ```
 Query: { esm { entityTypes: count(type: "EntityType") } }
 Result: 59 entities counted in <1s
-Query: { _models }
+Query: { _models { name loaded } }
 Result: All 5 models available: esm, psm, asm, rdbms, ui
 ```
 

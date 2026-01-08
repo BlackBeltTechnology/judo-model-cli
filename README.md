@@ -41,7 +41,7 @@ A powerful command-line interface for querying, modifying, and transforming JUDO
 
 ```bash
 # List all loaded models
-judo-cli -m ~/myproject/model/myproject.model graphql '{ _models }'
+judo-cli -m ~/myproject/model/myproject.model graphql '{ _models { name loaded } }'
 
 # Count entities in ESM
 judo-cli -m ~/myproject/model/myproject.model graphql '{ esm { count(type: "EntityType") } }'
@@ -225,7 +225,7 @@ source ~/.bashrc
 
 ```bash
 # List available models
-judo-cli -m model.model graphql '{ _models }'
+judo-cli -m model.model graphql '{ _models { name loaded } }'
 
 # Query with introspection
 judo-cli -m model.model graphql --schema > schema.graphql
@@ -387,7 +387,7 @@ judo-cli -m model.model discard --force
 
 Enable verbose output:
 ```bash
-judo-cli -m model.model -v graphql '{ _models }'
+judo-cli -m model.model -v graphql '{ _models { name loaded } }'
 ```
 
 ## CI/CD Pipeline

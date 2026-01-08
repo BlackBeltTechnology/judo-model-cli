@@ -228,9 +228,9 @@ These trace models enable bidirectional navigation.
 
 ## Troubleshooting
 
-### Trace Returns Null
+### Trace Returns Null or Empty
 
-**Problem**: `toRdbms` or other trace returns null
+**Problem**: `fromEsm` or other trace returns null or empty `derivedElements`
 
 **Causes**:
 1. Element not found in source model
@@ -241,7 +241,7 @@ These trace models enable bidirectional navigation.
 ```bash
 # Verify element exists
 judo-cli -m model.model graphql '{
-  esm { list(type: "EntityType", filter: "fqn=demo::entities::Person") { fqn } }
+  esm { resolve(fqn: "demo::entities::Person") { fqn type } }
 }'
 
 # Re-run transformation to regenerate traces

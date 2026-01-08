@@ -49,6 +49,9 @@ import picocli.CommandLine.Spec;
         "  # Query UI pages",
         "  query ui Page --select fqn,name",
         "",
+        "  # Pagination with limit and offset",
+        "  query esm EntityType --limit 10 --offset 20",
+        "",
         "Note: Derived models (PSM, ASM, RDBMS, UI) are only available after building.",
     }
 )
@@ -92,6 +95,12 @@ public class QueryCommand implements Callable<Integer> {
         description = "Maximum number of results to return"
     )
     private Integer limit;
+
+    @Option(
+        names = { "-o", "--offset" },
+        description = "Number of results to skip (for pagination)"
+    )
+    private Integer offset;
 
     @Override
     public Integer call() {
@@ -191,6 +200,15 @@ public class QueryCommand implements Callable<Integer> {
                 args.append(", ");
             }
             args.append("limit: ").append(limit);
+            hasArgs = true;
+        }
+
+        // Add offset if specified
+        if (offset != null) {
+            if (hasArgs) {
+                args.append(", ");
+            }
+            args.append("offset: ").append(offset);
             hasArgs = true;
         }
 

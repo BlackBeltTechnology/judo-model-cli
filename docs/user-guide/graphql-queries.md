@@ -369,21 +369,33 @@ judo-cli -m model.model graphql '{
 Trace elements across model transformations:
 
 ```bash
-# Trace ESM entity to RDBMS table
+# Trace ESM entity to RDBMS (forward trace)
 judo-cli -m model.model graphql '{
   trace {
-    toRdbms(fqn: "demo::entities::Person") {
-      rdbmsFqn
-      tableName
+    fromEsm(fqn: "demo::entities::Person", targetModel: "rdbms") {
+      sourceFqn
+      targetModelType
+      derivedElements { fqn type }
     }
   }
 }'
 
-# Trace ESM entity to PSM
+# Trace chain (backward trace) - extract transformation history
 judo-cli -m model.model graphql '{
   trace {
-    toPsm(fqn: "demo::entities::Person") {
-      psmFqn
+    chain(fqn: "demo.entities.Person", modelType: "rdbms") {
+      targetFqn
+      hops { modelType fqn xmiId }
+    }
+  }
+}'
+
+# Forward trace from any source model to target
+judo-cli -m model.model graphql '{
+  trace {
+    forward(fqn: "demo::entities::Person", sourceModel: "esm", targetModel: "psm") {
+      sourceFqn
+      derivedElements { fqn type }
     }
   }
 }'
