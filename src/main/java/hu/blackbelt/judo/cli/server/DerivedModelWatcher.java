@@ -76,7 +76,7 @@ public class DerivedModelWatcher implements Runnable {
         watchThread.setDaemon(true);
         watchThread.start();
 
-        LOG.info(
+        LOG.debug(
             "Started watching derived models directory: {}",
             watchedDirectory
         );

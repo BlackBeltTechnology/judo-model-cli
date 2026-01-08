@@ -128,6 +128,10 @@ public class ValidateCommand implements Callable<Integer> {
             );
             try {
                 schemaOpt.get().validate(LOG, validationType);
+                LOG.info(
+                    "{} model validation passed",
+                    normalized.toUpperCase(Locale.ROOT)
+                );
             } catch (CliValidationException e) {
                 int issueCount = e.getErrors().size();
                 totalIssues += issueCount;

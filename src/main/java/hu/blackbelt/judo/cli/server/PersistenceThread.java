@@ -128,7 +128,7 @@ public class PersistenceThread implements Runnable {
         persistenceThread.setDaemon(true);
         persistenceThread.start();
 
-        LOG.info(
+        LOG.debug(
             "Started persistence thread (interval: {}ms, dirty file: {})",
             intervalMs,
             dirtyFilePath

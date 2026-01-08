@@ -91,6 +91,10 @@ public class CrossModelSchema {
     private GraphQLInputObjectType booleanFilterType;
     private GraphQLInputObjectType intFilterType;
 
+    // Cache for GraphQL enum types built from EMF EEnums
+    private final Map<String, GraphQLEnumType> enumTypeCache =
+        new ConcurrentHashMap<>();
+
     /**
      * Optional tracer for cross-model transformation tracing.
      * When set, adds a "trace" field to the Query type.
@@ -167,6 +171,7 @@ public class CrossModelSchema {
         schema = null;
         graphQL = null;
         schemaCache.clear();
+        enumTypeCache.clear();
     }
 
     /**
@@ -803,6 +808,7 @@ public class CrossModelSchema {
     /**
      * Builds a generic element type for GraphQL output.
      */
+    @Deprecated
     private GraphQLObjectType buildGenericElementType(String modelType) {
         return newObject()
             .name(modelType.toUpperCase() + "Element")
@@ -1227,54 +1233,89 @@ public class CrossModelSchema {
     }
 
     /**
-     * Maps an EAttribute to a GraphQL type.
+     * Maps an EAttribute to a GraphQL output type.
+     * <p>
+     * Handles scalar types, enums (as proper GraphQL enum types), and many-valued attributes.
+     *
+     * @param attr the EMF attribute
+     * @return the corresponding GraphQL output type
      */
     private GraphQLOutputType mapEAttributeToGraphQLType(EAttribute attr) {
         EClassifier type = attr.getEAttributeType();
-        GraphQLScalarType scalarType;
+        GraphQLOutputType outputType;
 
-        // Map EMF types to GraphQL scalar types
+        // Map EMF types to GraphQL types
         if (
             type.getName().equals("EString") || type.getName().equals("String")
         ) {
-            scalarType = GraphQLString;
+            outputType = GraphQLString;
         } else if (
             type.getName().equals("EInt") || type.getName().equals("Integer")
         ) {
-            scalarType = GraphQLInt;
+            outputType = GraphQLInt;
         } else if (
             type.getName().equals("ELong") || type.getName().equals("Long")
         ) {
-            scalarType = GraphQLInt; // GraphQL doesn't have Long, use Int
+            outputType = GraphQLInt; // GraphQL doesn't have Long, use Int
         } else if (
             type.getName().equals("EBoolean") ||
             type.getName().equals("Boolean")
         ) {
-            scalarType = GraphQLBoolean;
+            outputType = GraphQLBoolean;
         } else if (
             type.getName().equals("EFloat") || type.getName().equals("Float")
         ) {
-            scalarType = GraphQLFloat;
+            outputType = GraphQLFloat;
         } else if (
             type.getName().equals("EDouble") || type.getName().equals("Double")
         ) {
-            scalarType = GraphQLFloat;
+            outputType = GraphQLFloat;
+        } else if (type instanceof EEnum) {
+            // Build or retrieve cached GraphQL enum type
+            outputType = buildGraphQLEnumType((EEnum) type);
         } else if (
             type.getInstanceClass() != null && type.getInstanceClass().isEnum()
         ) {
-            // Enums are mapped to String
-            scalarType = GraphQLString;
+            // Java enum without EEnum - map to String
+            outputType = GraphQLString;
         } else {
             // Default to String for unknown types
-            scalarType = GraphQLString;
+            outputType = GraphQLString;
         }
 
         // Wrap in list if many-valued
         if (attr.isMany()) {
-            return GraphQLList.list(scalarType);
+            return GraphQLList.list(outputType);
         }
 
-        return scalarType;
+        return outputType;
+    }
+
+    /**
+     * Builds a GraphQL enum type from an EMF EEnum, using cache to avoid duplicates.
+     *
+     * @param eEnum the EMF enum
+     * @return the GraphQL enum type
+     */
+    private GraphQLEnumType buildGraphQLEnumType(EEnum eEnum) {
+        String enumName = eEnum.getName();
+
+        return enumTypeCache.computeIfAbsent(enumName, name -> {
+            GraphQLEnumType.Builder builder = GraphQLEnumType.newEnum()
+                .name(name)
+                .description("Enum type: " + name);
+
+            // Name, value, descirption
+            for (EEnumLiteral literal : eEnum.getELiterals()) {
+                builder.value(
+                    literal.getName(),
+                    literal.getName(),
+                    literal.getName()
+                );
+            }
+
+            return builder.build();
+        });
     }
 
     /**
@@ -1299,6 +1340,10 @@ public class CrossModelSchema {
      * <pre>
      * { entityTypes(where: { name: { contains: "Customer" }, fqn: { startsWith: "demo" } }) { ... } }
      * </pre>
+     * <p>
+     * Includes filters for all structural features that appear in the query type:
+     * - All non-derived, non-transient attributes (strings, booleans, integers, enums)
+     * - All non-containment, non-derived references (as FQN strings)
      */
     private GraphQLInputObjectType buildWhereInputType(
         String modelType,
@@ -1321,14 +1366,28 @@ public class CrossModelSchema {
                 .build()
         );
 
+        // Add type filter using StringFilter (always present in query type)
+        builder.field(
+            newInputObjectField()
+                .name("type")
+                .description("Filter by element type name")
+                .type(stringFilterType)
+                .build()
+        );
+
         // Add filters for all attributes using appropriate filter types
         for (EAttribute attr : eClass.getEAllAttributes()) {
-            if (attr.isDerived() || attr.isTransient() || attr.isMany()) {
+            if (attr.isDerived() || attr.isTransient()) {
                 continue;
             }
 
             EClassifier type = attr.getEAttributeType();
             String attrName = attr.getName();
+
+            // For many-valued attributes, filter checks if list contains matching value
+            String description = attr.isMany()
+                ? "Filter by " + attrName + " (matches if list contains value)"
+                : "Filter by " + attrName;
 
             if (
                 type.getName().equals("EString") ||
@@ -1337,7 +1396,7 @@ public class CrossModelSchema {
                 builder.field(
                     newInputObjectField()
                         .name(attrName)
-                        .description("Filter by " + attrName)
+                        .description(description)
                         .type(stringFilterType)
                         .build()
                 );
@@ -1348,7 +1407,7 @@ public class CrossModelSchema {
                 builder.field(
                     newInputObjectField()
                         .name(attrName)
-                        .description("Filter by " + attrName)
+                        .description(description)
                         .type(booleanFilterType)
                         .build()
                 );
@@ -1361,11 +1420,75 @@ public class CrossModelSchema {
                 builder.field(
                     newInputObjectField()
                         .name(attrName)
-                        .description("Filter by " + attrName)
+                        .description(description)
                         .type(intFilterType)
                         .build()
                 );
+            } else if (
+                type.getName().equals("EFloat") ||
+                type.getName().equals("Float") ||
+                type.getName().equals("EDouble") ||
+                type.getName().equals("Double")
+            ) {
+                // Use int filter for numeric comparisons (GraphQL has no separate float filter)
+                builder.field(
+                    newInputObjectField()
+                        .name(attrName)
+                        .description(description)
+                        .type(intFilterType)
+                        .build()
+                );
+            } else if (
+                type.getInstanceClass() != null &&
+                type.getInstanceClass().isEnum()
+            ) {
+                // Enums are mapped to String in queries, use StringFilter
+                String enumDescription = attr.isMany()
+                    ? "Filter by " +
+                      attrName +
+                      " (enum, matches if list contains value)"
+                    : "Filter by " + attrName + " (enum value)";
+                builder.field(
+                    newInputObjectField()
+                        .name(attrName)
+                        .description(enumDescription)
+                        .type(stringFilterType)
+                        .build()
+                );
+            } else {
+                // Default: treat unknown types as strings (same as buildTypeFromEClass)
+                builder.field(
+                    newInputObjectField()
+                        .name(attrName)
+                        .description(description)
+                        .type(stringFilterType)
+                        .build()
+                );
             }
+        }
+
+        // Add filters for all references (serialized as FQN strings)
+        for (EReference ref : eClass.getEAllReferences()) {
+            if (ref.isContainment() || ref.isDerived() || ref.isTransient()) {
+                continue;
+            }
+
+            String refName = ref.getName();
+
+            // For many-valued references, filter checks if list contains matching FQN
+            String description = ref.isMany()
+                ? "Filter by " +
+                  refName +
+                  " reference (matches if list contains FQN)"
+                : "Filter by " + refName + " reference (FQN)";
+
+            builder.field(
+                newInputObjectField()
+                    .name(refName)
+                    .description(description)
+                    .type(stringFilterType)
+                    .build()
+            );
         }
 
         return builder.build();
@@ -1419,6 +1542,9 @@ public class CrossModelSchema {
     /**
      * Checks if a value matches all operators in a nested filter.
      * <p>
+     * For single values, checks the value directly.
+     * For list values (many-valued attributes/references), checks if ANY element matches.
+     * <p>
      * Supports operators:
      * <ul>
      *   <li>eq - equals</li>
@@ -1430,7 +1556,7 @@ public class CrossModelSchema {
      *   <li>lte - less than or equal</li>
      * </ul>
      *
-     * @param value  the item value to check
+     * @param value  the item value to check (can be single value or List)
      * @param filter the filter map with operators
      * @return true if all operators match
      */
@@ -1443,6 +1569,30 @@ public class CrossModelSchema {
             return true;
         }
 
+        // Handle list values: check if ANY element in the list matches ALL operators
+        if (value instanceof List) {
+            List<?> listValue = (List<?>) value;
+            if (listValue.isEmpty()) {
+                // Empty list only matches if filter is looking for null/empty
+                return false;
+            }
+            // Return true if any element in the list matches all filter operators
+            return listValue
+                .stream()
+                .anyMatch(element -> matchesSingleValue(element, filter));
+        }
+
+        // Single value: check directly
+        return matchesSingleValue(value, filter);
+    }
+
+    /**
+     * Checks if a single value matches all operators in a filter.
+     */
+    private boolean matchesSingleValue(
+        Object value,
+        Map<String, Object> filter
+    ) {
         for (Map.Entry<String, Object> entry : filter.entrySet()) {
             String op = entry.getKey();
             Object expected = entry.getValue();

@@ -277,7 +277,7 @@ public class JudoModelServer implements Callable<Integer> {
             clientExecutor = Executors.newFixedThreadPool(MAX_CLIENTS);
 
             running.set(true);
-            LOG.info("Server listening on port {}", actualPort);
+            LOG.debug("Server listening on port {}", actualPort);
 
             // Main loop
             while (running.get() && !shuttingDown.get()) {
@@ -612,7 +612,7 @@ public class JudoModelServer implements Callable<Integer> {
         setupTracer();
 
         long elapsed = System.currentTimeMillis() - startTime;
-        LOG.info(
+        LOG.debug(
             "Model loaded in {}s",
             String.format("%.1f", elapsed / 1000.0)
         );
@@ -656,7 +656,7 @@ public class JudoModelServer implements Callable<Integer> {
             // Always set the tracer so the 'trace' field exists in the schema
             // Traces will be loaded on demand when first queried
             crossModelSchema.setTracer(tracer);
-            LOG.info(
+            LOG.debug(
                 "Transformation tracer configured (traces will load on first query)"
             );
         } catch (Exception e) {

@@ -102,7 +102,7 @@ public class FileWatcher implements Runnable {
         watchThread.setDaemon(true);
         watchThread.start();
 
-        LOG.info("Started watching file: {}", watchedFile);
+        LOG.debug("Started watching file: {}", watchedFile);
     }
 
     /**
