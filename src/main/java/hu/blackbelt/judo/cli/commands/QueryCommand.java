@@ -33,6 +33,18 @@ import picocli.CommandLine.Spec;
         "  rdbms  - Database schema model (derived)",
         "  ui     - User Interface model (derived)",
         "",
+        "Filter Operators:",
+        "  field=value           Exact match (eq)",
+        "  field.eq=value        Exact match",
+        "  field.contains=value  Contains substring",
+        "  field.startsWith=val  Starts with prefix",
+        "  field.endsWith=val    Ends with suffix",
+        "  field.regex=pattern   Matches regex",
+        "  field.icontains=val   Contains (case-insensitive)",
+        "  field.istartsWith=val Starts with (case-insensitive)",
+        "  field.iendsWith=val   Ends with (case-insensitive)",
+        "  field.iregex=pattern  Regex (case-insensitive)",
+        "",
         "Examples:",
         "  # List all entity types in ESM",
         "  query esm EntityType",
@@ -40,14 +52,17 @@ import picocli.CommandLine.Spec;
         "  # Select specific fields",
         "  query esm EntityType --select fqn,name,createable",
         "",
-        "  # Filter by attribute",
+        "  # Filter by exact match",
         "  query esm EntityType --where name=Person",
+        "",
+        "  # Filter with operators",
+        "  query esm EntityType --where name.endsWith=Type",
+        "  query esm EntityType --where name.contains=Address",
+        "  query esm EntityType --where \"name.regex=^User.*\"",
+        "  query esm DataMember --where \"name.icontains=id,required=true\"",
         "",
         "  # Query RDBMS tables",
         "  query rdbms RdbmsTable --select fqn,sqlName",
-        "",
-        "  # Query UI pages",
-        "  query ui Page --select fqn,name",
         "",
         "  # Pagination with limit and offset",
         "  query esm EntityType --limit 10 --offset 20",
@@ -174,7 +189,7 @@ public class QueryCommand implements Callable<Integer> {
 
         // Use type-specific field which supports where input and limit
         // Field name is lowercase plural of type name (e.g., EntityType -> entitytypes)
-        String fieldName = type.toLowerCase() + "s";
+        String fieldName = pluralize(type.toLowerCase());
         graphql.append(fieldName);
 
         // Build arguments
@@ -222,7 +237,7 @@ public class QueryCommand implements Callable<Integer> {
         if (selectFields != null && !selectFields.isEmpty()) {
             graphql.append(String.join(" ", selectFields));
         } else {
-            graphql.append("fqn type name");
+            graphql.append("fqn _type name");
         }
 
         graphql.append(" } totalCount }");
@@ -233,25 +248,89 @@ public class QueryCommand implements Callable<Integer> {
     }
 
     /**
+     * Supported filter operators for the --where syntax.
+     */
+    private static final java.util.Set<String> FILTER_OPERATORS = java.util.Set.of(
+        "eq", "contains", "startsWith", "endsWith", "regex",
+        "icontains", "istartsWith", "iendsWith", "iregex",
+        "gt", "gte", "lt", "lte"
+    );
+
+    /**
      * Formats a where condition using nested filter syntax.
      * <p>
-     * Converts key=value to: key: { eq: value }
+     * Supports two formats:
+     * <ul>
+     *   <li>key=value → key: { eq: value }</li>
+     *   <li>key.operator=value → key: { operator: value }</li>
+     * </ul>
      * <p>
      * Handles booleans and numbers without quotes, strings with quotes.
      */
     private String formatWhereCondition(String key, String value) {
+        // Check if key contains an operator (field.operator format)
+        String field = key;
+        String operator = "eq";
+
+        int dotIndex = key.lastIndexOf('.');
+        if (dotIndex > 0 && dotIndex < key.length() - 1) {
+            String possibleOperator = key.substring(dotIndex + 1);
+            if (FILTER_OPERATORS.contains(possibleOperator)) {
+                field = key.substring(0, dotIndex);
+                operator = possibleOperator;
+            }
+        }
+
         // Boolean values (true/false) should not be quoted
         if ("true".equalsIgnoreCase(value) || "false".equalsIgnoreCase(value)) {
-            return key + ": { eq: " + value.toLowerCase() + " }";
+            return field + ": { " + operator + ": " + value.toLowerCase() + " }";
         }
-        // Numeric values should not be quoted
-        try {
-            Double.parseDouble(value);
-            return key + ": { eq: " + value + " }";
-        } catch (NumberFormatException e) {
-            // String values need quotes
-            return key + ": { eq: \"" + escapeGraphQL(value) + "\" }";
+        // Numeric values should not be quoted (only for numeric operators or eq)
+        if (operator.equals("eq") || operator.equals("gt") || operator.equals("gte")
+            || operator.equals("lt") || operator.equals("lte")) {
+            try {
+                Double.parseDouble(value);
+                return field + ": { " + operator + ": " + value + " }";
+            } catch (NumberFormatException e) {
+                // Fall through to string handling
+            }
         }
+        // String values need quotes
+        return field + ": { " + operator + ": \"" + escapeGraphQL(value) + "\" }";
+    }
+
+    /**
+     * Pluralizes a word following standard English rules.
+     * Handles words ending in s, ss, sh, ch, x, z by adding "es".
+     *
+     * @param word the singular word to pluralize
+     * @return the pluralized form
+     */
+    private String pluralize(String word) {
+        if (word == null || word.isEmpty()) {
+            return word;
+        }
+        // Words ending in s, ss, sh, ch, x, z get "es"
+        if (word.endsWith("s") || word.endsWith("sh") || word.endsWith("ch")
+                || word.endsWith("x") || word.endsWith("z")) {
+            return word + "es";
+        }
+        // Words ending in consonant + y: change y to ies
+        if (word.endsWith("y") && word.length() > 1) {
+            char beforeY = word.charAt(word.length() - 2);
+            if (!isVowel(beforeY)) {
+                return word.substring(0, word.length() - 1) + "ies";
+            }
+        }
+        // Default: add s
+        return word + "s";
+    }
+
+    /**
+     * Checks if a character is a vowel.
+     */
+    private boolean isVowel(char c) {
+        return "aeiouAEIOU".indexOf(c) >= 0;
     }
 
     /**

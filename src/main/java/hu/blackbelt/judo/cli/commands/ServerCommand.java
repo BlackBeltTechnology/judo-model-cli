@@ -87,12 +87,24 @@ public class ServerCommand implements Callable<Integer> {
                 ? registry.getLoadingStatus()
                 : Map.of();
 
+            // Get overall model loading state
+            boolean modelsLoading = server.isModelsLoading();
+            boolean modelsReady = server.isModelsReady();
+            Throwable modelError = server.getModelLoadError();
+            String modelState = modelError != null ? "error" :
+                               modelsLoading ? "loading" :
+                               modelsReady ? "ready" : "initializing";
+
             if (jsonOutput) {
                 ObjectNode json = objectMapper.createObjectNode();
                 json.put("running", true);
                 json.put("port", server.getPort());
                 json.put("modelPath", server.getModelPath().toString());
                 json.put("isDirty", hasUnsavedChanges);
+                json.put("modelState", modelState);
+                if (modelError != null) {
+                    json.put("modelError", modelError.getMessage());
+                }
                 if (persistence != null) {
                     json.put(
                         "dirtyFilePath",
@@ -118,6 +130,10 @@ public class ServerCommand implements Callable<Integer> {
                 LOG.info("Running:      true");
                 LOG.info("Port:         {}", server.getPort());
                 LOG.info("Model Path:   {}", server.getModelPath());
+                LOG.info("Model State:  {}", modelState);
+                if (modelError != null) {
+                    LOG.info("Model Error:  {}", modelError.getMessage());
+                }
                 LOG.info("");
                 LOG.info(
                     "Unsaved Changes: {}",

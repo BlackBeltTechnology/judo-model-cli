@@ -14,87 +14,33 @@ Cross-model tracing allows you to:
 
 ## Trace API
 
-The trace API provides three main operations:
+The trace API provides two main operations:
 
 | Operation | Description |
 |-----------|-------------|
-| `chain` | Extract transformation chain from element's composite xmi:id (backward trace) |
-| `fromEsm` | Find all elements in a target model derived from an ESM element (forward trace) |
-| `forward` | Find all elements derived from a source element in any model (forward trace) |
+| `forward` | Find all elements derived from a source element in a target model |
+| `backward` | Extract transformation chain from element's composite xmi:id |
 
-## Chain Tracing (Backward)
+## Forward Tracing
 
-The `chain` operation traces an element backward through the transformation pipeline using composite xmi:ids.
+The `forward` operation finds all elements in a target model that were derived from a source element.
 
-### Basic Chain Query
-
-```bash
-judo-cli -m model.model graphql '{
-  trace {
-    chain(fqn: "demo::entities::Person", modelType: "esm") {
-      targetFqn
-      targetModelType
-      hops {
-        modelType
-        fqn
-        xmiId
-      }
-    }
-  }
-}'
-```
-
-Output:
-```json
-{
-  "data": {
-    "trace": {
-      "chain": {
-        "targetFqn": "demo::entities::Person",
-        "targetModelType": "esm",
-        "hops": [
-          {
-            "modelType": "esm",
-            "fqn": "demo::entities::Person",
-            "xmiId": "_M-aBQArKEe602_7YsQhzNw"
-          }
-        ]
-      }
-    }
-  }
-}
-```
-
-### ChainResult Fields
-
-| Field | Description |
-|-------|-------------|
-| `targetFqn` | FQN of the resolved element |
-| `targetModelType` | Model type of the element |
-| `targetXmiId` | XMI ID of the element |
-| `hops` | List of transformation hops |
-
-Each hop contains:
-- `modelType` - The model type at this hop
-- `fqn` - FQN at this hop (if resolvable)
-- `xmiId` - XMI ID at this hop
-
-## Forward Tracing (fromEsm)
-
-The `fromEsm` operation finds all elements in a target model that were derived from an ESM element.
-
-### Trace ESM to RDBMS
+### Basic Forward Query
 
 ```bash
 judo-cli -m model.model graphql '{
   trace {
-    fromEsm(fqn: "demo::entities::Person", targetModel: "rdbms") {
+    forward(fqn: "demo::entities::Person", sourceModel: "esm", targetModel: "psm") {
       sourceFqn
       sourceModelType
       targetModelType
       derivedElements {
         fqn
-        xmiId
+        element {
+          fqn
+          _type
+          modelType
+        }
       }
     }
   }
@@ -106,18 +52,26 @@ Output:
 {
   "data": {
     "trace": {
-      "fromEsm": {
+      "forward": {
         "sourceFqn": "demo::entities::Person",
         "sourceModelType": "esm",
-        "targetModelType": "rdbms",
+        "targetModelType": "psm",
         "derivedElements": [
           {
-            "fqn": "demo.entities.Person",
-            "xmiId": "(asm/(psm/(esm/_M-aBQArKEe602_7YsQhzNw)/EntityType)/EntityClass)/Table"
+            "fqn": "demo::entities::Person",
+            "element": {
+              "fqn": "demo::entities::Person",
+              "_type": "EntityType",
+              "modelType": "psm"
+            }
           },
           {
-            "fqn": "demo.entities.Person#demo.entities.Person#_id",
-            "xmiId": "(asm/(psm/(esm/_M-aBQArKEe602_7YsQhzNw)/EntityType)/EntityClass)/TableIdField"
+            "fqn": "demo::entities::Person._refreshInstance...",
+            "element": {
+              "fqn": "demo::entities::Person._refreshInstance...",
+              "_type": "BoundOperation",
+              "modelType": "psm"
+            }
           }
         ]
       }
@@ -132,32 +86,84 @@ Output:
 |-------|-------------|
 | `sourceFqn` | FQN of the source element |
 | `sourceXmiId` | XMI ID of the source element |
-| `sourceModelType` | Model type of source (always "esm" for fromEsm) |
+| `sourceModelType` | Model type of source |
 | `targetModelType` | Target model being searched |
 | `derivedElements` | List of derived elements found |
 
 Each derived element contains:
 - `fqn` - FQN in the target model
 - `xmiId` - Composite XMI ID showing transformation path
+- `element` - Resolved element with full details (see below)
 
-## General Forward Tracing
+### Element Field
 
-The `forward` operation traces from any source model to any target model.
+The `element` field provides detailed information about each derived element:
+
+| Field | Description |
+|-------|-------------|
+| `fqn` | Fully qualified name of the element |
+| `_type` | EClass type name (e.g., "EntityType", "BoundOperation") |
+| `modelType` | Model this element belongs to (esm, psm, asm, rdbms, ui) |
 
 ```bash
+# Get derived elements with full type information
 judo-cli -m model.model graphql '{
   trace {
-    forward(fqn: "demo::entities::Person", sourceModel: "esm", targetModel: "psm") {
-      sourceFqn
-      targetModelType
+    forward(fqn: "demo::entities::User", sourceModel: "esm", targetModel: "psm") {
       derivedElements {
         fqn
-        xmiId
+        element {
+          fqn
+          _type
+          modelType
+        }
       }
     }
   }
 }'
 ```
+
+## Backward Tracing
+
+The `backward` operation traces an element backward through the transformation pipeline using composite xmi:ids.
+
+### Basic Backward Query
+
+```bash
+judo-cli -m model.model graphql '{
+  trace {
+    backward(fqn: "demo::entities::Person", sourceModel: "rdbms", targetModel: "esm") {
+      targetFqn
+      targetModelType
+      hops {
+        modelType
+        fqn
+        xmiId
+        element {
+          fqn
+          _type
+          modelType
+        }
+      }
+    }
+  }
+}'
+```
+
+### BackwardTraceResult Fields
+
+| Field | Description |
+|-------|-------------|
+| `targetFqn` | FQN of the resolved element |
+| `targetModelType` | Model type of the element |
+| `targetXmiId` | XMI ID of the element |
+| `hops` | List of transformation hops |
+
+Each hop contains:
+- `modelType` - The model type at this hop
+- `fqn` - FQN at this hop (if resolvable)
+- `xmiId` - XMI ID at this hop
+- `element` - Resolved element with fqn, _type, modelType
 
 ## Use Cases
 
@@ -166,8 +172,29 @@ judo-cli -m model.model graphql '{
 ```bash
 judo-cli -m model.model graphql '{
   trace {
-    fromEsm(fqn: "demo::entities::Person", targetModel: "rdbms") {
-      derivedElements { fqn }
+    forward(fqn: "demo::entities::Person", sourceModel: "esm", targetModel: "rdbms") {
+      derivedElements {
+        fqn
+        element { _type }
+      }
+    }
+  }
+}'
+```
+
+### Find PSM Operations for ESM Entity
+
+```bash
+judo-cli -m model.model graphql '{
+  trace {
+    forward(fqn: "demo::entities::User", sourceModel: "esm", targetModel: "psm") {
+      derivedElements {
+        element {
+          fqn
+          _type
+          modelType
+        }
+      }
     }
   }
 }'
@@ -180,9 +207,13 @@ When a transformation produces unexpected results, trace the element:
 ```bash
 judo-cli -m model.model -v graphql '{
   trace {
-    chain(fqn: "demo::entities::ProblemEntity", modelType: "rdbms") {
+    backward(fqn: "demo::entities::ProblemEntity", sourceModel: "rdbms", targetModel: "esm") {
       targetFqn
-      hops { modelType fqn xmiId }
+      hops {
+        modelType
+        fqn
+        xmiId
+      }
     }
   }
 }'
@@ -230,12 +261,13 @@ These trace models enable bidirectional navigation.
 
 ### Trace Returns Null or Empty
 
-**Problem**: `fromEsm` or other trace returns null or empty `derivedElements`
+**Problem**: `forward` or `backward` returns null or empty `derivedElements`
 
 **Causes**:
 1. Element not found in source model
 2. Trace models not generated
 3. Element excluded from transformation
+4. Target model not loaded (loads on first query)
 
 **Solution**:
 ```bash
@@ -243,6 +275,9 @@ These trace models enable bidirectional navigation.
 judo-cli -m model.model graphql '{
   esm { resolve(fqn: "demo::entities::Person") { fqn type } }
 }'
+
+# Ensure target model is loaded first
+judo-cli -m model.model graphql '{ psm { entitytypes { totalCount } } }'
 
 # Re-run transformation to regenerate traces
 judo-cli -m model.model transform

@@ -58,6 +58,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -87,7 +89,7 @@ import picocli.CommandLine.ScopeType;
 @Command(
     name = "judo",
     mixinStandardHelpOptions = true,
-    version = "1.0.0",
+    version = "1.1.0",
     description = "JUDO Model CLI - unified interface for model operations",
     subcommands = {
         QueryCommand.class,
@@ -195,6 +197,11 @@ public class JudoModelServer implements Callable<Integer> {
     private final AtomicBoolean shuttingDown = new AtomicBoolean(false);
     private volatile long lastActivityTime = System.currentTimeMillis();
 
+    // Model loading synchronization (eager socket, lazy models)
+    private final CountDownLatch modelsReady = new CountDownLatch(1);
+    private final AtomicBoolean modelsLoading = new AtomicBoolean(false);
+    private volatile Throwable modelLoadError = null;
+
     // Model state
     private final ModelSchemaRegistry modelSchemaRegistry =
         new ModelSchemaRegistry();
@@ -259,19 +266,14 @@ public class JudoModelServer implements Callable<Integer> {
             ).setLevel(getLogLevel());
             LOG.info("Starting JUDO Model Server for: {}", modelPath);
 
-            // Load models
-            loadModels();
-
-            // Start server socket
+            // EAGER SOCKET: Start server socket BEFORE loading models
+            // This allows clients to connect immediately
             serverSocket = new ServerSocket(0); // Auto-select port
             serverSocket.setSoTimeout(ACCEPT_TIMEOUT_MS);
             actualPort = serverSocket.getLocalPort();
 
-            // Write session files
+            // Write session files immediately so clients can discover us
             writeSessionFiles();
-
-            // Start daemon components
-            startDaemonComponents();
 
             // Start client executor
             clientExecutor = Executors.newFixedThreadPool(MAX_CLIENTS);
@@ -279,7 +281,27 @@ public class JudoModelServer implements Callable<Integer> {
             running.set(true);
             LOG.debug("Server listening on port {}", actualPort);
 
-            // Main loop
+            // LAZY MODELS: Load models in background thread
+            // Commands will wait for modelsReady latch before executing
+            modelsLoading.set(true);
+            CompletableFuture.runAsync(() -> {
+                try {
+                    loadModels();
+                    // Start daemon components after models are loaded
+                    startDaemonComponents();
+                    modelsReady.countDown();
+                    LOG.debug("Models loaded, server ready for commands");
+                } catch (Throwable t) {
+                    modelLoadError = t;
+                    modelsReady.countDown(); // Unblock waiting commands
+                    LOG.error("Failed to load models: {}", t.getMessage());
+                    LOG.debug("Model load error:", t);
+                } finally {
+                    modelsLoading.set(false);
+                }
+            });
+
+            // Main loop - accept connections immediately
             while (running.get() && !shuttingDown.get()) {
                 try {
                     Socket clientSocket = serverSocket.accept();
@@ -368,6 +390,20 @@ public class JudoModelServer implements Callable<Integer> {
     }
 
     /**
+     * Checks if a command requires models to be loaded.
+     * Commands like 'server status', '--help' can run without waiting for models.
+     */
+    private boolean requiresModels(String[] args) {
+        if (args == null || args.length == 0) {
+            return false;
+        }
+        String firstArg = args[0];
+        // These commands don't need models
+        return !java.util.Set.of("server", "--help", "-h", "-V", "--version", "help")
+            .contains(firstArg);
+    }
+
+    /**
      * Executes a Picocli command.
      * All output goes to the same stream. Use --quiet to suppress logs for piping.
      *
@@ -415,6 +451,23 @@ public class JudoModelServer implements Callable<Integer> {
                 true,
                 StandardCharsets.UTF_8
             );
+
+            // Wait for models if this command needs them
+            if (requiresModels(args)) {
+                try {
+                    modelsReady.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    LOG.error("Interrupted while waiting for models to load");
+                    return 1;
+                }
+
+                // Check if model loading failed
+                if (modelLoadError != null) {
+                    LOG.error("Models failed to load: {}", modelLoadError.getMessage());
+                    return 1;
+                }
+            }
 
             // Create CommandLine with all output to same stream
             CommandLine cmd = new CommandLine(this)
@@ -1125,7 +1178,10 @@ public class JudoModelServer implements Callable<Integer> {
             persistenceThread.forcePersist();
             persistenceThread.stop();
         }
-        ServerManager.cleanupSession(modelPath);
+        // Only delete session file if it still belongs to this process
+        // (prevents race condition when new server starts during our shutdown)
+        long myPid = ProcessHandle.current().pid();
+        ServerManager.cleanupSessionIfOwned(modelPath, myPid);
         modelSchemaRegistry.unbindAll();
 
         LOG.info("Server stopped");
@@ -1187,6 +1243,27 @@ public class JudoModelServer implements Callable<Integer> {
 
     public boolean isDirty() {
         return persistenceThread != null && persistenceThread.isDirty();
+    }
+
+    /**
+     * Returns true if models are currently loading.
+     */
+    public boolean isModelsLoading() {
+        return modelsLoading.get();
+    }
+
+    /**
+     * Returns true if models have finished loading (successfully or with error).
+     */
+    public boolean isModelsReady() {
+        return modelsReady.getCount() == 0;
+    }
+
+    /**
+     * Returns the model loading error, or null if no error occurred.
+     */
+    public Throwable getModelLoadError() {
+        return modelLoadError;
     }
 
     /**

@@ -139,8 +139,18 @@ Where clauses use nested filter objects. Each field has a typed filter input bas
 | `contains` | Substring match | `{name: {contains: "User"}}` |
 | `startsWith` | Prefix match | `{fqn: {startsWith: "demo::"}}` |
 | `endsWith` | Suffix match | `{name: {endsWith: "Type"}}` |
+| `regex` | Regular expression | `{name: {regex: "^User.*"}}` |
 | `in` | Match any in list | `{name: {in: ["Person", "User"]}}` |
 | `isNull` | Check for null | `{documentation: {isNull: true}}` |
+
+**Case-insensitive variants:**
+
+| Operator | Description | Example |
+|----------|-------------|---------|
+| `icontains` | Case-insensitive substring | `{name: {icontains: "address"}}` |
+| `istartsWith` | Case-insensitive prefix | `{name: {istartsWith: "user"}}` |
+| `iendsWith` | Case-insensitive suffix | `{name: {iendsWith: "type"}}` |
+| `iregex` | Case-insensitive regex | `{name: {iregex: "^user.*"}}` |
 
 **BooleanFilter** (for boolean fields like `createable`, `updateable`, `abstract`):
 
@@ -290,6 +300,74 @@ judo-cli -m model.model graphql '{
 }'
 ```
 
+## Containment Navigation
+
+Navigate into contained elements using connection fields:
+
+```bash
+# Get entity types with their attributes
+judo-cli -m model.model graphql '{
+  esm {
+    entitytypes(where: {name: {eq: "User"}}) {
+      items {
+        name
+        attributes {
+          items { name }
+          totalCount
+        }
+      }
+    }
+  }
+}'
+```
+
+## Reference Chaining
+
+Navigate non-containment references to related elements:
+
+```bash
+# Get data members with their data types
+judo-cli -m model.model graphql '{
+  esm {
+    datamembers(limit: 5) {
+      items {
+        name
+        dataType {
+          name
+          _type
+        }
+      }
+    }
+  }
+}'
+```
+
+## Nested Reference Filtering
+
+Filter elements based on fields of referenced objects:
+
+```bash
+# Find data members where dataType name is "Boolean"
+judo-cli -m model.model graphql '{
+  esm {
+    datamembers(where: {dataType: {name: {eq: "Boolean"}}}, limit: 5) {
+      items { name }
+      totalCount
+    }
+  }
+}'
+
+# Find data members where dataType name contains "String"
+judo-cli -m model.model graphql '{
+  esm {
+    datamembers(where: {dataType: {name: {icontains: "string"}}}) {
+      items { name dataType { name } }
+      totalCount
+    }
+  }
+}'
+```
+
 ## Query Variables
 
 ### Inline Variables
@@ -369,37 +447,43 @@ judo-cli -m model.model graphql '{
 Trace elements across model transformations:
 
 ```bash
-# Trace ESM entity to RDBMS (forward trace)
-judo-cli -m model.model graphql '{
-  trace {
-    fromEsm(fqn: "demo::entities::Person", targetModel: "rdbms") {
-      sourceFqn
-      targetModelType
-      derivedElements { fqn type }
-    }
-  }
-}'
-
-# Trace chain (backward trace) - extract transformation history
-judo-cli -m model.model graphql '{
-  trace {
-    chain(fqn: "demo.entities.Person", modelType: "rdbms") {
-      targetFqn
-      hops { modelType fqn xmiId }
-    }
-  }
-}'
-
-# Forward trace from any source model to target
+# Forward trace - find all PSM elements derived from ESM entity
 judo-cli -m model.model graphql '{
   trace {
     forward(fqn: "demo::entities::Person", sourceModel: "esm", targetModel: "psm") {
       sourceFqn
-      derivedElements { fqn type }
+      derivedElements {
+        fqn
+        element {
+          fqn
+          _type
+          modelType
+        }
+      }
+    }
+  }
+}'
+
+# Backward trace - extract transformation history
+judo-cli -m model.model graphql '{
+  trace {
+    backward(fqn: "demo.entities.Person", sourceModel: "rdbms", targetModel: "esm") {
+      targetFqn
+      hops {
+        modelType
+        fqn
+        xmiId
+        element { _type }
+      }
     }
   }
 }'
 ```
+
+The `element` field provides rich information about each traced element:
+- `fqn` - Fully qualified name
+- `_type` - EClass type name (e.g., "EntityType", "BoundOperation")
+- `modelType` - Model this element belongs to
 
 ## Query Best Practices
 

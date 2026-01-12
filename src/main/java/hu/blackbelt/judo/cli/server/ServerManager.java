@@ -182,6 +182,37 @@ public class ServerManager {
     }
 
     /**
+     * Cleans up session file only if it belongs to the current process.
+     * <p>
+     * This prevents a shutting-down server from deleting a newly-started server's session file.
+     * Use this method in server cleanup instead of {@link #cleanupSession(Path)}.
+     *
+     * @param modelPath the path to the model file
+     * @param currentPid the PID of the current process
+     * @return true if session was deleted, false if skipped (different PID or no session)
+     */
+    public static boolean cleanupSessionIfOwned(Path modelPath, long currentPid) {
+        Optional<SessionMetadata> session = readSession(modelPath);
+        if (session.isEmpty()) {
+            LOG.debug("No session file to clean up for: {}", modelPath);
+            return false;
+        }
+
+        if (session.get().getPid() != currentPid) {
+            LOG.debug(
+                "Session file belongs to PID {} (we are {}), skipping cleanup",
+                session.get().getPid(),
+                currentPid
+            );
+            return false;
+        }
+
+        deleteSession(modelPath);
+        LOG.debug("Cleaned up session for: {}", modelPath);
+        return true;
+    }
+
+    /**
      * Checks if a daemon is running for the given model.
      * <p>
      * Reads session.json for PID and port, checks if process is alive,

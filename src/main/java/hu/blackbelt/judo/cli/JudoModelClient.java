@@ -187,15 +187,6 @@ public class JudoModelClient implements Callable<Integer> {
                 remainingArgs.add("--help");
             }
 
-            // Ensure server is running
-            LOG.debug("Checking if server is running...");
-            Optional<SessionMetadata> session = ensureServerRunning(modelFile);
-            if (session.isEmpty()) {
-                LOG.error("Failed to start or connect to server.");
-                return 1;
-            }
-            LOG.debug("Server running on port {}", session.get().getPort());
-
             // Build args to forward, prepending verbosity flags
             List<String> argsToForward = new ArrayList<>();
             if (verbose) {
@@ -206,10 +197,36 @@ public class JudoModelClient implements Callable<Integer> {
             }
             argsToForward.addAll(remainingArgs);
 
-            LOG.debug("Forwarding command to server: {}", argsToForward);
+            // Try to connect to server with retry
+            // (handles race condition when server is shutting down)
+            int maxRetries = 2;
+            for (int attempt = 0; attempt < maxRetries; attempt++) {
+                LOG.debug("Checking if server is running... (attempt {})", attempt + 1);
+                Optional<SessionMetadata> session = ensureServerRunning(modelFile);
+                if (session.isEmpty()) {
+                    LOG.error("Failed to start or connect to server.");
+                    return 1;
+                }
+                LOG.debug("Server running on port {}", session.get().getPort());
 
-            // Forward args to server
-            return forwardToServer(session.get(), argsToForward);
+                LOG.debug("Forwarding command to server: {}", argsToForward);
+
+                // Forward args to server
+                int result = forwardToServer(session.get(), argsToForward);
+
+                // If successful, return
+                if (result != -1) {
+                    return result;
+                }
+
+                // Connection failed - server may have died during our check
+                // Clean up stale session and retry
+                LOG.debug("Server connection failed, cleaning up and retrying...");
+                ServerManager.cleanupSession(modelFile);
+            }
+
+            LOG.error("Failed to communicate with server after {} attempts.", maxRetries);
+            return 1;
         } catch (Exception e) {
             LOG.error("Error: {}", e.getMessage());
             LOG.debug("Stack trace:", e);
@@ -285,49 +302,35 @@ public class JudoModelClient implements Callable<Integer> {
     /**
      * Ensures server is running for the model, starting it if needed.
      * <p>
-     * Waits indefinitely for server to be ready. User can Ctrl+C to interrupt.
-     * Model loading progress messages are streamed to stdout while waiting.
+     * With eager socket architecture, the server accepts connections immediately
+     * and commands wait for models to load. This method just ensures the server
+     * process is running and responding to PING.
      */
     private Optional<SessionMetadata> ensureServerRunning(Path modelFile) {
-        // Check if server is already running
-        if (ServerManager.isDaemonRunning(modelFile)) {
-            return ServerManager.getRunningDaemon(modelFile);
+        // Check if server is already running and get session in one call
+        // (avoids TOCTOU race where server stops between isDaemonRunning and getRunningDaemon)
+        Optional<SessionMetadata> existingSession = ServerManager.getRunningDaemon(modelFile);
+        if (existingSession.isPresent()) {
+            LOG.debug("Server already running on port {}", existingSession.get().getPort());
+            return existingSession;
         }
 
         // Start server in background
         try {
-            // Get log file path and record current size before starting
-            Path logFile = ServerManager.getLogFile(modelFile);
-            long logStartPosition = Files.exists(logFile)
-                ? Files.size(logFile)
-                : 0;
-
+            LOG.info("Starting server...");
             startServerProcess(modelFile);
 
-            // Wait for server to be ready, tailing log file for progress messages
-            try (
-                java.io.RandomAccessFile raf = new java.io.RandomAccessFile(
-                    logFile.toFile(),
-                    "r"
-                )
-            ) {
-                raf.seek(logStartPosition);
-
-                while (true) {
-                    // Read and print any new lines from log file
-                    String line;
-                    while ((line = raf.readLine()) != null) {
-                        System.out.println(line);
-                    }
-
-                    // Check if server is ready
-                    if (ServerManager.isDaemonRunning(modelFile)) {
-                        return ServerManager.getRunningDaemon(modelFile);
-                    }
-
-                    Thread.sleep(100);
+            // Simple retry loop - server opens socket immediately now
+            // (models load in background, commands wait for them)
+            int maxRetries = 300; // 30 seconds max
+            for (int i = 0; i < maxRetries; i++) {
+                Thread.sleep(100);
+                if (ServerManager.isDaemonRunning(modelFile)) {
+                    return ServerManager.getRunningDaemon(modelFile);
                 }
             }
+
+            LOG.error("Server failed to start within 30 seconds");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             LOG.info("Server startup interrupted");
@@ -398,6 +401,8 @@ public class JudoModelClient implements Callable<Integer> {
     /**
      * Forwards arguments to the server and streams output back.
      * All output goes to stdout. Use --quiet to suppress logs for piping.
+     *
+     * @return exit code from server command, or -1 if connection failed (server may be down)
      */
     int forwardToServer(SessionMetadata session, List<String> args) {
         LOG.debug("Connecting to server on port {}...", session.getPort());
@@ -455,6 +460,10 @@ public class JudoModelClient implements Callable<Integer> {
             }
 
             return exitCode;
+        } catch (java.net.ConnectException e) {
+            // Connection refused - server is down, return -1 to trigger retry
+            LOG.debug("Connection refused - server may be down: {}", e.getMessage());
+            return -1;
         } catch (Exception e) {
             LOG.error("Error communicating with server: {}", e.getMessage());
             return 1;

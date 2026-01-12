@@ -21,17 +21,35 @@ The CLI uses a **client-server architecture** for optimal performance:
 ### How It Works
 
 1. **First Command**: When you run a CLI command, the client checks if a server is running
-2. **Server Start**: If no server exists, one is spawned with your model loaded
-3. **Command Execution**: The client forwards your command to the server via IPC
-4. **Response**: The server executes the command and returns results
-5. **Idle Timeout**: After 15 minutes of inactivity, the server shuts down
+2. **Eager Socket Start**: If no server exists, one is spawned immediately with socket open
+3. **Lazy Model Loading**: ESM loads quickly (~0.5s), other models load on-demand when queried
+4. **Command Execution**: The client forwards your command to the server via IPC
+5. **Model Waiting**: Commands wait for required models to be ready before executing
+6. **Idle Timeout**: After 15 minutes of inactivity, the server shuts down
+
+### Eager Socket Architecture
+
+The server uses **eager socket, lazy models** for fast startup:
+
+```
+Client Request → Server Socket Ready → Models Load in Background
+                       ↓                        ↓
+                 PING responds            Commands wait for
+                 immediately             models if needed
+```
+
+- Server opens socket BEFORE loading models
+- Client can connect immediately
+- Commands that need models wait on a CountDownLatch
+- `server status` and `--help` work even during model loading
 
 ### Performance Benefits
 
 | Operation | Cold Start | With Server |
 |-----------|------------|-------------|
-| Simple query | ~3-4s | ~0.1s |
-| Complex query | ~4-5s | ~0.2s |
+| Simple ESM query | ~2s | ~0.1s |
+| PSM/ASM query (first) | varies | ~0.5s + model load |
+| Complex query | ~2-3s | ~0.2s |
 | Transformation | ~10-15s | ~8-12s |
 
 ### Session Isolation
@@ -104,13 +122,32 @@ judo-cli -m model.model -v server status
 
 Output:
 ```
+Server Status
+=============
+
+Running:      true
+Port:         36883
+Model Path:   /home/user/project/model/project.model
+Model State:  ready
+
 Models:
-  ✓ ASM (loaded)
   ✓ ESM (loaded)
-  ⟳ PSM (loading)
-  ✓ RDBMS (loaded)
-  ✓ UI (loaded)
+  ○ ASM (pending)
+  ○ PSM (pending)
+  ○ RDBMS (pending)
+  ○ UI (pending)
 ```
+
+**Overall Server State** (Model State field):
+
+| State | Description |
+|-------|-------------|
+| `initializing` | Server starting up |
+| `loading` | Models are loading |
+| `ready` | All requested models loaded |
+| `error` | Model loading failed |
+
+**Per-Model Status**:
 
 | Icon | Status | Description |
 |------|--------|-------------|
