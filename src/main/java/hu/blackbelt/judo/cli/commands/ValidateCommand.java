@@ -2,7 +2,6 @@ package hu.blackbelt.judo.cli.commands;
 
 import hu.blackbelt.judo.cli.JudoModelServer;
 import hu.blackbelt.judo.cli.api.CliValidationException;
-import hu.blackbelt.judo.cli.api.ValidationType;
 import hu.blackbelt.judo.cli.graphql.ModelSchemaRegistry;
 import java.util.ArrayList;
 import java.util.List;
@@ -40,12 +39,14 @@ public class ValidateCommand implements Callable<Integer> {
     )
     private boolean all;
 
-    @Option(
-        names = { "--type", "-t" },
-        description = "Validation type: epsilon, zeta, or both. Default: epsilon",
-        defaultValue = "epsilon"
-    )
-    private String validationTypeStr;
+    // Validation type option removed - Zeta framework not available
+    // See JNG-6354 for details
+    // @Option(
+    //     names = { "--type", "-t" },
+    //     description = "Validation type: epsilon, zeta, or both. Default: epsilon",
+    //     defaultValue = "epsilon"
+    // )
+    // private String validationTypeStr;
 
     @Option(
         names = { "--strict" },
@@ -64,20 +65,6 @@ public class ValidateCommand implements Callable<Integer> {
         ModelSchemaRegistry registry = server.getModelSchemaRegistry();
         if (registry == null) {
             LOG.error("Schema registry not available");
-            return 1;
-        }
-
-        // Parse validation type
-        ValidationType validationType;
-        try {
-            validationType = ValidationType.valueOf(
-                validationTypeStr.toUpperCase(Locale.ROOT)
-            );
-        } catch (IllegalArgumentException e) {
-            LOG.error(
-                "Invalid validation type: {}. Valid values: epsilon, zeta, both",
-                validationTypeStr
-            );
             return 1;
         }
 
@@ -122,12 +109,11 @@ public class ValidateCommand implements Callable<Integer> {
             }
 
             LOG.info(
-                "Validating {} model with {} validator...",
-                normalized.toUpperCase(Locale.ROOT),
-                validationType.name()
+                "Validating {} model with EVL validator...",
+                normalized.toUpperCase(Locale.ROOT)
             );
             try {
-                schemaOpt.get().validate(LOG, validationType);
+                schemaOpt.get().validate(LOG);
                 LOG.info(
                     "{} model validation passed",
                     normalized.toUpperCase(Locale.ROOT)
@@ -137,13 +123,8 @@ public class ValidateCommand implements Callable<Integer> {
                 totalIssues += issueCount;
                 failedModels.add(normalized.toUpperCase(Locale.ROOT));
 
-                // Format error output with validation type prefix
-                String typePrefix =
-                    e.getValidationType() != null
-                        ? "[" + e.getValidationType().name() + "] "
-                        : "";
                 for (String error : e.getErrors()) {
-                    LOG.error("  {}{}", typePrefix, error);
+                    LOG.error("  {}", error);
                 }
             }
         }

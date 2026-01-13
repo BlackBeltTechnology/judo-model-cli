@@ -3,7 +3,6 @@ package hu.blackbelt.judo.cli;
 import hu.blackbelt.judo.cli.api.CliValidationException;
 import hu.blackbelt.judo.cli.api.FqnResolver;
 import hu.blackbelt.judo.cli.api.ModelValidator;
-import hu.blackbelt.judo.cli.api.ValidationType;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -387,29 +386,17 @@ public class GenericModelSchema {
     // =========================================================================
 
     /**
-     * Validates the bound model using the default validation type (EPSILON).
+     * Validates the bound model using EVL validation.
      *
      * @param logger the logger to use for validation messages
      * @throws CliValidationException if validation fails
      */
     public void validate(Logger logger) throws CliValidationException {
-        validate(logger, ValidationType.EPSILON);
-    }
-
-    /**
-     * Validates the bound model using the specified validation type.
-     *
-     * @param logger the logger to use for validation messages
-     * @param type   the validation type to use (EPSILON, ZETA, or BOTH)
-     * @throws CliValidationException if validation fails
-     */
-    public void validate(Logger logger, ValidationType type)
-        throws CliValidationException {
         if (validator == null) {
             return; // No validator configured, assume valid
         }
         try {
-            validator.validate(logger, sharedModel, type);
+            validator.validate(logger, sharedModel);
         } catch (CliValidationException e) {
             throw e;
         } catch (Exception e) {
@@ -420,4 +407,7 @@ public class GenericModelSchema {
             );
         }
     }
+
+    // Multi-type validation support removed - see JNG-6354
+    // validate(Logger, ValidationType) removed
 }
