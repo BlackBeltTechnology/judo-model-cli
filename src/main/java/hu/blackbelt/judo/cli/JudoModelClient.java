@@ -44,9 +44,13 @@ import picocli.CommandLine.Unmatched;
     name = "judo-model-cli",
     version = "1.0.0",
     description = "JUDO Model CLI - query and modify JUDO models",
+    footer = {
+        "",
+        "Use -m <model-path> or run from project root to access model commands",
+        "(graphql, query, create, update, delete, validate, transform, save, discard)"
+    },
     subcommands = {
-        JudoModelClient.ClientServerCommand.class,
-        CommandLine.HelpCommand.class,
+        JudoModelClient.ClientServerCommand.class
     }
 )
 public class JudoModelClient implements Callable<Integer> {
@@ -166,14 +170,21 @@ public class JudoModelClient implements Callable<Integer> {
 
     @Override
     public Integer call() {
-        // Handle help request with conditional subcommands
-        if (helpRequested) {
-            return showHelp();
-        }
-
         try {
             // Discover model path if not specified
             Path modelFile = discoverModelPath();
+
+            // Handle help request: forward to server if model path available, else show local help
+            if (helpRequested) {
+                if (modelFile != null) {
+                    // Forward --help to server to show all available commands
+                    remainingArgs.add("--help");
+                } else {
+                    // No model path - show local help (server command only)
+                    return showHelp();
+                }
+            }
+
             if (modelFile == null) {
                 LOG.error(
                     "No model file found. Use -m <path> to specify the model file."
@@ -235,33 +246,11 @@ public class JudoModelClient implements Callable<Integer> {
     }
 
     /**
-     * Shows help with subcommands based on server state.
-     * When server is NOT running: shows server and help commands.
-     * When server IS running: shows all available commands.
+     * Shows local help when no model path is available.
+     * Only shows basic commands (server). Footer note explains how to access model commands.
      */
     private Integer showHelp() {
         CommandLine cmd = new CommandLine(this);
-
-        // Check if model path is specified and server is running
-        Path modelFile = discoverModelPath();
-        boolean serverRunning =
-            modelFile != null && ServerManager.isDaemonRunning(modelFile);
-
-        // Note: server and help commands are already in @Command subcommands annotation
-
-        if (serverRunning) {
-            // Server is running - add all model commands
-            cmd.addSubcommand("graphql", new GraphqlCommand());
-            cmd.addSubcommand("query", new QueryCommand());
-            cmd.addSubcommand("create", new CreateCommand());
-            cmd.addSubcommand("update", new UpdateCommand());
-            cmd.addSubcommand("delete", new DeleteCommand());
-            cmd.addSubcommand("save", new SaveCommand());
-            cmd.addSubcommand("discard", new DiscardCommand());
-            cmd.addSubcommand("validate", new ValidateCommand());
-            cmd.addSubcommand("transform", new TransformCommand());
-        }
-
         cmd.usage(cmd.getOut());
         return 0;
     }
