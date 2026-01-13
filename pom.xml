@@ -9,31 +9,7 @@
     <name>JUDO Model CLI</name>
     <description>Unified CLI for JUDO model operations with cross-model querying and transformations</description>
 
-    <developers>
-        <developer>
-            <id>borcsokj</id>
-            <name>Börcsök József</name>
-            <email>jozsef.borcsok@blackbelt.hu</email>
-            <url>https://bitbucket.org/borcsokj</url>
-            <organization>BlackBelt Technology</organization>
-            <organizationUrl>http://www.blackbelt.hu</organizationUrl>
-        </developer>
-        <developer>
-            <id>robson</id>
-            <name>Csákány Róbert</name>
-            <email>robert.csakany@blackbelt.hu</email>
-            <url>https://github.com/robertcsakany</url>
-            <organization>BlackBelt Technology</organization>
-            <organizationUrl>http://www.blackbelt.hu</organizationUrl>
-        </developer>
-    </developers>
-
     <url>http://github.com/${project-repositoryId}</url>
-
-    <issueManagement>
-        <url>https://github.com/${project-repositoryId}/issues</url>
-        <system>GitHub Issues</system>
-    </issueManagement>
 
     <scm>
         <connection>scm:git:git@github.com:${project-repositoryId}.git</connection>
