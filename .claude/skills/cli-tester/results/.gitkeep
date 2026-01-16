@@ -1,0 +1,7 @@
+# Test Results Directory
+
+This directory stores test execution results.
+
+Files are named: `YYYY-MM-DD-results.md`
+
+See ../SKILL.md for result format documentation.
