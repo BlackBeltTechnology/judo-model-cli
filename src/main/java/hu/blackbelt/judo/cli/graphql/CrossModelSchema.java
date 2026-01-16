@@ -1269,31 +1269,77 @@ public class CrossModelSchema {
                 modelType, refType, connectionTypeName
             );
 
+            // Get the where input type for the reference target EClass
+            GraphQLInputObjectType whereInputType = getOrBuildWhereInputType(modelType, refType);
+
             typeBuilder.field(
                 newFieldDefinition()
                     .name(refName)
                     .description(description)
                     .type(connectionType)
+                    .argument(
+                        GraphQLArgument.newArgument()
+                            .name("where")
+                            .type(whereInputType)
+                            .description("Filter conditions for nested collection")
+                            .build()
+                    )
+                    .argument(
+                        GraphQLArgument.newArgument()
+                            .name("limit")
+                            .type(GraphQLInt)
+                            .description("Maximum number of items to return")
+                            .build()
+                    )
+                    .argument(
+                        GraphQLArgument.newArgument()
+                            .name("offset")
+                            .type(GraphQLInt)
+                            .defaultValueProgrammatic(0)
+                            .description("Number of items to skip")
+                            .build()
+                    )
                     .build()
             );
 
-            // Register data fetcher for multi-valued reference
+            // Register data fetcher for multi-valued reference with filtering and pagination
             codeRegistryBuilder.dataFetcher(
                 coordinates(parentTypeName, refName),
                 (DataFetcher<Map<String, Object>>) env -> {
                     Object source = env.getSource();
                     if (source instanceof EObjectContext ctx) {
+                        // Extract arguments
+                        Map<String, Object> where = env.getArgument("where");
+                        Integer limit = env.getArgument("limit");
+                        Integer offset = env.getArgumentOrDefault("offset", 0);
+
                         Object value = ctx.eObject().eGet(ref);
                         if (value instanceof List<?> list) {
                             @SuppressWarnings("unchecked")
                             List<EObject> eObjects = (List<EObject>) list;
-                            List<EObjectContext> items = eObjects.stream()
-                                .map(obj -> new EObjectContext(obj, ctx.schema(), ctx.modelType()))
-                                .collect(Collectors.toList());
+
+                            // Convert to EObjectContext stream
+                            Stream<EObjectContext> stream = eObjects.stream()
+                                .map(obj -> new EObjectContext(obj, ctx.schema(), ctx.modelType()));
+
+                            // Apply where filters if provided
+                            if (where != null && !where.isEmpty()) {
+                                stream = applyWhereFiltersToEObjects(stream, where, ctx.schema());
+                            }
+
+                            // Collect to list for counting and slicing
+                            List<EObjectContext> filteredItems = stream.collect(Collectors.toList());
+                            int totalCount = filteredItems.size();
+
+                            // Apply offset and limit for pagination
+                            Stream<EObjectContext> resultStream = filteredItems.stream().skip(offset);
+                            if (limit != null && limit > 0) {
+                                resultStream = resultStream.limit(limit);
+                            }
 
                             Map<String, Object> connection = new HashMap<>();
-                            connection.put("items", items);
-                            connection.put("totalCount", items.size());
+                            connection.put("items", resultStream.collect(Collectors.toList()));
+                            connection.put("totalCount", totalCount);
                             return connection;
                         }
                     }

@@ -87,6 +87,59 @@ judo-cli -m model.model graphql '{
 **BooleanFilter** (for `createable`, `updateable`, etc.):
 - `eq` - Exact match: `{createable: {eq: true}}`
 
+### Nested Collection Pagination and Filtering
+
+Multi-valued references support `where`, `limit`, and `offset` arguments:
+
+```bash
+# Paginate nested attributes
+judo-cli -m model.model graphql '{
+  esm {
+    entitytypes {
+      items {
+        name
+        attributes(limit: 5, offset: 0) {
+          items { name }
+          totalCount
+        }
+      }
+    }
+  }
+}'
+
+# Filter nested collections
+judo-cli -m model.model graphql '{
+  esm {
+    entitytypes {
+      items {
+        name
+        attributes(where: {required: {eq: true}}) {
+          items { name required }
+          totalCount
+        }
+      }
+    }
+  }
+}'
+
+# Combined filter and pagination on nested collection
+judo-cli -m model.model graphql '{
+  psm {
+    entitytypes {
+      items {
+        fqn
+        operations(where: {name: {startsWith: "get"}}, limit: 5) {
+          items { name }
+          totalCount
+        }
+      }
+    }
+  }
+}'
+```
+
+**Note**: `totalCount` reflects the count after filtering but before pagination.
+
 ### Cross-Model Queries
 
 ```bash

@@ -59,6 +59,9 @@ import picocli.CommandLine.Spec;
         "  # Custom output directory",
         "  transform -o /tmp/my-output",
         "",
+        "  # Custom model directory for derived models",
+        "  transform --model-dir /tmp/models",
+        "",
         "  # Run sequentially instead of parallel",
         "  transform --sequential",
     }
@@ -77,6 +80,12 @@ public class TransformCommand implements Callable<Integer> {
         description = "Output directory for generated models (default: projectRoot/application/model/target/cli-generated/)"
     )
     private File outputDir;
+
+    @Option(
+        names = { "--model-dir" },
+        description = "Output directory for generated derived models (default: application/model/target/cli-generated/)"
+    )
+    private File modelDir;
 
     @Option(
         names = { "--skip" },
@@ -241,6 +250,10 @@ public class TransformCommand implements Callable<Integer> {
      * Default: projectRoot/application/model/target/cli-generated/
      */
     private File resolveOutputDirectory(Path modelPath) {
+        // Priority: modelDir > outputDir > default
+        if (modelDir != null) {
+            return modelDir;
+        }
         if (outputDir != null) {
             return outputDir;
         }

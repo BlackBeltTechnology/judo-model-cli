@@ -122,6 +122,12 @@ public class JudoModelServer implements Callable<Integer> {
     private Path modelPath;
 
     @Option(
+        names = { "--load-from" },
+        description = "Directory to load derived models from (default: application/model/target/generated-resources/model/)"
+    )
+    private Path customDerivedModelPath = null;
+
+    @Option(
         names = { "--db" },
         scope = ScopeType.INHERIT,
         description = "Database provider for RDBMS model (e.g., postgresql, hsqldb)",
@@ -836,18 +842,32 @@ public class JudoModelServer implements Callable<Integer> {
         // Derived models are in application/model/target/generated-resources/model/
         // or application/model/target/cli-generated/ (from transform command)
         // relative to project root (where ./model/ directory is)
+        // Or in a custom directory specified via --load-from
         Path projectRoot =
             modelPath.getParent() != null
                 ? modelPath.getParent().getParent()
                 : null;
         if (projectRoot == null) return;
 
-        Path cliGeneratedDir = projectRoot.resolve(
-            "application/model/target/cli-generated"
-        );
-        Path derivedModelsDir = projectRoot.resolve(
-            "application/model/target/generated-resources/model"
-        );
+        Path cliGeneratedDir;
+        Path derivedModelsDir;
+
+        if (customDerivedModelPath != null) {
+            // Use custom path as primary, still fallback to default locations
+            cliGeneratedDir = customDerivedModelPath;
+            derivedModelsDir = projectRoot.resolve(
+                "application/model/target/generated-resources/model"
+            );
+            LOG.info("Using custom derived model directory: {}", customDerivedModelPath);
+        } else {
+            cliGeneratedDir = projectRoot.resolve(
+                "application/model/target/cli-generated"
+            );
+            derivedModelsDir = projectRoot.resolve(
+                "application/model/target/generated-resources/model"
+            );
+        }
+
         Path frontendModelsDir = projectRoot.resolve(
             "application/frontend-react/model"
         );
@@ -924,10 +944,7 @@ public class JudoModelServer implements Callable<Integer> {
         if (Files.isDirectory(primaryDir)) {
             File[] files = primaryDir
                 .toFile()
-                .listFiles(
-                    (d, name) ->
-                        name.contains(suffix) && name.endsWith(".model")
-                );
+                .listFiles((d, name) -> name.endsWith(suffix));
             if (files != null && files.length > 0) {
                 loadDerivedModelFromFile(files[0], type);
                 return;
@@ -938,6 +955,7 @@ public class JudoModelServer implements Callable<Integer> {
     }
 
     private void loadDerivedModelFromFile(File file, String type) {
+        LOG.debug("Loading {} model from file: {}", type, file.getAbsolutePath());
         try {
             switch (type) {
                 case "psm" -> {
@@ -995,10 +1013,7 @@ public class JudoModelServer implements Callable<Integer> {
         try {
             File[] files = dir
                 .toFile()
-                .listFiles(
-                    (d, name) ->
-                        name.contains(suffix) && name.endsWith(".model")
-                );
+                .listFiles((d, name) -> name.endsWith(suffix));
             if (files == null || files.length == 0) return;
 
             File file = files[0];
@@ -1217,6 +1232,14 @@ public class JudoModelServer implements Callable<Integer> {
 
     public String getDbProvider() {
         return dbProvider;
+    }
+
+    public void setCustomDerivedModelPath(Path path) {
+        this.customDerivedModelPath = path;
+    }
+
+    public Path getCustomDerivedModelPath() {
+        return customDerivedModelPath;
     }
 
     public int getPort() {

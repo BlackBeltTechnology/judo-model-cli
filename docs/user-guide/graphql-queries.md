@@ -321,6 +321,162 @@ judo-cli -m model.model graphql '{
 }'
 ```
 
+## Nested Collection Pagination and Filtering
+
+Multi-valued references (nested collections) support the same `where`, `limit`, and `offset` arguments as top-level queries. This enables server-side filtering and pagination of nested elements.
+
+### Nested Pagination
+
+```bash
+# Limit nested attributes to first 5
+judo-cli -m model.model graphql '{
+  esm {
+    entitytypes {
+      items {
+        name
+        attributes(limit: 5) {
+          items { name }
+          totalCount
+        }
+      }
+    }
+  }
+}'
+
+# Paginate nested operations (skip 10, take 5)
+judo-cli -m model.model graphql '{
+  psm {
+    entitytypes {
+      items {
+        fqn
+        operations(limit: 5, offset: 10) {
+          items { name }
+          totalCount
+        }
+      }
+    }
+  }
+}'
+```
+
+**Note**: `totalCount` always reflects the total number of items after filtering but before pagination. This enables building pagination controls on the client side.
+
+### Nested Filtering
+
+```bash
+# Filter nested attributes by name pattern
+judo-cli -m model.model graphql '{
+  esm {
+    entitytypes {
+      items {
+        name
+        attributes(where: {name: {contains: "id"}}) {
+          items { name }
+          totalCount
+        }
+      }
+    }
+  }
+}'
+
+# Filter nested attributes by boolean field
+judo-cli -m model.model graphql '{
+  esm {
+    entitytypes {
+      items {
+        name
+        attributes(where: {required: {eq: true}}) {
+          items { name required }
+          totalCount
+        }
+      }
+    }
+  }
+}'
+
+# Filter nested operations with regex
+judo-cli -m model.model graphql '{
+  psm {
+    entitytypes {
+      items {
+        fqn
+        operations(where: {name: {regex: "^get.*"}}) {
+          items { name }
+          totalCount
+        }
+      }
+    }
+  }
+}'
+```
+
+### Combined Filtering and Pagination
+
+Filter and paginate can be combined on nested collections:
+
+```bash
+# Find required attributes, paginated
+judo-cli -m model.model graphql '{
+  esm {
+    entitytypes {
+      items {
+        name
+        attributes(where: {required: {eq: true}}, limit: 3, offset: 0) {
+          items { name }
+          totalCount
+        }
+      }
+    }
+  }
+}'
+```
+
+### Deeply Nested Pagination
+
+Pagination and filtering apply independently at each nesting level:
+
+```bash
+# Paginate at multiple levels
+judo-cli -m model.model graphql '{
+  psm {
+    entitytypes(limit: 5) {
+      items {
+        fqn
+        operations(limit: 3) {
+          items {
+            name
+            parameters(limit: 2) {
+              items { name }
+              totalCount
+            }
+          }
+        }
+      }
+    }
+  }
+}'
+```
+
+### Filter at Parent and Nested Levels
+
+```bash
+# Filter entities containing "User", then filter their required attributes
+judo-cli -m model.model graphql '{
+  esm {
+    entitytypes(where: {name: {contains: "User"}}, limit: 5) {
+      items {
+        fqn
+        attributes(where: {required: {eq: true}}, limit: 10) {
+          items { name }
+          totalCount
+        }
+      }
+      totalCount
+    }
+  }
+}'
+```
+
 ## Reference Chaining
 
 Navigate non-containment references to related elements:

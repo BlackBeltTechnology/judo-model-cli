@@ -19,6 +19,7 @@ A powerful command-line interface for querying, modifying, and transforming JUDO
 
 ### Model Mutations
 - **CRUD Operations** - Create, update, delete ESM elements
+- **GraphQL Translation** - Commands print their GraphQL mutations to help learn the API
 - **Dry-Run Mode** - Validate changes without applying them
 - **Dirty State Tracking** - Track unsaved changes with persistence
 - **Save/Discard** - Persist or revert in-memory modifications
@@ -27,7 +28,8 @@ A powerful command-line interface for querying, modifying, and transforming JUDO
 - **Full Pipeline** - ESM → PSM → ASM → RDBMS → Liquibase
 - **Skip Flags** - Skip specific transformation steps
 - **Parallel Execution** - Parallel transformations (default)
-- **Custom Output** - Configurable output directory
+- **Custom Output** - Configurable output directory with `--model-dir`
+- **Custom Loading** - Load derived models from custom locations with `--load-from`
 
 ### Architecture
 - **Server Mode** - Fast startup with persistent server process
@@ -260,24 +262,29 @@ judo-cli -m model.model query esm EntityType --limit 10
 ### Model Mutations
 
 ```bash
-# Create entity with attributes
+# Create entity with attributes (prints GraphQL mutation)
 judo-cli -m model.model create \
   -t EntityType \
   --ns demo::entities \
   -n Customer \
   --set createable=true,updateable=true
+# Output:
+# GraphQL: mutation { create(input: { entityType: { container: "demo::entities", name: "Customer", createable: true, updateable: true } }) { success fqn type message } }
 
 # Dry-run (validate only)
 judo-cli -m model.model create -t EntityType --ns demo -n Test --dry-run
 
-# Update multiple attributes
+# Update multiple attributes (prints GraphQL mutation)
 judo-cli -m model.model update \
   -f demo::entities::Customer \
   --set createable=false \
   --set deleteable=true
 
-# Delete with confirmation skip
+# Delete with confirmation skip (prints GraphQL mutation)
 judo-cli -m model.model delete -f demo::entities::Customer --yes
+
+# Suppress GraphQL output with --brief
+judo-cli -m model.model create -t EntityType --ns demo -n Test --brief
 ```
 
 ### Transformations
@@ -297,6 +304,12 @@ judo-cli -m model.model transform --validate
 
 # Sequential execution (debugging)
 judo-cli -m model.model transform --sequential
+
+# Custom model directory for derived models
+judo-cli -m model.model transform --model-dir /tmp/models
+
+# Load from custom directory and save to another
+judo-cli -m model.model transform --load-from /tmp/previous --model-dir /tmp/new
 ```
 
 ### Server Management
@@ -442,8 +455,7 @@ Copyright (c) 2018-2025 BlackBelt Technology
 - [judo-meta-psm](https://github.com/BlackBeltTechnology/judo-meta-psm) - PSM metamodel
 - [judo-tatami](https://github.com/BlackBeltTechnology/judo-tatami) - Model transformations
 - [judo-cli-api](https://github.com/BlackBeltTechnology/judo-cli-api) - CLI API interfaces
-- [judo-zeta](https://github.com/BlackBeltTechnology/judo-zeta) - Validation framework
-
+- 
 ## Contributors
 
 - BlackBelt Technology Team

@@ -130,6 +130,14 @@ public class CreateCommand implements Callable<Integer> {
                 }
             }
 
+            // Build the GraphQL mutation
+            String mutation = buildCreateMutation();
+
+            // Print GraphQL mutation (unless in brief mode)
+            if (!brief) {
+                spec.commandLine().getOut().println("# GraphQL: " + mutation);
+            }
+
             if (dryRun) {
                 LOG.info("Dry run - would create:");
                 LOG.info("  Type: {}", type);
@@ -143,7 +151,6 @@ public class CreateCommand implements Callable<Integer> {
 
             // Execute GraphQL mutation
             CrossModelSchema schema = getServer().getCrossModelSchema();
-            String mutation = buildCreateMutation();
             String result = schema.execute(mutation);
 
             // Output the result

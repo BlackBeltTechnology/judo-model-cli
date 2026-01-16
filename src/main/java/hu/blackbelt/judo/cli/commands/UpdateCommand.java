@@ -142,6 +142,14 @@ public class UpdateCommand implements Callable<Integer> {
                 }
             }
 
+            // Build the GraphQL mutation
+            String mutation = buildUpdateMutation(input);
+
+            // Print GraphQL mutation (unless in brief mode)
+            if (!brief) {
+                spec.commandLine().getOut().println("# GraphQL: " + mutation);
+            }
+
             if (dryRun) {
                 LOG.info("Dry run - would update:");
                 LOG.info("  FQN: {}", fqn);
@@ -159,7 +167,6 @@ public class UpdateCommand implements Callable<Integer> {
 
             // Execute GraphQL mutation
             CrossModelSchema schema = getServer().getCrossModelSchema();
-            String mutation = buildUpdateMutation(input);
             String result = schema.execute(mutation);
 
             // Output the result
