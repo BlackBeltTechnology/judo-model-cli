@@ -1,0 +1,21 @@
+target/
+bin/
+.settings/
+.classpath
+.project
+.factorypath
+.flattened-pom.xml
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Build
+*.tmp
+*.bak
+*.swp
+build.log
+
+# OS
+.DS_Store
