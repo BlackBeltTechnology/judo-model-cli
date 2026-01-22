@@ -22,6 +22,7 @@ import java.util.regex.PatternSyntaxException;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.eclipse.emf.ecore.*;
+import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -992,6 +993,23 @@ public class CrossModelSchema {
         public String getType() {
             return eObject.eClass().getName();
         }
+
+        /**
+         * Gets the XMI ID of the wrapped EObject.
+         * This is the unique identifier from the model file.
+         */
+        public String getXmiId() {
+            if (eObject.eResource() != null) {
+                // Try resource's intrinsic ID first
+                String id = eObject.eResource().getURIFragment(eObject);
+                if (id != null && !id.startsWith("/")) {
+                    return id;
+                }
+                // Fall back to EcoreUtil
+                return EcoreUtil.getID(eObject);
+            }
+            return null;
+        }
     }
 
     /**
@@ -1051,7 +1069,7 @@ public class CrossModelSchema {
             .name(interfaceName)
             .description("Interface for " + eClass.getName() + " (abstract)");
 
-        // Add fqn and type fields (always present)
+        // Add fqn, type, and xmiId fields (always present)
         interfaceBuilder.field(
             newFieldDefinition()
                 .name("fqn")
@@ -1063,6 +1081,13 @@ public class CrossModelSchema {
             newFieldDefinition()
                 .name("_type")
                 .description("Element type name")
+                .type(GraphQLString)
+                .build()
+        );
+        interfaceBuilder.field(
+            newFieldDefinition()
+                .name("xmiId")
+                .description("Unique XMI identifier from the model file")
                 .type(GraphQLString)
                 .build()
         );
@@ -1147,7 +1172,16 @@ public class CrossModelSchema {
                 .build()
         );
 
-        // Register data fetchers for fqn and type
+        // Add xmiId field (always present)
+        typeBuilder.field(
+            newFieldDefinition()
+                .name("xmiId")
+                .description("Unique XMI identifier from the model file")
+                .type(GraphQLString)
+                .build()
+        );
+
+        // Register data fetchers for fqn, type, and xmiId
         codeRegistryBuilder.dataFetcher(
             coordinates(typeName, "fqn"),
             (DataFetcher<String>) env -> {
@@ -1164,6 +1198,16 @@ public class CrossModelSchema {
                 Object source = env.getSource();
                 if (source instanceof EObjectContext ctx) {
                     return ctx.getType();
+                }
+                return null;
+            }
+        );
+        codeRegistryBuilder.dataFetcher(
+            coordinates(typeName, "xmiId"),
+            (DataFetcher<String>) env -> {
+                Object source = env.getSource();
+                if (source instanceof EObjectContext ctx) {
+                    return ctx.getXmiId();
                 }
                 return null;
             }

@@ -708,6 +708,115 @@ grep -A 20 "type EntityType" schema.graphql
 - Use single quotes for query string
 - Use `--file` for complex queries
 
+## Important: Duplicate FQNs
+
+> **Warning**: Some element types (e.g., `TableOperation`, `RowOperation`) may have **duplicate FQNs** because their names are not unique across different containers.
+
+**Example**: Multiple `TableOperation::toggleActive` elements exist, each bound to a different service operation:
+- `Partner.toggleActive`
+- `User.toggleActive`
+- `Address.toggleActive`
+
+**How to differentiate**:
+1. Use the `xmiId` field - always unique
+2. Filter by nested reference fields (e.g., `operation.fqn`)
+
+```bash
+# Query with xmiId to uniquely identify elements
+judo-cli -m model.model graphql '{
+  esm {
+    tableoperations(where: {name: {eq: "toggleActive"}}) {
+      items { fqn xmiId operation { fqn } }
+    }
+  }
+}'
+
+# Filter by operation reference to target specific element
+judo-cli -m model.model graphql '{
+  esm {
+    tableoperations(where: {
+      name: {eq: "toggleActive"},
+      operation: {fqn: {contains: "Partner.toggleActive"}}
+    }) {
+      items { fqn xmiId }
+    }
+  }
+}'
+```
+
+## Using jq with Query Output
+
+The CLI outputs JSON which can be processed with `jq` for filtering, transformation, and extraction.
+
+> **Important**: Use `-q` (quiet) flag and redirect stderr (`2>/dev/null`) when piping to jq to suppress log messages.
+
+### Basic jq Examples
+
+```bash
+# Extract just the items array
+judo-cli -m model.model -q graphql '{ esm { entitytypes { items { fqn name } } } }' 2>/dev/null \
+  | jq '.data.esm.entitytypes.items'
+
+# Get only FQNs as a flat list
+judo-cli -m model.model -q graphql '{ esm { entitytypes { items { fqn } } } }' 2>/dev/null \
+  | jq -r '.data.esm.entitytypes.items[].fqn'
+
+# Count results
+judo-cli -m model.model -q graphql '{ esm { entitytypes { items { fqn } } } }' 2>/dev/null \
+  | jq '.data.esm.entitytypes.items | length'
+```
+
+### Filtering with jq
+
+```bash
+# Find elements with specific attribute value
+judo-cli -m model.model -q graphql '{ esm { entitytypes { items { fqn name createable } } } }' 2>/dev/null \
+  | jq '.data.esm.entitytypes.items[] | select(.createable == true)'
+
+# Find elements where name contains substring
+judo-cli -m model.model -q graphql '{ esm { entitytypes { items { fqn name } } } }' 2>/dev/null \
+  | jq '.data.esm.entitytypes.items[] | select(.name | contains("User"))'
+
+# Find elements with null or missing field
+judo-cli -m model.model -q graphql '{ esm { operationforms { items { fqn iconName } } } }' 2>/dev/null \
+  | jq '.data.esm.operationforms.items[] | select(.iconName == null or .iconName == "chevron_right")'
+```
+
+### Transforming Output
+
+```bash
+# Create custom output format
+judo-cli -m model.model -q graphql '{ esm { entitytypes { items { fqn name } } } }' 2>/dev/null \
+  | jq -r '.data.esm.entitytypes.items[] | "\(.name): \(.fqn)"'
+
+# Export to CSV
+judo-cli -m model.model -q graphql '{ esm { entitytypes { items { fqn name createable } } } }' 2>/dev/null \
+  | jq -r '.data.esm.entitytypes.items[] | [.fqn, .name, .createable] | @csv'
+
+# Group by field value
+judo-cli -m model.model -q graphql '{ esm { datamembers { items { name _type } } } }' 2>/dev/null \
+  | jq '.data.esm.datamembers.items | group_by(._type) | map({type: .[0]._type, count: length})'
+```
+
+### Combining GraphQL Filtering with jq
+
+GraphQL filtering is more efficient (server-side), but jq provides additional flexibility:
+
+```bash
+# Server-side filter + client-side transform
+judo-cli -m model.model -q graphql '{
+  esm {
+    entitytypes(where: {createable: {eq: true}}) {
+      items { fqn name }
+    }
+  }
+}' 2>/dev/null | jq -r '.data.esm.entitytypes.items[].fqn'
+
+# Use jq for complex conditions GraphQL doesn't support
+judo-cli -m model.model -q graphql '{ esm { entitytypes { items { fqn name createable updateable } } } }' 2>/dev/null \
+  | jq '.data.esm.entitytypes.items[] | select(.createable == true and .updateable == false)'
+```
+
 ---
 
 **Previous**: [Core Concepts](core-concepts.md) | **Next**: [Model Mutations](model-mutations.md)

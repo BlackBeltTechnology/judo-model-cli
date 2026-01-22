@@ -700,3 +700,1476 @@ classDiagram
 
 ---
 
+## [11:49:59] Command
+
+**Description:** Test graphql command help
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+echo "=== Testing graphql --help ==="
+java -jar $CLI_JAR -m $MODEL_PATH graphql --help 2>&1 | head -60
+```
+
+**Output:**
+```
+=== Testing graphql --help === java -jar  -m  graphql --help
+```
+
+---
+
+## [11:50:02] Command
+
+**Description:** Test query command help
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+echo "=== Testing query --help ==="
+java -jar $CLI_JAR -m $MODEL_PATH query --help 2>&1 | head -60
+```
+
+**Output:**
+```
+=== Testing query --help === java -jar  -m  query --help
+```
+
+---
+
+## [11:50:10] Command
+
+**Description:** Test deprecated fromEsm query
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+echo "=== Test: fromEsm query (should fail if deprecated) ==="
+java -jar $CLI_JAR -m $MODEL_PATH graphql '{ trace { fromEsm(fqn: "demo::entities::Person", targetModel: "rdbms") { derivedElements { fqn } } } }' 2>&1 | head -20
+```
+
+**Output:**
+```
+=== Test: fromEsm query (should fail if deprecated) ===
+```
+
+---
+
+## [11:50:13] Command
+
+**Description:** Test forward trace query
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+echo "=== Test: forward trace query (should work) ==="
+java -jar $CLI_JAR -m $MODEL_PATH graphql '{ trace { forward(fqn: "rackinspect::entities::Address", sourceModel: "esm", targetModel: "psm") { derivedElements { fqn } } } }' 2>&1 | head -30
+```
+
+**Output:**
+```
+=== Test: forward trace query (should work) === java -jar  -m  graphql { trace { forward(fqn: "rackinspect::entities::Address", sourceModel: "esm", targetModel: "psm") { derivedElements { fqn } } } }
+```
+
+---
+
+## [11:50:15] Command
+
+**Description:** Test backward trace query
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+echo "=== Test: backward trace query (should work) ==="
+java -jar $CLI_JAR -m $MODEL_PATH graphql '{ trace { backward(fqn: "rackinspect::entities::Address", sourceModel: "esm", targetModel: "psm") { hops { fqn modelType } } } }' 2>&1 | head -30
+```
+
+**Output:**
+```
+=== Test: backward trace query (should work) === java -jar  -m  graphql { trace { backward(fqn: "rackinspect::entities::Address", sourceModel: "esm", targetModel: "psm") { hops { fqn modelType } } } }
+```
+
+---
+
+## [11:50:22] Command
+
+**Description:** Test graphql help
+
+```bash
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model graphql --help 2>&1
+```
+
+**Output:**
+```
+Usage: judo graphql [-hqvV] [--schema] [--db=<dbProvider>] [-f=<queryFile>]
+                    [-o=<operationName>] [--variables-file=<variablesFile>]
+                    [--vars=<variablesJson>] [<query>]
+Execute GraphQL queries against JUDO models
+      [<query>]            GraphQL query string. If not provided, use --file to
+                             read from a file.
+      --db=<dbProvider>    Database provider for RDBMS model (e.g., postgresql,
+                             hsqldb)
+  -f, --file=<queryFile>   Read GraphQL query from file
+  -h, --help               Show this help message and exit.
+  -o, --operation=<operationName>
+                           Operation name (for multi-operation documents)
+  -q, --quiet              Suppress log output (for piping)
+      --schema             Export the GraphQL schema in SDL format and exit
+  -v, --verbose            Enable verbose (DEBUG) logging
+  -V, --version            Print version information and exit.
+      --variables-file=<variablesFile>
+                           Read variables from JSON file
+      --vars, --variables=<variablesJson>
+                           JSON string containing query variables
+
+Examples:
+  # List available models
+  graphql '{ _models { name loaded } }'
+
+  # Count entities in ESM
+  graphql '{ esm { count(type: "EntityType") } }'
+
+  # List all entity types with their FQN and name
+  graphql '{ esm { entitytypes { items { fqn name } } } }'
+
+  # Query with where filter (nested filter syntax)
+  graphql '{ esm { entitytypes(where: {name: {eq: "Address"}}) { items { fqn }
+} } }'
+
+  # Query with pagination (limit and offset)
+  graphql '{ esm { entitytypes(limit: 10, offset: 20) { items { fqn name }
+totalCount } } }'
+
+  # Trace ESM element to target model
+  graphql '{ trace { fromEsm(fqn: "demo::entities::Person", targetModel:
+"rdbms") { derivedElements { fqn type } } } }'
+
+  # Export full schema
+  graphql --schema
+
+  # Read query from file
+  graphql -f query.graphql
+```
+
+---
+
+## [11:50:32] Command
+
+**Description:** Test if fromEsm still works
+
+```bash
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model graphql '{ trace { fromEsm(fqn: "rackinspect::entities::Address", targetModel: "psm") { derivedElements { fqn } } } }' 2>&1 | head -20
+```
+
+**Output:**
+```
+{
+  "data" : null,
+  "errors" : [ {
+    "message" : "Validation error (FieldUndefined@[trace/fromEsm]) : Field 'fromEsm' in type 'TraceQuery' is undefined",
+    "locations" : [ {
+      "line" : 1,
+      "column" : 11
+    } ]
+  } ]
+}
+```
+
+---
+
+## [11:50:35] Command
+
+**Description:** Test if forward works
+
+```bash
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model graphql '{ trace { forward(fqn: "rackinspect::entities::Address", sourceModel: "esm", targetModel: "psm") { derivedElements { fqn } } } }' 2>&1 | head -20
+```
+
+**Output:**
+```
+{
+  "data" : {
+    "trace" : {
+      "forward" : null
+    }
+  }
+}
+```
+
+---
+
+## [11:50:38] Command
+
+**Description:** Test if backward works
+
+```bash
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model graphql '{ trace { backward(fqn: "rackinspect::entities::Address", sourceModel: "psm", targetModel: "esm") { hops { fqn modelType } } } }' 2>&1 | head -20
+```
+
+**Output:**
+```
+{
+  "data" : {
+    "trace" : {
+      "backward" : null
+    }
+  }
+}
+```
+
+---
+
+## [11:50:52] Command
+
+**Description:** Test if --introspect flag exists
+
+```bash
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model graphql --introspect 2>&1 | head -10
+```
+
+**Output:**
+```
+Unknown option: '--introspect'
+Usage: judo graphql [-hqvV] [--schema] [--db=<dbProvider>] [-f=<queryFile>]
+                    [-o=<operationName>] [--variables-file=<variablesFile>]
+                    [--vars=<variablesJson>] [<query>]
+Execute GraphQL queries against JUDO models
+      [<query>]            GraphQL query string. If not provided, use --file to
+                             read from a file.
+      --db=<dbProvider>    Database provider for RDBMS model (e.g., postgresql,
+                             hsqldb)
+  -f, --file=<queryFile>   Read GraphQL query from file
+```
+
+---
+
+## [11:50:55] Command
+
+**Description:** Test if chain query exists (deprecated?)
+
+```bash
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model graphql '{ trace { chain(fqn: "rackinspect::entities::Address", modelType: "esm") { hops { fqn } } } }' 2>&1 | head -10
+```
+
+**Output:**
+```
+{
+  "data" : null,
+  "errors" : [ {
+    "message" : "Validation error (FieldUndefined@[trace/chain]) : Field 'chain' in type 'TraceQuery' is undefined",
+    "locations" : [ {
+      "line" : 1,
+      "column" : 11
+    } ]
+  } ]
+}
+```
+
+---
+
+## [11:50:57] Command
+
+**Description:** Test create command help
+
+```bash
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model create --help 2>&1 | head -50
+```
+
+**Output:**
+```
+Usage: judo create [-hqvV] [--brief] [--dry-run] [-d=<description>]
+                   [--db=<dbProvider>] -n=<name> --ns=<namespace> -t=<type>
+                   [-s=<String=String>[,<String=String>...]]...
+Create a new ESM element
+      --brief             Only output the FQN of the created element (or error)
+  -d, --description=<description>
+                          Description for the new element
+      --db=<dbProvider>   Database provider for RDBMS model (e.g., postgresql,
+                            hsqldb)
+      --dry-run           Validate the operation without actually creating the
+                            element
+  -h, --help              Show this help message and exit.
+  -n, --name=<name>       Name of the new element
+      --ns, --namespace=<namespace>
+                          Namespace FQN where the element will be created (e.
+                            g., demo::types)
+  -q, --quiet             Suppress log output (for piping)
+  -s, --set=<String=String>[,<String=String>...]
+                          Additional attributes to set (format: key=value). Can
+                            be specified multiple times.
+  -t, --type=<type>       Type of element to create (e.g., EntityType,
+                            DataMember, EnumType)
+  -v, --verbose           Enable verbose (DEBUG) logging
+  -V, --version           Print version information and exit.
+```
+
+---
+
+## [11:51:00] Command
+
+**Description:** Test update command help
+
+```bash
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model update --help 2>&1 | head -50
+```
+
+**Output:**
+```
+Usage: judo update [-hqvV] [--brief] [--dry-run] [-d=<description>]
+                   [--db=<dbProvider>] -f=<fqn> [-n=<newName>]
+                   [-s=<String=String>[,<String=String>...]]...
+                   [-u=<unsetAttributes>[,<unsetAttributes>...]]...
+Update an existing ESM element by FQN
+      --brief             Only output the FQN of the updated element (or error)
+  -d, --description=<description>
+                          New description for the element
+      --db=<dbProvider>   Database provider for RDBMS model (e.g., postgresql,
+                            hsqldb)
+      --dry-run           Validate the operation without actually updating the
+                            element
+  -f, --fqn=<fqn>         Fully Qualified Name of the element to update (e.g.,
+                            demo::types::Person)
+  -h, --help              Show this help message and exit.
+  -n, --name=<newName>    New name for the element (shorthand for --set
+                            name=...)
+  -q, --quiet             Suppress log output (for piping)
+  -s, --set=<String=String>[,<String=String>...]
+                          Attributes to update (format: key=value). Can be
+                            specified multiple times.
+  -u, --unset=<unsetAttributes>[,<unsetAttributes>...]
+                          Attributes to unset/clear. Can be specified multiple
+                            times.
+  -v, --verbose           Enable verbose (DEBUG) logging
+  -V, --version           Print version information and exit.
+```
+
+---
+
+## [14:18:02] Command
+
+**Description:** Query all operations in rackinspect ESM model
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+java -jar $CLI_JAR -m $MODEL_PATH graphql '{ esm { operations { items { fqn name } totalCount } } }'
+```
+
+**Output:**
+```
+[INFO] Starting server...
+{
+  "data" : {
+    "esm" : {
+      "operations" : {
+        "items" : [ {
+          "fqn" : "rackinspect::entities::Address.toggleActive",
+          "name" : "toggleActive"
+        }, {
+          "fqn" : "rackinspect::entities::Address.toggleBilling",
+          "name" : "toggleBilling"
+        }, {
+          "fqn" : "rackinspect::entities::Address.toggleDelivery",
+          "name" : "toggleDelivery"
+        }, {
+          "fqn" : "rackinspect::entities::Address.toggleHeadquarters",
+          "name" : "toggleHeadquarters"
+        }, {
+          "fqn" : "rackinspect::entities::Address.togglePostal",
+          "name" : "togglePostal"
+        }, {
+          "fqn" : "rackinspect::entities::BankAccount.togglePrimary",
+          "name" : "togglePrimary"
+        }, {
+          "fqn" : "rackinspect::entities::BankAccount.toggleActive",
+          "name" : "toggleActive"
+        }, {
+          "fqn" : "rackinspect::entities::CompanyAddress.toggleActive",
+          "name" : "toggleActive"
+        }, {
+          "fqn" : "rackinspect::entities::CompanyAddress.toggleBilling",
+          "name" : "toggleBilling"
+        }, {
+          "fqn" : "rackinspect::entities::CompanyAddress.toggleHeadquarters",
+          "name" : "toggleHeadquarters"
+        }, {
+          "fqn" : "rackinspect::entities::CompanyAddress.togglePostal",
+          "name" : "togglePostal"
+        }, {
+          "fqn" : "rackinspect::entities::CompanyAddress.togglePrimary",
+          "name" : "togglePrimary"
+        }, {
+          "fqn" : "rackinspect::entities::CompanyBankAccounts.toggleActive",
+          "name" : "toggleActive"
+        }, {
+          "fqn" : "rackinspect::entities::CompanyEmail.toggleActive",
+          "name" : "toggleActive"
+        }, {
+          "fqn" : "rackinspect::entities::CompanyEmail.togglePrimary",
+          "name" : "togglePrimary"
+        }, {
+          "fqn" : "rackinspect::entities::CompanyPhone.toggleActive",
+          "name" : "toggleActive"
+        }, {
+          "fqn" : "rackinspect::entities::CompanyPhone.togglePrimary",
+          "name" : "togglePrimary"
+        }, {
+          "fqn" : "rackinspect::entities::EmailAddress.togglePrimaryContact",
+          "name" : "togglePrimaryContact"
+        }, {
+          "fqn" : "rackinspect::entities::EmailAddress.toggleEszamla",
+          "name" : "toggleEszamla"
+        }, {
+          "fqn" : "rackinspect::entities::EmailAddress.toggleActive",
+          "name" : "toggleActive"
+        }, {
+          "fqn" : "rackinspect::entities::ExchangeRate.updateExchangeRates",
+          "name" : "updateExchangeRates"
+        }, {
+          "fqn" : "rackinspect::entities::Initializer.init",
+          "name" : "init"
+        }, {
+          "fqn" : "rackinspect::entities::Partner.toggleActive",
+          "name" : "toggleActive"
+        }, {
+          "fqn" : "rackinspect::entities::Partner.validate",
+          "name" : "validate"
+        }, {
+          "fqn" : "rackinspect::entities::PaymentDeadline.toggleActive",
+          "name" : "toggleActive"
+        }, {
+          "fqn" : "rackinspect::entities::PaymentMethod.toggleActive",
+          "name" : "toggleActive"
+        }, {
+          "fqn" : "rackinspect::entities::PhoneNumber.togglePrimary",
+          "name" : "togglePrimary"
+        }, {
+          "fqn" : "rackinspect::entities::PhoneNumber.toggleActive",
+          "name" : "toggleActive"
+        }, {
+          "fqn" : "rackinspect::entities::Unit.toggleActive",
+          "name" : "toggleActive"
+        }, {
+          "fqn" : "rackinspect::entities::Unit.toggleStandaloneStorable",
+          "name" : "toggleStandaloneStorable"
+        }, {
+          "fqn" : "rackinspect::entities::User.createExchangeRate",
+          "name" : "createExchangeRate"
+        }, {
+          "fqn" : "rackinspect::entities::User.recalculatePermissions",
+... (truncated, 367 more lines)
+```
+
+---
+
+## [14:39:27] Command
+
+**Description:** Query TableOperations to check for duplicates
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+# Query TableOperations and check for duplicate FQNs
+java -jar $CLI_JAR -m $MODEL_PATH graphql '{ esm { tableoperations(limit: 50) { items { fqn name } totalCount } } }' 2>&1 | head -100
+```
+
+**Output:**
+```
+{'stdout': '', 'stderr': '', 'interrupted': False, 'isImage': False}
+```
+
+---
+
+## [14:39:35] Command
+
+**Description:** Query TableOperations
+
+```bash
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model graphql '{ esm { tableoperations(limit: 100) { items { fqn name } totalCount } } }' 2>&1
+```
+
+**Output:**
+```
+{
+  "data" : {
+    "esm" : {
+      "tableoperations" : {
+        "items" : [ {
+          "fqn" : "TableOperation::toggleActiveCompanyAddress",
+          "name" : "toggleActiveCompanyAddress"
+        }, {
+          "fqn" : "TableOperation::toggleBillingCompanyAddress",
+          "name" : "toggleBillingCompanyAddress"
+        }, {
+          "fqn" : "TableOperation::toggleHeadquartersCompanyAddress",
+          "name" : "toggleHeadquartersCompanyAddress"
+        }, {
+          "fqn" : "TableOperation::togglePostalCompanyAddress",
+          "name" : "togglePostalCompanyAddress"
+        }, {
+          "fqn" : "TableOperation::togglePrimaryCompanyAddress",
+          "name" : "togglePrimaryCompanyAddress"
+        }, {
+          "fqn" : "TableOperation::toggleActiveCompanyPhone",
+          "name" : "toggleActiveCompanyPhone"
+        }, {
+          "fqn" : "TableOperation::togglePrimaryCompanyPhone",
+          "name" : "togglePrimaryCompanyPhone"
+        }, {
+          "fqn" : "TableOperation::toggleActiveCompanyEmail",
+          "name" : "toggleActiveCompanyEmail"
+        }, {
+          "fqn" : "TableOperation::togglePrimaryCompanyEmail",
+          "name" : "togglePrimaryCompanyEmail"
+        }, {
+          "fqn" : "TableOperation::toggleActiveCompanyBankAccount",
+          "name" : "toggleActiveCompanyBankAccount"
+        }, {
+          "fqn" : "TableOperation::deleteAttachmentTableOperation",
+          "name" : "deleteAttachmentTableOperation"
+        }, {
+          "fqn" : "TableOperation::removeHeaderTableOperation",
+          "name" : "removeHeaderTableOperation"
+        }, {
+          "fqn" : "TableOperation::createFaultElementTableOperation",
+          "name" : "createFaultElementTableOperation"
+        }, {
+          "fqn" : "TableOperation::Rack",
+          "name" : "Rack"
+        }, {
+          "fqn" : "TableOperation::addRegistryHeaderTableOperation",
+          "name" : "addRegistryHeaderTableOperation"
+        }, {
+          "fqn" : "TableOperation::createRackForFaultRegistryTableOperation",
+          "name" : "createRackForFaultRegistryTableOperation"
+        }, {
+          "fqn" : "TableOperation::copyRackTableOperation",
+          "name" : "copyRackTableOperation"
+        }, {
+          "fqn" : "TableOperation::createFaultRegistryTableOperation",
+          "name" : "createFaultRegistryTableOperation"
+        }, {
+          "fqn" : "TableOperation::createFaultRegistryTableOperation",
+          "name" : "createFaultRegistryTableOperation"
+        }, {
+          "fqn" : "TableOperation::deleteAttachmentTableOperation",
+          "name" : "deleteAttachmentTableOperation"
+        }, {
+          "fqn" : "TableOperation::generateErrorQualificationsInstancesTableOperation",
+          "name" : "generateErrorQualificationsInstancesTableOperation"
+        }, {
+          "fqn" : "TableOperation::addErrorQualificationInstanceTableOperation",
+          "name" : "addErrorQualificationInstanceTableOperation"
+        }, {
+          "fqn" : "TableOperation::removeFaultElementTableOperation",
+          "name" : "removeFaultElementTableOperation"
+        }, {
+          "fqn" : "TableOperation::createFaultElementTableOperation",
+          "name" : "createFaultElementTableOperation"
+        }, {
+          "fqn" : "TableOperation::editCostPriceTableOperation",
+          "name" : "editCostPriceTableOperation"
+        }, {
+          "fqn" : "TableOperation::deleteCostPriceTableOperation",
+          "name" : "deleteCostPriceTableOperation"
+        }, {
+          "fqn" : "TableOperation::createCostPriceTableOperation",
+          "name" : "createCostPriceTableOperation"
+        }, {
+          "fqn" : "TableOperation::statusToDoneTableOperationBulk",
+          "name" : "statusToDoneTableOperationBulk"
+        }, {
+          "fqn" : "TableOperation::statusToInProgressTableOperationBulk",
+          "name" : "statusToInProgressTableOperationBulk"
+        }, {
+          "fqn" : "TableOperation::statusToWontFixTableOperationBulk",
+          "name" : "statusToWontFixTableOperationBulk"
+        }, {
+          "fqn" : "TableOperation::statusToWontStartTableOperationBulk",
+          "name" : "statusToWontStartTableOperationBulk"
+        }, {
+          "fqn" : "TableOperation::removeOfferItemTableOperation",
+          "name" : "removeOfferItemTableOperation"
+... (truncated, 123 more lines)
+```
+
+---
+
+## [14:40:02] Command
+
+**Description:** Check loaded models
+
+```bash
+# Check which model type TableOperation is in
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model graphql '{ _models { name loaded } }' 2>&1
+```
+
+**Output:**
+```
+{
+  "data" : {
+    "_models" : [ {
+      "name" : "asm",
+      "loaded" : false
+    }, {
+      "name" : "esm",
+      "loaded" : true
+    }, {
+      "name" : "psm",
+      "loaded" : false
+    }, {
+      "name" : "rdbms",
+      "loaded" : false
+    }, {
+      "name" : "ui",
+      "loaded" : false
+    } ]
+  }
+}
+```
+
+---
+
+## [14:40:17] Command
+
+**Description:** Check if xmiId field exists
+
+```bash
+# Check if xmiId is available in the schema
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model graphql '{ esm { tableoperations(limit: 5) { items { fqn name xmiId } } } }' 2>&1
+```
+
+**Output:**
+```
+{
+  "data" : null,
+  "errors" : [ {
+    "message" : "Validation error (FieldUndefined@[esm/tableoperations/items/xmiId]) : Field 'xmiId' in type 'ESM_TableOperation' is undefined",
+    "locations" : [ {
+      "line" : 1,
+      "column" : 54
+    } ]
+  } ]
+}
+```
+
+---
+
+## [14:43:28] Command
+
+**Description:** Stop the server
+
+```bash
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model server stop --force 2>&1
+```
+
+**Output:**
+```
+[INFO] Server stopping...
+```
+
+---
+
+## [14:43:43] Command
+
+**Description:** Test xmiId field for TableOperations
+
+```bash
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model graphql '{ esm { tableoperations(limit: 10) { items { fqn name xmiId } } } }' 2>&1 | head -60
+```
+
+**Output:**
+```
+[INFO] Starting server...
+{
+  "data" : {
+    "esm" : {
+      "tableoperations" : {
+        "items" : [ {
+          "fqn" : "TableOperation::toggleActiveCompanyAddress",
+          "name" : "toggleActiveCompanyAddress",
+          "xmiId" : null
+        }, {
+          "fqn" : "TableOperation::toggleBillingCompanyAddress",
+          "name" : "toggleBillingCompanyAddress",
+          "xmiId" : null
+        }, {
+          "fqn" : "TableOperation::toggleHeadquartersCompanyAddress",
+          "name" : "toggleHeadquartersCompanyAddress",
+          "xmiId" : null
+        }, {
+          "fqn" : "TableOperation::togglePostalCompanyAddress",
+          "name" : "togglePostalCompanyAddress",
+          "xmiId" : null
+        }, {
+          "fqn" : "TableOperation::togglePrimaryCompanyAddress",
+          "name" : "togglePrimaryCompanyAddress",
+          "xmiId" : null
+        }, {
+          "fqn" : "TableOperation::toggleActiveCompanyPhone",
+          "name" : "toggleActiveCompanyPhone",
+          "xmiId" : null
+        }, {
+          "fqn" : "TableOperation::togglePrimaryCompanyPhone",
+          "name" : "togglePrimaryCompanyPhone",
+          "xmiId" : null
+        }, {
+          "fqn" : "TableOperation::toggleActiveCompanyEmail",
+          "name" : "toggleActiveCompanyEmail",
+          "xmiId" : null
+        }, {
+          "fqn" : "TableOperation::togglePrimaryCompanyEmail",
+          "name" : "togglePrimaryCompanyEmail",
+          "xmiId" : null
+        }, {
+          "fqn" : "TableOperation::toggleActiveCompanyBankAccount",
+          "name" : "toggleActiveCompanyBankAccount",
+          "xmiId" : null
+        } ]
+      }
+    }
+  }
+}
+```
+
+---
+
+## [14:44:46] Command
+
+**Description:** Restart and test xmiId
+
+```bash
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model server stop --force 2>&1
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model graphql '{ esm { tableoperations(limit: 5) { items { fqn name xmiId } } } }' 2>&1
+```
+
+**Output:**
+```
+[INFO] Server stopping...
+[INFO] Starting server...
+{
+  "data" : {
+    "esm" : {
+      "tableoperations" : {
+        "items" : [ {
+          "fqn" : "TableOperation::toggleActiveCompanyAddress",
+          "name" : "toggleActiveCompanyAddress",
+          "xmiId" : "_xW2rYD0zEe-QcrPayf56Fw"
+        }, {
+          "fqn" : "TableOperation::toggleBillingCompanyAddress",
+          "name" : "toggleBillingCompanyAddress",
+          "xmiId" : "_xW3ScT0zEe-QcrPayf56Fw"
+        }, {
+          "fqn" : "TableOperation::toggleHeadquartersCompanyAddress",
+          "name" : "toggleHeadquartersCompanyAddress",
+          "xmiId" : "_xW3Scz0zEe-QcrPayf56Fw"
+        }, {
+          "fqn" : "TableOperation::togglePostalCompanyAddress",
+          "name" : "togglePostalCompanyAddress",
+          "xmiId" : "_xW3SdT0zEe-QcrPayf56Fw"
+        }, {
+          "fqn" : "TableOperation::togglePrimaryCompanyAddress",
+          "name" : "togglePrimaryCompanyAddress",
+          "xmiId" : "_xW3Sdz0zEe-QcrPayf56Fw"
+        } ]
+      }
+    }
+  }
+}
+```
+
+---
+
+## [14:44:56] Command
+
+**Description:** Check duplicate FQNs have different xmiIds
+
+```bash
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model graphql '{ esm { tableoperations(limit: 100) { items { fqn name xmiId } } } }' 2>&1 | grep -A2 "toggleActive\""
+```
+
+**Output:**
+```
+          "fqn" : "TableOperation::toggleActive",
+          "name" : "toggleActive",
+          "xmiId" : "_FF5zcD01Ee-QcrPayf56Fw"
+        }, {
+          "fqn" : "TableOperation::toggleActive",
+          "name" : "toggleActive",
+          "xmiId" : "_Pf87AD02Ee-QcrPayf56Fw"
+        }, {
+--
+          "fqn" : "TableOperation::toggleActive",
+          "name" : "toggleActive",
+          "xmiId" : "_RppycD02Ee-QcrPayf56Fw"
+        }, {
+--
+          "fqn" : "TableOperation::toggleActive",
+          "name" : "toggleActive",
+          "xmiId" : "_Z9U40D02Ee-QcrPayf56Fw"
+        }, {
+--
+          "fqn" : "TableOperation::toggleActive",
+          "name" : "toggleActive",
+          "xmiId" : "_d7WNkD02Ee-QcrPayf56Fw"
+        }, {
+--
+          "fqn" : "TableOperation::toggleActive",
+          "name" : "toggleActive",
+          "xmiId" : "_IwP-QD01Ee-QcrPayf56Fw"
+        }, {
+          "fqn" : "TableOperation::toggleActive",
+          "name" : "toggleActive",
+          "xmiId" : "_MOrM8D01Ee-QcrPayf56Fw"
+        }, {
+          "fqn" : "TableOperation::toggleActive",
+          "name" : "toggleActive",
+          "xmiId" : "_mGEBsD01Ee-QcrPayf56Fw"
+        }, {
+--
+          "fqn" : "TableOperation::toggleActive",
+          "name" : "toggleActive",
+          "xmiId" : "_82z1oD01Ee-QcrPayf56Fw"
+        }, {
+          "fqn" : "TableOperation::toggleActive",
+          "name" : "toggleActive",
+          "xmiId" : "_Ixxy0D02Ee-QcrPayf56Fw"
+        }, {
+```
+
+---
+
+## [14:50:52] Command
+
+**Description:** Query toggleActive elements with operation reference
+
+```bash
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model graphql '{ esm { tableoperations(where: {name: {eq: "toggleActive"}}) { items { fqn name xmiId label operation { fqn name } } totalCount } } }' 2>&1
+```
+
+**Output:**
+```
+{
+  "data" : {
+    "esm" : {
+      "tableoperations" : {
+        "items" : [ {
+          "fqn" : "TableOperation::toggleActive",
+          "name" : "toggleActive",
+          "xmiId" : "_FF5zcD01Ee-QcrPayf56Fw",
+          "label" : "toggleActive()",
+          "operation" : {
+            "fqn" : "rackinspect::services::partner_service::Partner.toggleActive",
+            "name" : "toggleActive"
+          }
+        }, {
+          "fqn" : "TableOperation::toggleActive",
+          "name" : "toggleActive",
+          "xmiId" : "_Pf87AD02Ee-QcrPayf56Fw",
+          "label" : "toggleActive()",
+          "operation" : {
+            "fqn" : "rackinspect::services::partner_service::Address.toggleActive",
+            "name" : "toggleActive"
+          }
+        }, {
+          "fqn" : "TableOperation::toggleActive",
+          "name" : "toggleActive",
+          "xmiId" : "_RppycD02Ee-QcrPayf56Fw",
+          "label" : "toggleActive()",
+          "operation" : {
+            "fqn" : "rackinspect::services::partner_service::EmailAddress.toggleActive",
+            "name" : "toggleActive"
+          }
+        }, {
+          "fqn" : "TableOperation::toggleActive",
+          "name" : "toggleActive",
+          "xmiId" : "_Z9U40D02Ee-QcrPayf56Fw",
+          "label" : "toggleActive()",
+          "operation" : {
+            "fqn" : "rackinspect::services::partner_service::PhoneNumber.toggleActive",
+            "name" : "toggleActive"
+          }
+        }, {
+          "fqn" : "TableOperation::toggleActive",
+          "name" : "toggleActive",
+          "xmiId" : "_d7WNkD02Ee-QcrPayf56Fw",
+          "label" : "toggleActive()",
+          "operation" : {
+            "fqn" : "rackinspect::services::partner_service::BankAccount.toggleActive",
+            "name" : "toggleActive"
+          }
+        }, {
+          "fqn" : "TableOperation::toggleActive",
+          "name" : "toggleActive",
+          "xmiId" : "_IwP-QD01Ee-QcrPayf56Fw",
+          "label" : "toggleActive()",
+          "operation" : {
+            "fqn" : "rackinspect::services::partner_service::PaymentDeadline.toggleActive",
+            "name" : "toggleActive"
+          }
+        }, {
+          "fqn" : "TableOperation::toggleActive",
+          "name" : "toggleActive",
+          "xmiId" : "_MOrM8D01Ee-QcrPayf56Fw",
+          "label" : "toggleActive()",
+          "operation" : {
+            "fqn" : "rackinspect::services::partner_service::PaymentMethod.toggleActive",
+            "name" : "toggleActive"
+          }
+        }, {
+          "fqn" : "TableOperation::toggleActive",
+          "name" : "toggleActive",
+          "xmiId" : "_mGEBsD01Ee-QcrPayf56Fw",
+          "label" : "toggleActive()",
+          "operation" : {
+            "fqn" : "rackinspect::services::partner_service::Unit.toggleActive",
+            "name" : "toggleActive"
+          }
+        }, {
+          "fqn" : "TableOperation::toggleActive",
+          "name" : "toggleActive",
+          "xmiId" : "_82z1oD01Ee-QcrPayf56Fw",
+          "label" : "toggleActive()",
+          "operation" : {
+            "fqn" : "rackinspect::services::user_service::User.toggleActive",
+            "name" : "toggleActive"
+          }
+        }, {
+          "fqn" : "TableOperation::toggleActive",
+          "name" : "toggleActive",
+          "xmiId" : "_Ixxy0D02Ee-QcrPayf56Fw",
+          "label" : "toggleActive() : OperationResult[1..1]",
+          "operation" : {
+            "fqn" : "rackinspect::services::user_service::UserAddress.toggleActive",
+            "name" : "toggleActive"
+          }
+        } ],
+        "totalCount" : 10
+      }
+    }
+  }
+}
+```
+
+---
+
+## [14:51:06] Command
+
+**Description:** Filter by operation reference
+
+```bash
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model graphql '{ esm { tableoperations(where: {name: {eq: "toggleActive"}, operation: {fqn: {contains: "Partner.toggleActive"}}}) { items { fqn name xmiId operation { fqn } } } } }' 2>&1
+```
+
+**Output:**
+```
+{
+  "data" : {
+    "esm" : {
+      "tableoperations" : {
+        "items" : [ {
+          "fqn" : "TableOperation::toggleActive",
+          "name" : "toggleActive",
+          "xmiId" : "_FF5zcD01Ee-QcrPayf56Fw",
+          "operation" : {
+            "fqn" : "rackinspect::services::partner_service::Partner.toggleActive"
+          }
+        } ]
+      }
+    }
+  }
+}
+```
+
+---
+
+## [14:51:18] Command
+
+**Description:** Check TableOperation schema for parent/container fields
+
+```bash
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model graphql --schema 2>&1 | grep -A30 "type ESM_TableOperation {"
+```
+
+**Output:**
+```
+{'stdout': '', 'stderr': '', 'interrupted': False, 'isImage': False, 'returnCodeInterpretation': 'No matches found'}
+```
+
+---
+
+## [14:51:28] Command
+
+**Description:** Introspect TableOperation type
+
+```bash
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model graphql '{ __type(name: "ESM_TableOperation") { name fields { name type { name } } } }' 2>&1 | head -80
+```
+
+**Output:**
+```
+{
+  "data" : {
+    "__type" : {
+      "name" : "ESM_TableOperation",
+      "fields" : [ {
+        "name" : "fqn",
+        "type" : {
+          "name" : "String"
+        }
+      }, {
+        "name" : "_type",
+        "type" : {
+          "name" : "String"
+        }
+      }, {
+        "name" : "xmiId",
+        "type" : {
+          "name" : "String"
+        }
+      }, {
+        "name" : "name",
+        "type" : {
+          "name" : "String"
+        }
+      }, {
+        "name" : "documentation",
+        "type" : {
+          "name" : "String"
+        }
+      }, {
+        "name" : "label",
+        "type" : {
+          "name" : "String"
+        }
+      }, {
+        "name" : "iconName",
+        "type" : {
+          "name" : "String"
+        }
+      }, {
+        "name" : "customImplementation",
+        "type" : {
+          "name" : "Boolean"
+        }
+      }, {
+        "name" : "subTheme",
+        "type" : {
+          "name" : "String"
+        }
+      }, {
+        "name" : "isBulk",
+        "type" : {
+          "name" : "Boolean"
+        }
+      }, {
+        "name" : "appliedAnnotations",
+        "type" : {
+          "name" : "ESM_AnnotationConnection"
+        }
+      }, {
+        "name" : "operationForm",
+        "type" : {
+          "name" : "ESM_OperationForm"
+        }
+      }, {
+        "name" : "operation",
+        "type" : {
+          "name" : "ESM_Operation"
+        }
+      } ]
+    }
+  }
+}
+```
+
+---
+
+## [14:55:35] Command
+
+**Description:** Check raw output
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+echo "=== Raw output with -q ==="
+java -jar $CLI_JAR -m $MODEL_PATH -q graphql '{ esm { entitytypes(limit: 2) { items { fqn } } } }' 2>&1 | head -10
+```
+
+**Output:**
+```
+=== Raw output with -q === java -jar  -m  -q graphql { esm { entitytypes(limit: 2) { items { fqn } } } }
+```
+
+---
+
+## [14:55:46] Command
+
+**Description:** Check raw output with full paths
+
+```bash
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model -q graphql '{ esm { entitytypes(limit: 2) { items { fqn } } } }' 2>&1 | head -10
+```
+
+**Output:**
+```
+{
+  "data" : {
+    "esm" : {
+      "entitytypes" : {
+        "items" : [ {
+          "fqn" : "rackinspect::entities::Address"
+        }, {
+          "fqn" : "rackinspect::entities::AssessmentSheet"
+        } ]
+      }
+```
+
+---
+
+## [14:56:13] Command
+
+**Description:** Test jq filter with select
+
+```bash
+echo "=== Test 4: Filter with select ==="
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model -q graphql '{ esm { entitytypes(limit: 10) { items { fqn name createable } } } }' | jq '.data.esm.entitytypes.items[] | select(.createable == true)' | head -20
+```
+
+**Output:**
+```
+=== Test 4: Filter with select ===
+```
+
+---
+
+## [14:56:21] Command
+
+**Description:** Test with stderr redirect
+
+```bash
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model -q graphql '{ esm { entitytypes(limit: 2) { items { fqn } } } }' 2>/dev/null | jq '.data.esm.entitytypes.items'
+```
+
+**Output:**
+```
+[
+  {
+    "fqn": "rackinspect::entities::Address"
+  },
+  {
+    "fqn": "rackinspect::entities::AssessmentSheet"
+  }
+]
+```
+
+---
+
+## [14:56:51] Command
+
+**Description:** Test 4
+
+```bash
+echo "=== Test 4: Filter with select ==="
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model -q graphql '{ esm { entitytypes(limit: 5) { items { fqn name createable } } } }' 2>/dev/null | jq '.data.esm.entitytypes.items[] | select(.createable == true)'
+```
+
+**Output:**
+```
+=== Test 4: Filter with select ===
+```
+
+---
+
+## [14:57:09] Command
+
+**Description:** Raw output check
+
+```bash
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model -q graphql '{ esm { entitytypes(limit: 2) { items { fqn } } } }' 2>/dev/null
+```
+
+**Output:**
+```
+{
+  "data" : {
+    "esm" : {
+      "entitytypes" : {
+        "items" : [ {
+          "fqn" : "rackinspect::entities::Address"
+        }, {
+          "fqn" : "rackinspect::entities::AssessmentSheet"
+        } ]
+      }
+    }
+  }
+}
+```
+
+---
+
+## [14:57:21] Command
+
+**Description:** Test jq without echo
+
+```bash
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model -q graphql '{ esm { entitytypes(limit: 3) { items { fqn name } } } }' 2>/dev/null | jq '.data.esm.entitytypes.items'
+```
+
+**Output:**
+```
+[
+  {
+    "fqn": "rackinspect::entities::Address",
+    "name": "Address"
+  },
+  {
+    "fqn": "rackinspect::entities::AssessmentSheet",
+    "name": "AssessmentSheet"
+  },
+  {
+    "fqn": "rackinspect::entities::Attachment",
+    "name": "Attachment"
+  }
+]
+```
+
+---
+
+## [14:57:45] Command
+
+**Description:** Test 1: Extract items
+
+```bash
+# Test 1: Extract items array
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model -q graphql '{ esm { entitytypes(limit: 3) { items { fqn name } } } }' 2>/dev/null | jq '.data.esm.entitytypes.items'
+```
+
+**Output:**
+```
+{'stdout': '', 'stderr': '', 'interrupted': False, 'isImage': False}
+```
+
+---
+
+## [14:57:51] Command
+
+**Description:** Test 2: Flat list
+
+```bash
+# Test 2: FQNs as flat list
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model -q graphql '{ esm { entitytypes(limit: 5) { items { fqn } } } }' 2>/dev/null | jq -r '.data.esm.entitytypes.items[].fqn'
+```
+
+**Output:**
+```
+{'stdout': '', 'stderr': '', 'interrupted': False, 'isImage': False}
+```
+
+---
+
+## [14:57:58] Command
+
+**Description:** Test 3: Count
+
+```bash
+# Test 3: Count
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model -q graphql '{ esm { entitytypes { items { fqn } } } }' 2>/dev/null | jq '.data.esm.entitytypes.items | length'
+```
+
+**Output:**
+```
+{'stdout': '', 'stderr': '', 'interrupted': False, 'isImage': False}
+```
+
+---
+
+## [14:58:04] Command
+
+**Description:** Test 4: Select filter
+
+```bash
+# Test 4: Filter with select (createable)
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model -q graphql '{ esm { entitytypes(limit: 20) { items { fqn name createable } } } }' 2>/dev/null | jq '[.data.esm.entitytypes.items[] | select(.createable == true)] | length'
+```
+
+**Output:**
+```
+{'stdout': '', 'stderr': '', 'interrupted': False, 'isImage': False}
+```
+
+---
+
+## [14:58:11] Command
+
+**Description:** Test 5: Contains filter
+
+```bash
+# Test 5: Filter contains
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model -q graphql '{ esm { entitytypes { items { fqn name } } } }' 2>/dev/null | jq '.data.esm.entitytypes.items[] | select(.name | contains("User"))'
+```
+
+**Output:**
+```
+{'stdout': '', 'stderr': '', 'interrupted': False, 'isImage': False}
+```
+
+---
+
+## [14:58:17] Command
+
+**Description:** Test 6: Custom format
+
+```bash
+# Test 6: Custom format
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model -q graphql '{ esm { entitytypes(limit: 3) { items { fqn name } } } }' 2>/dev/null | jq -r '.data.esm.entitytypes.items[] | "\(.name): \(.fqn)"'
+```
+
+**Output:**
+```
+{'stdout': '', 'stderr': '', 'interrupted': False, 'isImage': False}
+```
+
+---
+
+## [14:58:29] Command
+
+**Description:** Test 1 with verification
+
+```bash
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model -q graphql '{ esm { entitytypes(limit: 3) { items { fqn name } } } }' 2>/dev/null | jq '.data.esm.entitytypes.items'
+```
+
+**Output:**
+```
+[
+  {
+    "fqn": "rackinspect::entities::Address",
+    "name": "Address"
+  },
+  {
+    "fqn": "rackinspect::entities::AssessmentSheet",
+    "name": "AssessmentSheet"
+  },
+  {
+    "fqn": "rackinspect::entities::Attachment",
+    "name": "Attachment"
+  }
+]
+TEST 1 PASS
+```
+
+---
+
+## [14:58:52] Command
+
+**Description:** Test duplicate FQN query
+
+```bash
+# Test duplicate FQN query with xmiId
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model -q graphql '{ esm { tableoperations(where: {name: {eq: "toggleActive"}}) { items { fqn xmiId operation { fqn } } } } }' 2>/dev/null | jq '.data.esm.tableoperations.items | length'
+```
+
+**Output:**
+```
+10
+Found duplicates with unique xmiIds
+```
+
+---
+
+## [14:58:58] Command
+
+**Description:** Test filter by operation ref
+
+```bash
+# Test filtering by operation reference
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model -q graphql '{ esm { tableoperations(where: { name: {eq: "toggleActive"}, operation: {fqn: {contains: "Partner.toggleActive"}} }) { items { fqn xmiId } } } }' 2>/dev/null | jq '.'
+```
+
+**Output:**
+```
+{'stdout': '', 'stderr': '', 'interrupted': False, 'isImage': False}
+```
+
+---
+
+## [14:59:04] Command
+
+**Description:** Test query command with xmiId
+
+```bash
+# Test query command with xmiId
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model -q query esm TableOperation --select fqn,name,xmiId --limit 3 2>/dev/null | jq '.data.esm.tableoperations.items'
+```
+
+**Output:**
+```
+{'stdout': '', 'stderr': '', 'interrupted': False, 'isImage': False}
+```
+
+---
+
+## [14:59:13] Command
+
+**Description:** Raw output filter by operation
+
+```bash
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model -q graphql '{ esm { tableoperations(where: { name: {eq: "toggleActive"}, operation: {fqn: {contains: "Partner.toggleActive"}} }) { items { fqn xmiId } } } }' 2>/dev/null
+```
+
+**Output:**
+```
+{
+  "data" : {
+    "esm" : {
+      "tableoperations" : {
+        "items" : [ {
+          "fqn" : "TableOperation::toggleActive",
+          "xmiId" : "_FF5zcD01Ee-QcrPayf56Fw"
+        } ]
+      }
+    }
+  }
+}
+```
+
+---
+
+## [15:00:15] Command
+
+**Description:** Copy docs to skills folder
+
+```bash
+cp -r /home/botond/judo-ng/runtime/judo-model-cli/docs/* /home/botond/judo-ng/runtime/judo-model-cli/.claude/skills/judo-cli/docs/
+```
+
+**Output:**
+```
+Copied docs to skills folder
+```
+
+---
+
+## [15:00:24] Command
+
+**Description:** Verify docs are identical
+
+```bash
+diff -r /home/botond/judo-ng/runtime/judo-model-cli/docs /home/botond/judo-ng/runtime/judo-model-cli/.claude/skills/judo-cli/docs
+```
+
+**Output:**
+```
+Docs are identical
+```
+
+---
+

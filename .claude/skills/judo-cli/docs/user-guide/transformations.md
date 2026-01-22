@@ -1,5 +1,7 @@
 # Transformations
 
+**Navigation**: [Documentation Hub](../index.md) > [User Guide](index.md) > Transformations
+
 This guide covers how to run the JUDO model transformation pipeline using the CLI.
 
 ## Overview
@@ -113,6 +115,10 @@ By default, transformed models go to:
 judo-cli -m model.model transform -o /tmp/my-generated-models
 ```
 
+### Separate from Build Output
+
+The CLI outputs to `cli-generated/` to avoid conflicts with Maven build output in `generated-resources/model/`.
+
 ## Database Dialect
 
 ### PostgreSQL (Default)
@@ -196,19 +202,27 @@ Transforms to EMF Ecore-based abstract syntax:
 
 ### PSM to Measure (psm2measure)
 
-Extracts measurement units and types.
+Extracts measurement units and types:
+- Units of measurement
+- Derived units
 
 ### ASM to Expression (asm2expression)
 
-Generates expression metamodel for query expressions.
+Generates expression metamodel:
+- Query expressions
+- Derived expressions
 
 ### ASM to Script (asm2script)
 
-Generates scripting metamodel for operation implementations.
+Generates scripting metamodel:
+- Operation implementations
+- Business logic
 
 ### Script to Operation (script2operation)
 
-Transforms scripts to runtime operations.
+Transforms scripts to runtime operations:
+- Executable operations
+- Runtime bindings
 
 ### ASM to RDBMS (rdbms)
 
@@ -226,7 +240,9 @@ Generates Keycloak configuration:
 
 ### RDBMS to Liquibase (liquibase)
 
-Generates database migration scripts.
+Generates database migration scripts:
+- Changesets
+- Migration ordering
 
 ## Performance
 
@@ -263,7 +279,7 @@ judo-cli -m model.model save
 judo-cli -m model.model transform
 
 # 4. Verify results
-judo-cli -m model.model graphql '{ psm { entitytypes { totalCount } } }'
+judo-cli -m model.model graphql '{ psm { count(type: "EntityType") } }'
 ```
 
 ### CI/CD Workflow
@@ -335,3 +351,7 @@ judo-cli -m model.model server stop --force
 # Re-run query
 judo-cli -m model.model graphql '{ _models { name } }'
 ```
+
+---
+
+**Previous**: [Model Mutations](model-mutations.md) | **Next**: [Cross-Model Tracing](tracing.md)

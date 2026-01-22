@@ -1,5 +1,7 @@
 # Model Mutations
 
+**Navigation**: [Documentation Hub](../index.md) > [User Guide](index.md) > Model Mutations
+
 This guide covers how to create, update, and delete ESM model elements using the CLI.
 
 ## Overview
@@ -59,7 +61,13 @@ judo-cli -m model.model create \
   --dry-run
 ```
 
-### Quiet Mode (Brief Output)
+Output:
+```
+Dry-run: Would create demo::entities::Customer (EntityType)
+Validation: PASSED
+```
+
+### Quiet Mode
 
 Only output the FQN (useful for scripting):
 
@@ -71,6 +79,7 @@ FQN=$(judo-cli -m model.model create \
   --quiet)
 
 echo "Created: $FQN"
+# Output: Created: demo::entities::Customer
 ```
 
 ## Updating Elements
@@ -121,6 +130,15 @@ judo-cli -m model.model update \
   --unset description
 ```
 
+### Dry-Run Update
+
+```bash
+judo-cli -m model.model update \
+  -f demo::entities::Customer \
+  --set createable=false \
+  --dry-run
+```
+
 ## Deleting Elements
 
 ### Delete by FQN
@@ -150,6 +168,14 @@ judo-cli -m model.model delete \
   --force
 ```
 
+### Dry-Run Delete
+
+```bash
+judo-cli -m model.model delete \
+  -f demo::entities::Customer \
+  --dry-run
+```
+
 ## Saving Changes
 
 ### Save to Original File
@@ -163,6 +189,22 @@ This:
 2. Clears the dirty state
 3. Removes the `.model.dirty` file
 
+### Verify Before Save
+
+```bash
+# Check dirty state
+judo-cli -m model.model server status
+
+# Output:
+{
+  "dirty": true,
+  "pendingChanges": 3
+}
+
+# Save changes
+judo-cli -m model.model save
+```
+
 ## Discarding Changes
 
 ### Discard with Confirmation
@@ -170,6 +212,8 @@ This:
 ```bash
 judo-cli -m model.model discard
 ```
+
+This prompts for confirmation before discarding.
 
 ### Force Discard
 
@@ -190,6 +234,15 @@ This:
 judo-cli -m model.model server status --json
 ```
 
+Output:
+```json
+{
+  "server": "running",
+  "dirty": true,
+  "pendingChanges": 5
+}
+```
+
 ### Dirty File Location
 
 When modifications are made, a dirty file is created:
@@ -202,7 +255,11 @@ myproject/model/
 
 ### Dirty State Persistence
 
-The dirty state survives server restarts and system reboots.
+The dirty state survives:
+- Server restarts
+- Client disconnections
+- System reboots
+
 The only ways to clear dirty state:
 1. `save` - Persist changes
 2. `discard --force` - Revert changes
@@ -235,18 +292,32 @@ judo-cli -m model.model create -t EnumMember --ns demo::Status -n ACTIVE
 
 ## Attribute Types for Mutations
 
+When setting attributes via `--set` or GraphQL mutations, values are converted based on the attribute's data type:
+
 ### String Attributes
 
+String values are passed directly. Use quotes for values with spaces.
+
 ```bash
+# CLI
 judo-cli -m model.model update -f demo::Person --set name="John Doe"
 judo-cli -m model.model update -f demo::Person --set documentation="A person entity"
+
+# GraphQL
+graphql 'mutation { update(fqn: "demo::Person", input: {name: "John Doe"}) { success } }'
 ```
 
 ### Boolean Attributes
 
+Boolean values: `true` or `false` (case-insensitive).
+
 ```bash
+# CLI
 judo-cli -m model.model update -f demo::Person --set createable=true
 judo-cli -m model.model update -f demo::Person --set abstract=false
+
+# GraphQL
+graphql 'mutation { update(fqn: "demo::Person", input: {createable: true}) { success } }'
 ```
 
 **Common boolean attributes:**
@@ -254,24 +325,37 @@ judo-cli -m model.model update -f demo::Person --set abstract=false
 - `abstract` - Whether the type is abstract
 - `queryable` - Whether the type is queryable
 - `required` - Whether an attribute is required
+- `identifier` - Whether an attribute is an identifier
 
 ### Integer Attributes
 
+Integer values are passed as numbers.
+
 ```bash
+# CLI
 judo-cli -m model.model update -f demo::types::String50 --set maxLength=50
 judo-cli -m model.model update -f demo::Person::age --set lowerBound=0
+
+# GraphQL
+graphql 'mutation { update(fqn: "demo::Person::name", input: {lowerBound: 1, upperBound: 1}) { success } }'
 ```
 
 **Common integer attributes:**
-- `lowerBound`, `upperBound` - Cardinality
+- `lowerBound`, `upperBound` - Cardinality (0..1, 1..*, etc.)
 - `maxLength` - Maximum string length
 - `precision`, `scale` - Numeric precision and scale
 
 ### Enum Attributes
 
+Enum values are passed as strings matching the enum literal name (case-insensitive).
+
 ```bash
+# CLI
 judo-cli -m model.model update -f demo::Person::status --set memberType=STORED
 judo-cli -m model.model update -f demo::Person::orders --set relationKind=AGGREGATION
+
+# GraphQL
+graphql 'mutation { update(fqn: "demo::Person::status", input: {memberType: "STORED"}) { success } }'
 ```
 
 **Common enum attributes:**
@@ -282,9 +366,47 @@ judo-cli -m model.model update -f demo::Person::orders --set relationKind=AGGREG
 | `relationKind` | `ASSOCIATION`, `AGGREGATION`, `COMPOSITION` | Relationship semantics |
 | `operationType` | `INSTANCE`, `STATIC` | Operation binding type |
 
+### Reference Attributes
+
+References to other model elements are set using the target element's FQN.
+
+```bash
+# CLI
+judo-cli -m model.model update -f demo::Person::address --set dataType=demo::types::AddressType
+
+# GraphQL
+graphql 'mutation { update(fqn: "demo::Person::address", input: {dataType: "demo::types::AddressType"}) { success } }'
+```
+
+### Multiple Attributes
+
+Set multiple attributes in one operation:
+
+```bash
+# CLI with multiple --set
+judo-cli -m model.model update -f demo::Person \
+  --set createable=true \
+  --set updateable=true \
+  --set deleteable=false \
+  --set abstract=false
+
+# GraphQL with multiple fields
+graphql 'mutation {
+  update(fqn: "demo::Person", input: {
+    createable: true,
+    updateable: true,
+    deleteable: false
+  }) { success fqn message }
+}'
+```
+
 ## Using GraphQL Mutations Directly
 
+While the CLI commands provide a convenient interface, you can also use GraphQL mutations directly for more control.
+
 ### Create Mutation (Input Container Pattern)
+
+The create mutation uses the **Input Container Pattern** where the type is specified via a typed slot:
 
 ```bash
 # Create an EntityType
@@ -310,11 +432,22 @@ judo-cli -m model.model graphql 'mutation {
     }
   }) { success fqn type message }
 }'
+
+# Create an EnumType
+judo-cli -m model.model graphql 'mutation {
+  create(input: {
+    enumType: {
+      container: "demo::types",
+      name: "OrderStatus"
+    }
+  }) { success fqn type message }
+}'
 ```
 
 **Key points:**
-- Use camelCase slot names: `entityType`, `dataMember`, `enumType`, etc.
+- Use camelCase slot names: `entityType`, `dataMember`, `enumType`, `enumMember`, etc.
 - The `container` field specifies the parent namespace FQN
+- The `name` field is required for all types
 - Provide exactly ONE type slot per mutation
 
 ### Update Mutation
@@ -331,7 +464,7 @@ judo-cli -m model.model graphql 'mutation {
 ### Delete Mutation
 
 ```bash
-# Delete (fails if referenced)
+# Delete with confirmation (fails if referenced)
 judo-cli -m model.model graphql 'mutation {
   delete(fqn: "demo::entities::Customer") {
     success deletedFqn message
@@ -356,11 +489,33 @@ judo-cli -m model.model create -t EntityType --ns demo -n Customer
 
 # 2. Verify creation
 judo-cli -m model.model graphql '{
-  esm { resolve(fqn: "demo::Customer") { fqn } }
+  esm { list(type: "EntityType", filter: "name=Customer") { fqn } }
 }'
 
 # 3. Save changes
 judo-cli -m model.model save
+```
+
+### Update and Verify Workflow
+
+```bash
+# 1. Check current state
+judo-cli -m model.model graphql '{
+  esm { list(type: "EntityType", filter: "name=Customer") { fqn createable } }
+}'
+
+# 2. Update element
+judo-cli -m model.model update -f demo::Customer --set createable=true
+
+# 3. Verify update
+judo-cli -m model.model graphql '{
+  esm { list(type: "EntityType", filter: "name=Customer") { fqn createable } }
+}'
+
+# 4. Save or discard
+judo-cli -m model.model save
+# or
+judo-cli -m model.model discard --force
 ```
 
 ### Scripted Batch Operations
@@ -377,7 +532,7 @@ for entity in Customer Order Product; do
 done
 
 # Verify
-$CLI graphql '{ esm { entitytypes { totalCount } } }'
+$CLI graphql '{ esm { count(type: "EntityType") } }'
 
 # Save all changes
 $CLI save
@@ -395,10 +550,30 @@ judo-cli -m model.model create -t EntityType --ns demo -n Test --dry-run
 judo-cli -m model.model create -t EntityType --ns demo -n Test
 ```
 
+### Save Frequently
+
+```bash
+# After each logical unit of work
+judo-cli -m model.model save
+```
+
 ### Check Dirty State Before Operations
 
 ```bash
+# Before making changes, check current state
 judo-cli -m model.model server status
+```
+
+### Use Quiet Mode for Scripts
+
+```bash
+FQN=$(judo-cli -m model.model create ... --quiet)
+if [ -n "$FQN" ]; then
+  echo "Created: $FQN"
+else
+  echo "Creation failed"
+  exit 1
+fi
 ```
 
 ## Troubleshooting
@@ -420,3 +595,7 @@ judo-cli -m model.model server status
 **Problem**: `Cannot delete: element is referenced by X elements`
 
 **Solution**: Use `--force` or remove references first.
+
+---
+
+**Previous**: [GraphQL Queries](graphql-queries.md) | **Next**: [Transformations](transformations.md)

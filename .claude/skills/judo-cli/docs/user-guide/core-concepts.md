@@ -1,5 +1,7 @@
 # Core Concepts
 
+**Navigation**: [Documentation Hub](../index.md) > [User Guide](index.md) > Core Concepts
+
 This guide covers the fundamental concepts of the JUDO Model CLI, including its architecture, model discovery, and session management.
 
 ## Server Architecture
@@ -104,10 +106,10 @@ Derived models load **on-demand** when first queried:
 
 ```bash
 # ESM query returns immediately (ESM already loaded at startup)
-judo-cli -m model.model graphql '{ esm { entitytypes { totalCount } } }'
+judo-cli -m model.model graphql '{ esm { count(type: "EntityType") } }'
 
 # RDBMS query triggers loading of RDBMS model on first access
-judo-cli -m model.model graphql '{ rdbms { rdbmstables { totalCount } } }'
+judo-cli -m model.model graphql '{ rdbms { count(type: "RdbmsTable") } }'
 ```
 
 ### Model Loading States
@@ -116,6 +118,24 @@ Check which models are loaded using `server status`:
 
 ```bash
 judo-cli -m model.model -v server status
+```
+
+Output:
+```
+Server Status
+=============
+
+Running:      true
+Port:         36883
+Model Path:   /home/user/project/model/project.model
+Model State:  ready
+
+Models:
+  ✓ ESM (loaded)
+  ○ ASM (pending)
+  ○ PSM (pending)
+  ○ RDBMS (pending)
+  ○ UI (pending)
 ```
 
 **Overall Server State** (Model State field):
@@ -142,10 +162,10 @@ The `--db` flag specifies which RDBMS dialect to load:
 
 ```bash
 # Load PostgreSQL RDBMS model (default)
-judo-cli -m model.model --db postgresql graphql '{ rdbms { rdbmstables { totalCount } } }'
+judo-cli -m model.model --db postgresql graphql '{ rdbms { count(type: "RdbmsTable") } }'
 
 # Load HSQLDB RDBMS model
-judo-cli -m model.model --db hsqldb graphql '{ rdbms { rdbmstables { totalCount } } }'
+judo-cli -m model.model --db hsqldb graphql '{ rdbms { count(type: "RdbmsTable") } }'
 ```
 
 ## Available Models
@@ -154,11 +174,11 @@ The CLI can query five JUDO model types:
 
 | Model | Description | Example Query |
 |-------|-------------|---------------|
-| **esm** | Entity Structure Model - source domain model | `{ esm { entitytypes { totalCount } } }` |
-| **psm** | Platform Specific Model - derived from ESM | `{ psm { entitytypes { totalCount } } }` |
-| **asm** | Abstract Syntax Model - extends EMF Ecore | `{ asm { eclasses { totalCount } } }` |
-| **rdbms** | Database schema model | `{ rdbms { rdbmstables { totalCount } } }` |
-| **ui** | User interface model | `{ ui { pagedefinitions { totalCount } } }` |
+| **esm** | Entity Structure Model - source domain model | `{ esm { count(type: "EntityType") } }` |
+| **psm** | Platform Specific Model - derived from ESM | `{ psm { count(type: "EntityType") } }` |
+| **asm** | Abstract Syntax Model - extends EMF Ecore | `{ asm { count(type: "EClass") } }` |
+| **rdbms** | Database schema model | `{ rdbms { count(type: "RdbmsTable") } }` |
+| **ui** | User interface model | `{ ui { count(type: "PageDefinition") } }` |
 
 ## Dirty State Management
 
@@ -229,7 +249,29 @@ judo-cli -m model.model discard --force
 ```bash
 # Check server status
 judo-cli -m model.model -v server status
+```
 
+Output:
+```
+Server Status
+=============
+
+Running:      true
+Port:         36883
+Model Path:   /home/user/project/model/project.model
+
+Unsaved Changes: no
+Dirty File:      /home/user/project/model/.project.model.dirty
+
+Models:
+  ✓ ASM (loaded)
+  ✓ ESM (loaded)
+  ✓ PSM (loaded)
+  ✓ RDBMS (loaded)
+  ✓ UI (loaded)
+```
+
+```bash
 # JSON output for scripting
 judo-cli -m model.model -v server status --json
 
@@ -291,3 +333,13 @@ judo-cli -m model.model graphql --schema > schema.graphql
 # Run introspection query
 judo-cli -m model.model graphql --introspect
 ```
+
+## Next Steps
+
+- **[GraphQL Queries](graphql-queries.md)** - Learn query syntax and patterns
+- **[Model Mutations](model-mutations.md)** - Create, update, delete elements
+- **[Command Reference](../commands/graphql.md)** - Complete command documentation
+
+---
+
+**Previous**: [Getting Started](../getting-started.md) | **Next**: [GraphQL Queries](graphql-queries.md)

@@ -143,6 +143,35 @@ The `--where` option supports advanced filter operators using dot notation:
 
 Use `query` for quick lookups, `graphql` for complex queries.
 
+## Using jq with Output
+
+> **Important**: Use `-q` flag and `2>/dev/null` when piping to jq.
+
+```bash
+# Extract FQNs as flat list
+judo-cli -m model.model -q query esm EntityType --select fqn 2>/dev/null \
+  | jq -r '.data.esm.entitytypes.items[].fqn'
+
+# Filter results with jq
+judo-cli -m model.model -q query esm EntityType --select fqn,name,createable 2>/dev/null \
+  | jq '.data.esm.entitytypes.items[] | select(.createable == true)'
+
+# Count results
+judo-cli -m model.model -q query esm EntityType 2>/dev/null \
+  | jq '.data.esm.entitytypes.totalCount'
+```
+
+## Important: Duplicate FQNs
+
+> **Warning**: Some element types may have duplicate FQNs. Use `xmiId` field to uniquely identify elements.
+
+```bash
+# Include xmiId to uniquely identify elements
+judo-cli -m model.model query esm TableOperation --select fqn,name,xmiId
+```
+
+See [GraphQL Queries](../user-guide/graphql-queries.md#important-duplicate-fqns) for details.
+
 ## Exit Codes
 
 | Code | Description |

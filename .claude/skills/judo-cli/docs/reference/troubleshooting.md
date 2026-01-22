@@ -1,5 +1,7 @@
 # Troubleshooting Guide
 
+**Navigation**: [Documentation Hub](../index.md) > [Reference](index.md) > Troubleshooting
+
 This guide covers common issues and their solutions.
 
 ## Common Issues
@@ -10,7 +12,7 @@ This guide covers common issues and their solutions.
 
 **Symptoms:**
 ```bash
-judo-cli -m model.model graphql '{ psm { entitytypes { totalCount } } }'
+judo-cli -m model.model graphql '{ psm { count(type: "EntityType") } }'
 # Returns: {"data":{"psm":null}}
 ```
 
@@ -183,10 +185,10 @@ judo-cli -m model.model graphql '{ _models { name } }'
 
 ```bash
 # Use single quotes for query
-judo-cli -m model.model graphql '{ esm { entitytypes { totalCount } } }'
+judo-cli -m model.model graphql '{ esm { count(type: "EntityType") } }'
 
 # For complex queries, use file
-echo '{ esm { entitytypes { totalCount } } }' > query.graphql
+echo '{ esm { count(type: "EntityType") } }' > query.graphql
 judo-cli -m model.model graphql -f query.graphql
 ```
 
@@ -251,7 +253,7 @@ judo-cli -m model.model query esm EntityType --select fqn
 
 # Use GraphQL for more details
 judo-cli -m model.model graphql '{
-  esm { entitytypes { items { fqn name } } }
+  esm { list(type: "EntityType") { __fqn name } }
 }'
 ```
 
@@ -306,6 +308,19 @@ judo-cli transform --help
 judo-cli --version
 ```
 
+### Report Issues
+
+If problems persist:
+
+1. Gather information:
+   ```bash
+   judo-cli --version
+   java -version
+   judo-cli -m model.model -v graphql '{ _models { name } }' 2>&1 | tee debug.log
+   ```
+
+2. Report at: https://github.com/BlackBeltTechnology/judo-tatami/issues
+
 ## Quick Reference
 
 | Problem | Solution |
@@ -316,3 +331,7 @@ judo-cli --version
 | OOM during transform | Use `-Xmx2g` |
 | Syntax errors | Use single quotes, check escaping |
 | Unknown type | Export schema with `--schema` |
+
+---
+
+**Previous**: [Architecture](../architecture/overview.md) | **Next**: [Documentation Hub](../index.md)

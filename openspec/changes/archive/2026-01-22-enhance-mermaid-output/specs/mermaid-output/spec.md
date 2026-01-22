@@ -2,7 +2,7 @@
 
 ## MODIFIED Requirements
 
-### Requirement: Mermaid Output Appends to JSON
+### Requirement: Mermaid Output Replaces JSON
 When `--mermaid` is specified, the CLI SHALL output JSON first, then append the Mermaid diagram after the `[INFO] Mermaid diagram:` marker. This changes the previous behavior where Mermaid replaced JSON entirely.
 
 #### Scenario: Query with mermaid flag outputs both
