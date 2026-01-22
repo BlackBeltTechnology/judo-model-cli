@@ -29,7 +29,7 @@ A powerful command-line interface for querying, modifying, and transforming JUDO
 - **Skip Flags** - Skip specific transformation steps
 - **Parallel Execution** - Parallel transformations (default)
 - **Custom Output** - Configurable output directory with `--model-dir`
-- **Custom Loading** - Load derived models from custom locations with `--load-from`
+- **Runtime Reload** - Load derived models from custom locations with `discard --all --from`
 
 ### Architecture
 - **Server Mode** - Fast startup with persistent server process
@@ -308,8 +308,9 @@ judo-cli -m model.model transform --sequential
 # Custom model directory for derived models
 judo-cli -m model.model transform --model-dir /tmp/models
 
-# Load from custom directory and save to another
-judo-cli -m model.model transform --load-from /tmp/previous --model-dir /tmp/new
+# Transform and reload from custom directory
+judo-cli -m model.model transform -o /tmp/output
+judo-cli -m model.model discard --force --all --from /tmp/output
 ```
 
 ### Server Management

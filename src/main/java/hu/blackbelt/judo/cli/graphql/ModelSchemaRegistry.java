@@ -359,6 +359,20 @@ public class ModelSchemaRegistry {
     }
 
     /**
+     * Invalidates all derived models (PSM, ASM, RDBMS, UI), causing them to be
+     * reloaded on next access. ESM is not invalidated by this method.
+     */
+    public void invalidateAll() {
+        for (String modelType : schemas.keySet()) {
+            // Skip ESM - it's reloaded separately via loadEsmModel
+            if ("esm".equals(modelType)) {
+                continue;
+            }
+            invalidate(modelType);
+        }
+    }
+
+    /**
      * Returns all registered model file paths.
      *
      * @return unmodifiable map of model type to file path

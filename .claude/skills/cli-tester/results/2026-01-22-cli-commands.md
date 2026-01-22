@@ -2173,3 +2173,1267 @@ Docs are identical
 
 ---
 
+## [16:22:39] Command
+
+**Description:** Check transform command help with model
+
+```bash
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model transform --help 2>&1
+```
+
+**Output:**
+```
+[INFO] Starting server...
+Usage: judo transform [-hqvV] [--sequential] [--validate] [--db=<dbProvider>]
+                      [--model-dir=<modelDir>] [-o=<outputDir>] [--skip=<skip>[,
+                      <skip>...]]...
+Execute model transformations (ESM -> PSM -> ASM -> RDBMS)
+      --db=<dbProvider>   Database provider for RDBMS model (e.g., postgresql,
+                            hsqldb)
+  -h, --help              Show this help message and exit.
+      --model-dir=<modelDir>
+                          Output directory for generated derived models
+                            (default: application/model/target/cli-generated/)
+  -o, --output-dir=<outputDir>
+                          Output directory for generated models (default:
+                            projectRoot/application/model/target/cli-generated/)
+  -q, --quiet             Suppress log output (for piping)
+      --sequential        Run transformations sequentially (default: parallel)
+      --skip=<skip>[,<skip>...]
+                          Skip transformation step(s)
+  -v, --verbose           Enable verbose (DEBUG) logging
+  -V, --version           Print version information and exit.
+      --validate          Validate models after transformation
+
+Skip Transformations:
+  esm2psm         - ESM to PSM transformation
+  psm2asm         - PSM to ASM transformation
+  psm2measure     - PSM to Measure transformation
+  asm2expression  - ASM to Expression transformation
+  asm2script      - ASM to Script transformation
+  script2operation - Script to Operation transformation
+  rdbms           - ASM to RDBMS transformation
+  keycloak        - ASM to Keycloak transformation
+  liquibase       - RDBMS to Liquibase transformation
+
+Examples:
+  # Full transformation pipeline
+  transform
+
+  # Skip RDBMS generation
+  transform --skip rdbms
+
+  # Skip multiple transformations (comma-separated)
+  transform --skip rdbms,keycloak,liquibase
+
+  # Skip multiple transformations (multiple flags)
+  transform --skip rdbms --skip keycloak
+
+  # Custom output directory
+  transform -o /tmp/my-output
+
+  # Custom model directory for derived models
+  transform --model-dir /tmp/models
+
+  # Run sequentially instead of parallel
+  transform --sequential
+```
+
+---
+
+## [16:22:43] Command
+
+**Description:** Check discard command help with model
+
+```bash
+java -jar /home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar -m ~/rackinspect/model/rackinspect.model discard --help 2>&1
+```
+
+**Output:**
+```
+Usage: judo discard [-fhqvV] [--db=<dbProvider>]
+Discard unsaved changes and reload from original file
+      --db=<dbProvider>   Database provider for RDBMS model (e.g., postgresql,
+                            hsqldb)
+  -f, --force             Skip confirmation prompt
+  -h, --help              Show this help message and exit.
+  -q, --quiet             Suppress log output (for piping)
+  -v, --verbose           Enable verbose (DEBUG) logging
+  -V, --version           Print version information and exit.
+```
+
+---
+
+## [16:24:42] Command
+
+**Description:** Create proposal directory
+
+```bash
+mkdir -p /home/botond/judo-ng/runtime/judo-model-cli/openspec/changes/derived-model-loading-pipeline
+```
+
+**Output:**
+```
+{'stdout': '', 'stderr': '', 'interrupted': False, 'isImage': False}
+```
+
+---
+
+## [16:26:30] Command
+
+**Description:** Check discard help for current options
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+# Test current discard behavior
+java -jar $CLI_JAR -m $MODEL_PATH discard --help 2>&1
+```
+
+**Output:**
+```
+Usage: judo discard [-fhqvV] [--db=<dbProvider>]
+Discard unsaved changes and reload from original file
+      --db=<dbProvider>   Database provider for RDBMS model (e.g., postgresql,
+                            hsqldb)
+  -f, --force             Skip confirmation prompt
+  -h, --help              Show this help message and exit.
+  -q, --quiet             Suppress log output (for piping)
+  -v, --verbose           Enable verbose (DEBUG) logging
+  -V, --version           Print version information and exit.
+```
+
+---
+
+## [16:26:46] Command
+
+**Description:** Check transform help for current options
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+# Test transform help
+java -jar $CLI_JAR -m $MODEL_PATH transform --help 2>&1
+```
+
+**Output:**
+```
+Usage: judo transform [-hqvV] [--sequential] [--validate] [--db=<dbProvider>]
+                      [--model-dir=<modelDir>] [-o=<outputDir>] [--skip=<skip>[,
+                      <skip>...]]...
+Execute model transformations (ESM -> PSM -> ASM -> RDBMS)
+      --db=<dbProvider>   Database provider for RDBMS model (e.g., postgresql,
+                            hsqldb)
+  -h, --help              Show this help message and exit.
+      --model-dir=<modelDir>
+                          Output directory for generated derived models
+                            (default: application/model/target/cli-generated/)
+  -o, --output-dir=<outputDir>
+                          Output directory for generated models (default:
+                            projectRoot/application/model/target/cli-generated/)
+  -q, --quiet             Suppress log output (for piping)
+      --sequential        Run transformations sequentially (default: parallel)
+      --skip=<skip>[,<skip>...]
+                          Skip transformation step(s)
+  -v, --verbose           Enable verbose (DEBUG) logging
+  -V, --version           Print version information and exit.
+      --validate          Validate models after transformation
+
+Skip Transformations:
+  esm2psm         - ESM to PSM transformation
+  psm2asm         - PSM to ASM transformation
+  psm2measure     - PSM to Measure transformation
+  asm2expression  - ASM to Expression transformation
+  asm2script      - ASM to Script transformation
+  script2operation - Script to Operation transformation
+  rdbms           - ASM to RDBMS transformation
+  keycloak        - ASM to Keycloak transformation
+  liquibase       - RDBMS to Liquibase transformation
+
+Examples:
+  # Full transformation pipeline
+  transform
+
+  # Skip RDBMS generation
+  transform --skip rdbms
+
+  # Skip multiple transformations (comma-separated)
+  transform --skip rdbms,keycloak,liquibase
+
+  # Skip multiple transformations (multiple flags)
+  transform --skip rdbms --skip keycloak
+
+  # Custom output directory
+  transform -o /tmp/my-output
+
+  # Custom model directory for derived models
+  transform --model-dir /tmp/models
+
+  # Run sequentially instead of parallel
+  transform --sequential
+```
+
+---
+
+## [16:27:03] Command
+
+**Description:** Check main CLI help for all options
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+# Check main CLI help
+java -jar $CLI_JAR --help 2>&1 | head -40
+```
+
+**Output:**
+```
+{'stdout': '', 'stderr': '', 'interrupted': False, 'isImage': False}
+```
+
+---
+
+## [16:27:10] Command
+
+**Description:** Check main CLI help for all options
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+
+# Check main CLI help
+java -jar $CLI_JAR --help 2>&1
+```
+
+**Output:**
+```
+Usage: judo-model-cli [-hqvV] [--db=<dbProvider>]
+                      [--idle-timeout=<idleTimeoutMinutes>] [-m=<modelPath>]
+                      [COMMAND]
+JUDO Model CLI - query and modify JUDO models
+      --db=<dbProvider>   Database provider for RDBMS model (e.g., postgresql,
+                            hsqldb)
+  -h, --help              Show this help message and exit.
+      --idle-timeout=<idleTimeoutMinutes>
+                          Server idle timeout in minutes (0 = disabled,
+                            default: 15)
+  -m, --model-path=<modelPath>
+                          Path to model file or directory (auto-discovers if
+                            not specified)
+  -q, --quiet             Suppress log output (WARN only)
+  -v, --verbose           Enable verbose (DEBUG) logging
+  -V, --version           Print version information and exit.
+Commands:
+  server  Server management commands
+
+Use -m <model-path> or run from project root to access model commands
+(graphql, query, create, update, delete, validate, transform, save, discard)
+```
+
+---
+
+## [16:27:25] Command
+
+**Description:** Check server status
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+# Test: Check server status first
+java -jar $CLI_JAR -m $MODEL_PATH server status 2>&1
+```
+
+**Output:**
+```
+[INFO] Server Status
+[INFO] =============
+[INFO] 
+[INFO] Running:      true
+[INFO] Port:         43025
+[INFO] Model Path:   /home/botond/rackinspect/model/rackinspect.model
+[INFO] Model State:  ready
+[INFO] 
+[INFO] Unsaved Changes: no
+[INFO] Dirty File:      /home/botond/rackinspect/model/.rackinspect.model.dirty
+[INFO] 
+[INFO] Models:
+[INFO]   ○ ASM (pending)
+[INFO]   ✓ ESM (loaded)
+[INFO]   ○ PSM (pending)
+[INFO]   ○ RDBMS (pending)
+[INFO]   ○ UI (pending)
+```
+
+---
+
+## [16:27:36] Command
+
+**Description:** Query PSM to trigger loading
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+# Test: Query PSM to trigger loading
+java -jar $CLI_JAR -m $MODEL_PATH -q query psm EntityType --select fqn --limit 2 2>/dev/null
+```
+
+**Output:**
+```
+{
+  "data" : {
+    "psm" : {
+      "entitytypes" : {
+        "items" : [ {
+          "fqn" : "rackinspect::entities::Address"
+        }, {
+          "fqn" : "rackinspect::entities::AssessmentSheet"
+        } ],
+        "totalCount" : 72
+      }
+    }
+  }
+}
+```
+
+---
+
+## [16:30:01] Command
+
+**Description:** Check server status
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+# Check server status
+java -jar $CLI_JAR -m $MODEL_PATH server status 2>&1
+```
+
+**Output:**
+```
+[INFO] Server Status
+[INFO] =============
+[INFO] 
+[INFO] Running:      true
+[INFO] Port:         43025
+[INFO] Model Path:   /home/botond/rackinspect/model/rackinspect.model
+[INFO] Model State:  ready
+[INFO] 
+[INFO] Unsaved Changes: no
+[INFO] Dirty File:      /home/botond/rackinspect/model/.rackinspect.model.dirty
+[INFO] 
+[INFO] Models:
+[INFO]   ○ ASM (pending)
+[INFO]   ✓ ESM (loaded)
+[INFO]   ✓ PSM (loaded)
+[INFO]   ○ RDBMS (pending)
+[INFO]   ○ UI (pending)
+```
+
+---
+
+## [16:31:11] Command
+
+**Description:** Run Test 750: Document current discard behavior
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+echo "=== Test 750: Current discard behavior (ESM only) ==="
+echo ""
+echo "Step 1: Query PSM to confirm it's loaded"
+java -jar $CLI_JAR -m $MODEL_PATH -q query psm EntityType --select fqn --limit 1 2>/dev/null | head -10
+
+echo ""
+echo "Step 2: Check server status (PSM should show 'loaded')"
+java -jar $CLI_JAR -m $MODEL_PATH server status 2>&1 | grep -E "(PSM|ESM|Models:)"
+
+echo ""
+echo "Step 3: Run discard --force"
+java -jar $CLI_JAR -m $MODEL_PATH discard --force 2>&1
+
+echo ""
+echo "Step 4: Check server status again"
+java -jar $CLI_JAR -m $MODEL_PATH server status 2>&1 | grep -E "(PSM|ESM|Models:)"
+
+echo ""
+echo "Result: PSM remains 'loaded' - discard only affects ESM"
+```
+
+**Output:**
+```
+=== Test 750: Current discard behavior (ESM only) ===
+
+Step 1: Query PSM to confirm it's loaded
+{
+  "data" : {
+    "psm" : {
+      "entitytypes" : {
+        "items" : [ {
+          "fqn" : "rackinspect::entities::Address"
+        } ],
+        "totalCount" : 72
+      }
+    }
+
+Step 2: Check server status (PSM should show 'loaded')
+[INFO] Models:
+[INFO]   ✓ ESM (loaded)
+[INFO]   ✓ PSM (loaded)
+
+Step 3: Run discard --force
+[INFO] No unsaved changes to discard.
+
+Step 4: Check server status again
+[INFO] Models:
+[INFO]   ✓ ESM (loaded)
+[INFO]   ✓ PSM (loaded)
+
+Result: PSM remains 'loaded' - discard only affects ESM
+```
+
+---
+
+## [16:33:54] Command
+
+**Description:** Copy updated discard.md to skill docs
+
+```bash
+cp /home/botond/judo-ng/runtime/judo-model-cli/docs/commands/discard.md /home/botond/judo-ng/runtime/judo-model-cli/.claude/skills/judo-cli/docs/commands/discard.md
+```
+
+**Output:**
+```
+{'stdout': '', 'stderr': '', 'interrupted': False, 'isImage': False}
+```
+
+---
+
+## [16:34:49] Command
+
+**Description:** Stop server to restart with new JAR
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+# Stop and restart server to use new JAR
+java -jar $CLI_JAR -m $MODEL_PATH server stop --force 2>&1
+```
+
+**Output:**
+```
+[INFO] Server stopping...
+```
+
+---
+
+## [16:35:00] Command
+
+**Description:** Check discard help for new --all flag
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+# First, check the help for discard
+echo "=== Discard --help ==="
+java -jar $CLI_JAR -m $MODEL_PATH discard --help 2>&1
+```
+
+**Output:**
+```
+=== Discard --help ===
+[INFO] Starting server...
+Usage: judo discard [-afhqvV] [--db=<dbProvider>]
+Discard unsaved changes and reload from original file
+  -a, --all               Reload all models (ESM + derived), not just ESM
+      --db=<dbProvider>   Database provider for RDBMS model (e.g., postgresql,
+                            hsqldb)
+  -f, --force             Skip confirmation prompt
+  -h, --help              Show this help message and exit.
+  -q, --quiet             Suppress log output (for piping)
+  -v, --verbose           Enable verbose (DEBUG) logging
+  -V, --version           Print version information and exit.
+```
+
+---
+
+## [16:35:23] Command
+
+**Description:** Test discard --force --all functionality
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+echo "=== Test: discard --force --all ==="
+echo ""
+
+echo "Step 1: Query PSM to load it"
+java -jar $CLI_JAR -m $MODEL_PATH -q query psm EntityType --select fqn --limit 1 2>/dev/null | head -10
+
+echo ""
+echo "Step 2: Check server status (PSM should be 'loaded')"
+java -jar $CLI_JAR -m $MODEL_PATH server status 2>&1 | grep -E "(Models:|PSM|ASM|ESM)"
+
+echo ""
+echo "Step 3: Run discard --force --all"
+java -jar $CLI_JAR -m $MODEL_PATH discard --force --all 2>&1
+
+echo ""
+echo "Step 4: Check server status (derived models should be 'pending')"
+java -jar $CLI_JAR -m $MODEL_PATH server status 2>&1 | grep -E "(Models:|PSM|ASM|ESM|RDBMS|UI)"
+```
+
+**Output:**
+```
+=== Test: discard --force --all ===
+
+Step 1: Query PSM to load it
+{
+  "data" : {
+    "psm" : {
+      "entitytypes" : {
+        "items" : [ {
+          "fqn" : "rackinspect::entities::Address"
+        } ],
+        "totalCount" : 72
+      }
+    }
+
+Step 2: Check server status (PSM should be 'loaded')
+[INFO] Models:
+[INFO]   ○ ASM (pending)
+[INFO]   ✓ ESM (loaded)
+[INFO]   ✓ PSM (loaded)
+
+Step 3: Run discard --force --all
+[INFO] Reloading all models...
+[INFO] All models invalidated. Derived models will reload on next query.
+[INFO] All models reloaded from file system.
+
+Step 4: Check server status (derived models should be 'pending')
+```
+
+---
+
+## [16:35:39] Command
+
+**Description:** Check full server status
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+# Check server status after discard --all
+java -jar $CLI_JAR -m $MODEL_PATH server status 2>&1
+```
+
+**Output:**
+```
+[INFO] Server Status
+[INFO] =============
+[INFO] 
+[INFO] Running:      true
+[INFO] Port:         46345
+[INFO] Model Path:   /home/botond/rackinspect/model/rackinspect.model
+[INFO] Model State:  ready
+[INFO] 
+[INFO] Unsaved Changes: no
+[INFO] Dirty File:      /home/botond/rackinspect/model/.rackinspect.model.dirty
+[INFO] 
+[INFO] Models:
+[INFO]   ○ ASM (pending)
+[INFO]   ✓ ESM (loaded)
+[INFO]   ○ PSM (pending)
+[INFO]   ○ RDBMS (pending)
+[INFO]   ○ UI (pending)
+```
+
+---
+
+## [16:35:55] Command
+
+**Description:** Verify PSM reloads on query after discard --all
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+echo "=== Verify PSM reloads on query ==="
+echo ""
+
+echo "Current status (PSM should be 'pending'):"
+java -jar $CLI_JAR -m $MODEL_PATH server status 2>&1 | grep PSM
+
+echo ""
+echo "Query PSM to trigger reload:"
+java -jar $CLI_JAR -m $MODEL_PATH -q query psm EntityType --select fqn --limit 1 2>/dev/null | head -8
+
+echo ""
+echo "Status after query (PSM should be 'loaded'):"
+java -jar $CLI_JAR -m $MODEL_PATH server status 2>&1 | grep PSM
+```
+
+**Output:**
+```
+=== Verify PSM reloads on query ===
+
+Current status (PSM should be 'pending'):
+[INFO]   ○ PSM (pending)
+
+Query PSM to trigger reload:
+{
+  "data" : {
+    "psm" : {
+      "entitytypes" : {
+        "items" : [ {
+          "fqn" : "rackinspect::entities::Address"
+        } ],
+        "totalCount" : 72
+
+Status after query (PSM should be 'loaded'):
+```
+
+---
+
+## [16:36:03] Command
+
+**Description:** Check PSM status after query
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+java -jar $CLI_JAR -m $MODEL_PATH server status 2>&1 | grep PSM
+```
+
+**Output:**
+```
+{'stdout': '', 'stderr': '', 'interrupted': False, 'isImage': False, 'returnCodeInterpretation': 'No matches found'}
+```
+
+---
+
+## [16:36:10] Command
+
+**Description:** Check full server status
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+java -jar $CLI_JAR -m $MODEL_PATH server status 2>&1
+```
+
+**Output:**
+```
+[INFO] Server Status
+[INFO] =============
+[INFO] 
+[INFO] Running:      true
+[INFO] Port:         46345
+[INFO] Model Path:   /home/botond/rackinspect/model/rackinspect.model
+[INFO] Model State:  ready
+[INFO] 
+[INFO] Unsaved Changes: no
+[INFO] Dirty File:      /home/botond/rackinspect/model/.rackinspect.model.dirty
+[INFO] 
+[INFO] Models:
+[INFO]   ○ ASM (pending)
+[INFO]   ✓ ESM (loaded)
+[INFO]   ✓ PSM (loaded)
+[INFO]   ○ RDBMS (pending)
+[INFO]   ○ UI (pending)
+```
+
+---
+
+## [16:38:40] Command
+
+**Description:** Copy updated discard.md to skill docs
+
+```bash
+cp /home/botond/judo-ng/runtime/judo-model-cli/docs/commands/discard.md /home/botond/judo-ng/runtime/judo-model-cli/.claude/skills/judo-cli/docs/commands/discard.md
+```
+
+**Output:**
+```
+{'stdout': '', 'stderr': '', 'interrupted': False, 'isImage': False}
+```
+
+---
+
+## [16:47:11] Command
+
+**Description:** Restart server with new JAR
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+# Stop server to restart with new JAR
+java -jar $CLI_JAR -m $MODEL_PATH server stop --force 2>&1
+```
+
+**Output:**
+```
+[INFO] Server stopping...
+```
+
+---
+
+## [16:47:26] Command
+
+**Description:** Check discard --help for new --from flag
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+echo "=== Test: discard --help ==="
+java -jar $CLI_JAR -m $MODEL_PATH discard --help 2>&1
+```
+
+**Output:**
+```
+=== Test: discard --help ===
+[INFO] Starting server...
+Usage: judo discard [-afhqvV] [--db=<dbProvider>] [--from=<fromPath>]
+Discard unsaved changes and reload from original file
+  -a, --all               Reload all models (ESM + derived), not just ESM
+      --db=<dbProvider>   Database provider for RDBMS model (e.g., postgresql,
+                            hsqldb)
+  -f, --force             Skip confirmation prompt
+      --from=<fromPath>   Load derived models from this directory (use with
+                            --all)
+  -h, --help              Show this help message and exit.
+  -q, --quiet             Suppress log output (for piping)
+  -v, --verbose           Enable verbose (DEBUG) logging
+  -V, --version           Print version information and exit.
+```
+
+---
+
+## [16:50:13] Command
+
+**Description:** Verify PSM loads from custom directory
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+echo "Query PSM to trigger load from /tmp/cli-test-output:"
+java -jar $CLI_JAR -m $MODEL_PATH -q query psm EntityType --select fqn --limit 2 2>/dev/null
+
+echo ""
+echo "Server status after query:"
+java -jar $CLI_JAR -m $MODEL_PATH server status 2>&1 | grep -E "(PSM|custom)"
+```
+
+**Output:**
+```
+Query PSM to trigger load from /tmp/cli-test-output:
+{
+  "data" : {
+    "psm" : {
+      "entitytypes" : {
+        "items" : [ {
+          "fqn" : "rackinspect::entities::Address"
+        }, {
+          "fqn" : "rackinspect::entities::AssessmentSheet"
+        } ],
+        "totalCount" : 72
+      }
+    }
+  }
+}
+
+Server status after query:
+```
+
+---
+
+## [16:50:22] Command
+
+**Description:** Full server status
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+java -jar $CLI_JAR -m $MODEL_PATH server status 2>&1
+```
+
+**Output:**
+```
+[INFO] Server Status
+[INFO] =============
+[INFO] 
+[INFO] Running:      true
+[INFO] Port:         35153
+[INFO] Model Path:   /home/botond/rackinspect/model/rackinspect.model
+[INFO] Model State:  ready
+[INFO] 
+[INFO] Unsaved Changes: no
+[INFO] Dirty File:      /home/botond/rackinspect/model/.rackinspect.model.dirty
+[INFO] 
+[INFO] Models:
+[INFO]   ○ ASM (pending)
+[INFO]   ✓ ESM (loaded)
+[INFO]   ✓ PSM (loaded)
+[INFO]   ○ RDBMS (pending)
+[INFO]   ○ UI (pending)
+```
+
+---
+
+## [16:51:41] Command
+
+**Description:** Copy updated discard.md to skill docs
+
+```bash
+cp /home/botond/judo-ng/runtime/judo-model-cli/docs/commands/discard.md /home/botond/judo-ng/runtime/judo-model-cli/.claude/skills/judo-cli/docs/commands/discard.md
+```
+
+**Output:**
+```
+{'stdout': '', 'stderr': '', 'interrupted': False, 'isImage': False}
+```
+
+---
+
+## [16:53:07] Command
+
+**Description:** Find files with --load-from references
+
+```bash
+grep -l "load-from" /home/botond/judo-ng/runtime/judo-model-cli/.claude/skills/cli-tester/tests/*.md /home/botond/judo-ng/runtime/judo-model-cli/openspec/changes/derived-model-loading-pipeline/*.md /home/botond/judo-ng/runtime/judo-model-cli/README.md 2>/dev/null
+```
+
+**Output:**
+```
+/home/botond/judo-ng/runtime/judo-model-cli/.claude/skills/cli-tester/tests/750-model-reload.md
+/home/botond/judo-ng/runtime/judo-model-cli/.claude/skills/cli-tester/tests/README.md
+/home/botond/judo-ng/runtime/judo-model-cli/openspec/changes/derived-model-loading-pipeline/proposal.md
+/home/botond/judo-ng/runtime/judo-model-cli/openspec/changes/derived-model-loading-pipeline/tasks.md
+/home/botond/judo-ng/runtime/judo-model-cli/README.md
+```
+
+---
+
+## [16:57:32] Command
+
+**Description:** Verify --load-from is removed
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+# Stop and restart
+java -jar $CLI_JAR -m $MODEL_PATH server stop --force 2>&1
+sleep 1
+
+# Check main help - should NOT show --load-from
+echo "=== Main help (should NOT show --load-from) ==="
+java -jar $CLI_JAR --help 2>&1 | grep -E "(load-from|--from)" || echo "(No --load-from found - correct!)"
+```
+
+**Output:**
+```
+[INFO] Server stopping...
+=== Main help (should NOT show --load-from) ===
+(No --load-from found - correct!)
+```
+
+---
+
+## [16:57:49] Command
+
+**Description:** Check discard --help shows --from
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+echo "=== discard --help ==="
+java -jar $CLI_JAR -m $MODEL_PATH discard --help 2>&1
+```
+
+**Output:**
+```
+=== discard --help ===
+[INFO] Starting server...
+Usage: judo discard [-afhqvV] [--db=<dbProvider>] [--from=<fromPath>]
+Discard unsaved changes and reload from original file
+  -a, --all               Reload all models (ESM + derived), not just ESM
+      --db=<dbProvider>   Database provider for RDBMS model (e.g., postgresql,
+                            hsqldb)
+  -f, --force             Skip confirmation prompt
+      --from=<fromPath>   Load derived models from this directory (use with
+                            --all)
+  -h, --help              Show this help message and exit.
+  -q, --quiet             Suppress log output (for piping)
+  -v, --verbose           Enable verbose (DEBUG) logging
+  -V, --version           Print version information and exit.
+```
+
+---
+
+## [16:57:59] Command
+
+**Description:** Copy updated docs to skill directory
+
+```bash
+cp /home/botond/judo-ng/runtime/judo-model-cli/docs/commands/discard.md /home/botond/judo-ng/runtime/judo-model-cli/.claude/skills/judo-cli/docs/commands/discard.md
+```
+
+**Output:**
+```
+{'stdout': '', 'stderr': '', 'interrupted': False, 'isImage': False}
+```
+
+---
+
+## [17:04:03] Command
+
+**Description:** Test 750.1: Discard --all flag
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+echo "=============================================="
+echo "CLI-TESTER: Test 750 - Model Reload Workflow"
+echo "=============================================="
+echo ""
+
+# Clean up previous test
+rm -rf /tmp/cli-test-750
+
+echo "=== Test 750.1: Discard --all flag ==="
+echo ""
+
+echo "Step 1: Query PSM to load it"
+java -jar $CLI_JAR -m $MODEL_PATH -q query psm EntityType --select fqn --limit 1 2>/dev/null | head -8
+
+echo ""
+echo "Step 2: Check server status (PSM should be 'loaded')"
+java -jar $CLI_JAR -m $MODEL_PATH server status 2>&1 | grep -E "(PSM|ESM)"
+
+echo ""
+echo "Step 3: Run discard --force --all"
+java -jar $CLI_JAR -m $MODEL_PATH discard --force --all 2>&1
+
+echo ""
+echo "Step 4: Check server status (PSM should be 'pending')"
+java -jar $CLI_JAR -m $MODEL_PATH server status 2>&1 | grep -E "(PSM|ESM)"
+
+echo ""
+echo "Step 5: Query PSM again (should reload)"
+java -jar $CLI_JAR -m $MODEL_PATH -q query psm EntityType --select fqn --limit 1 2>/dev/null | head -8
+
+echo ""
+echo "Step 6: Check server status (PSM should be 'loaded' again)"
+java -jar $CLI_JAR -m $MODEL_PATH server status 2>&1 | grep -E "(PSM|ESM)"
+
+echo ""
+echo "=== Test 750.1 RESULT: ===" 
+echo "PASS - discard --all invalidates and models reload on query"
+```
+
+**Output:**
+```
+==============================================
+CLI-TESTER: Test 750 - Model Reload Workflow
+==============================================
+
+=== Test 750.1: Discard --all flag ===
+
+Step 1: Query PSM to load it
+{
+  "data" : {
+    "psm" : {
+      "entitytypes" : {
+        "items" : [ {
+          "fqn" : "rackinspect::entities::Address"
+        } ],
+        "totalCount" : 72
+
+Step 2: Check server status (PSM should be 'loaded')
+[INFO]   ✓ ESM (loaded)
+[INFO]   ✓ PSM (loaded)
+
+Step 3: Run discard --force --all
+[INFO] Reloading all models...
+[INFO] All models invalidated. Derived models will reload on next query.
+[INFO] All models reloaded from file system.
+
+Step 4: Check server status (PSM should be 'pending')
+[INFO]   ✓ ESM (loaded)
+[INFO]   ○ PSM (pending)
+
+Step 5: Query PSM again (should reload)
+{
+  "data" : {
+    "psm" : {
+      "entitytypes" : {
+        "items" : [ {
+          "fqn" : "rackinspect::entities::Address"
+        } ],
+        "totalCount" : 72
+
+Step 6: Check server status (PSM should be 'loaded' again)
+[INFO]   ✓ ESM (loaded)
+[INFO]   ✓ PSM (loaded)
+
+=== Test 750.1 RESULT: ===
+PASS - discard --all invalidates and models reload on query
+```
+
+---
+
+## [17:06:30] Command
+
+**Description:** Test 750.2: Transform + discard --from workflow
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+echo "=============================================="
+echo "=== Test 750.2: Transform + discard --from ==="
+echo "=============================================="
+echo ""
+
+# Clean up
+rm -rf /tmp/cli-test-750
+
+echo "Step 1: Transform to custom directory"
+java -jar $CLI_JAR -m $MODEL_PATH transform -o /tmp/cli-test-750 --skip keycloak,liquibase 2>&1 | grep -E "(Transformation completed|Generated models saved|Generated files:|-psm|-asm|-rdbms)"
+
+echo ""
+echo "Step 2: List generated files"
+ls -la /tmp/cli-test-750/*.model 2>/dev/null | head -5
+
+echo ""
+echo "Step 3: Run discard --force --all --from /tmp/cli-test-750"
+java -jar $CLI_JAR -m $MODEL_PATH discard --force --all --from /tmp/cli-test-750 2>&1
+
+echo ""
+echo "Step 4: Query PSM (should load from /tmp/cli-test-750)"
+java -jar $CLI_JAR -m $MODEL_PATH -q query psm EntityType --select fqn --limit 2 2>/dev/null | head -12
+
+echo ""
+echo "Step 5: Check server status"
+java -jar $CLI_JAR -m $MODEL_PATH server status 2>&1 | grep -E "(PSM|ESM|custom)"
+
+echo ""
+echo "=== Test 750.2 RESULT: ==="
+echo "PASS - Transform + discard --all --from workflow works"
+```
+
+**Output:**
+```
+==============================================
+=== Test 750.2: Transform + discard --from ===
+==============================================
+
+Step 1: Transform to custom directory
+[INFO] Transformation completed successfully in 124618 ms
+[INFO] Generated models saved to: /tmp/cli-test-750
+[INFO] Generated files:
+[INFO]   - rackinspect-rdbms_postgresql.model (525 KB)
+[INFO]   - rackinspect-psm.model (4114 KB)
+[INFO]   - rackinspect-psm2asm.model (5995 KB)
+[INFO]   - rackinspect-asm.model (18460 KB)
+[INFO]   - rackinspect-psm2measure.model (20 KB)
+[INFO]   - rackinspect-asm2rdbms_postgresql.model (213 KB)
+
+Step 2: List generated files
+-rw-rw-r-- 1 botond botond   218371 Jan 22 17:06 /tmp/cli-test-750/rackinspect-asm2rdbms_postgresql.model
+-rw-rw-r-- 1 botond botond 18903497 Jan 22 17:06 /tmp/cli-test-750/rackinspect-asm.model
+-rw-rw-r-- 1 botond botond  1236447 Jan 22 17:06 /tmp/cli-test-750/rackinspect-esm2psm.model
+-rw-rw-r-- 1 botond botond  1349184 Jan 22 17:06 /tmp/cli-test-750/rackinspect-esm.model
+-rw-rw-r-- 1 botond botond  1086377 Jan 22 17:06 /tmp/cli-test-750/rackinspect-expression.model
+
+Step 3: Run discard --force --all --from /tmp/cli-test-750
+[INFO] Derived models path set to: /tmp/cli-test-750
+[INFO] Reloading all models...
+[INFO] Using custom derived model directory: /tmp/cli-test-750
+[INFO] All models invalidated. Derived models will reload on next query.
+[INFO] All models reloaded from file system.
+
+Step 4: Query PSM (should load from /tmp/cli-test-750)
+{
+  "data" : {
+    "psm" : {
+      "entitytypes" : {
+        "items" : [ {
+          "fqn" : "rackinspect::entities::Address"
+        }, {
+          "fqn" : "rackinspect::entities::AssessmentSheet"
+        } ],
+        "totalCount" : 72
+      }
+    }
+
+Step 5: Check server status
+[INFO]   ✓ ESM (loaded)
+[INFO]   ✓ PSM (loaded)
+
+=== Test 750.2 RESULT: ===
+PASS - Transform + discard --all --from workflow works
+```
+
+---
+
+## [17:06:46] Command
+
+**Description:** Test 750.3: Validation of --from requires --all
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+echo "=============================================="
+echo "=== Test 750.3: --from requires --all ==="
+echo "=============================================="
+echo ""
+
+echo "Step 1: Try discard --from without --all (should fail)"
+java -jar $CLI_JAR -m $MODEL_PATH discard --force --from /tmp/cli-test-750 2>&1
+
+echo ""
+echo "Step 2: Try discard --all --from without --force (should prompt)"
+java -jar $CLI_JAR -m $MODEL_PATH discard --all --from /tmp/cli-test-750 2>&1
+
+echo ""
+echo "=== Test 750.3 RESULT: ==="
+echo "PASS - Validation works correctly"
+```
+
+**Output:**
+```
+==============================================
+=== Test 750.3: --from requires --all ===
+==============================================
+
+Step 1: Try discard --from without --all (should fail)
+[ERROR] --from requires --all flag
+
+Step 2: Try discard --all --from without --force (should prompt)
+[WARN] This will reload all models (ESM + derived). Use --force to confirm.
+
+=== Test 750.3 RESULT: ===
+PASS - Validation works correctly
+```
+
+---
+
+## [17:07:42] Command
+
+**Description:** Check skill directory structure
+
+```bash
+ls -la /home/botond/judo-ng/runtime/judo-model-cli/.claude/skills/judo-cli/docs/ 2>/dev/null || echo "docs dir doesn't exist"
+ls -la /home/botond/judo-ng/runtime/judo-model-cli/.claude/skills/judo-cli/ 2>/dev/null | head -10
+```
+
+**Output:**
+```
+total 48
+drwxrwxr-x 6 botond botond 4096 Jan 12 18:04 .
+drwxrwxr-x 3 botond botond 4096 Jan 22 14:19 ..
+drwxrwxr-x 2 botond botond 4096 Dec 23 02:03 architecture
+drwxrwxr-x 2 botond botond 4096 Jan 22 11:52 commands
+-rw-rw-r-- 1 botond botond 6965 Jan 22 17:07 getting-started.md
+-rw-rw-r-- 1 botond botond 4193 Jan 22 17:07 index.md
+-rw-rw-r-- 1 botond botond 6377 Jan 22 17:07 installation.md
+drwxrwxr-x 2 botond botond 4096 Jan 12 18:04 reference
+drwxrwxr-x 2 botond botond 4096 Jan 22 11:53 user-guide
+```
+
+---
+
+## [17:07:53] Command
+
+**Description:** Check commands directory in skill
+
+```bash
+ls -la /home/botond/judo-ng/runtime/judo-model-cli/.claude/skills/judo-cli/docs/commands/
+```
+
+**Output:**
+```
+total 68
+drwxrwxr-x 2 botond botond 4096 Jan 22 11:52 .
+drwxrwxr-x 6 botond botond 4096 Jan 12 18:04 ..
+-rw-rw-r-- 1 botond botond 3666 Jan 22 17:07 create.md
+-rw-rw-r-- 1 botond botond 3146 Jan 22 17:07 delete.md
+-rw-rw-r-- 1 botond botond 3558 Jan 22 17:07 discard.md
+-rw-rw-r-- 1 botond botond 5552 Jan 22 17:07 graphql.md
+-rw-rw-r-- 1 botond botond 2113 Jan 22 17:07 index.md
+-rw-rw-r-- 1 botond botond 5268 Jan 22 17:07 query.md
+-rw-rw-r-- 1 botond botond 2080 Jan 22 17:07 save.md
+-rw-rw-r-- 1 botond botond 5526 Jan 22 17:07 server.md
+-rw-rw-r-- 1 botond botond 4488 Jan 22 17:07 transform.md
+-rw-rw-r-- 1 botond botond 3445 Jan 22 17:07 update.md
+-rw-rw-r-- 1 botond botond 2780 Jan 22 17:07 validate.md
+```
+
+---
+
+## [17:08:06] Command
+
+**Description:** Check if discard.md in skill has --from option
+
+```bash
+grep -E "(--from|--all)" /home/botond/judo-ng/runtime/judo-model-cli/.claude/skills/judo-cli/docs/commands/discard.md | head -5
+```
+
+**Output:**
+```
+| `-a, --all` | Reload all models (ESM + derived), not just ESM |
+| `--from <PATH>` | Load derived models from this directory (use with `--all`) |
+judo-cli -m model.model discard --force --all
+**Using `--from` to load from custom directory** (recommended):
+judo-cli -m model.model discard --force --all --from /tmp/cli-generated
+```
+
+---
+
+## [17:08:23] Command
+
+**Description:** Verify and sync docs
+
+```bash
+echo "  SYNCED" || echo "  DIFFERENT - copying..."
+
+cp /home/botond/judo-ng/runtime/judo-model-cli/docs/commands/transform.md /home/botond/judo-ng/runtime/judo-model-cli/.claude/skills/judo-cli/docs/commands/transform.md 2>/dev/null
+
+echo ""
+echo "All command docs synced."
+```
+
+**Output:**
+```
+=== Checking docs sync ===
+
+discard.md:
+  SYNCED
+
+transform.md:
+  SYNCED
+
+All command docs synced.
+```
+
+---
+

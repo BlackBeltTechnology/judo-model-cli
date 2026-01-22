@@ -46,7 +46,8 @@ Use `--help` on CLI commands to discover exact syntax.
 | 400-499 | Model Queries (GraphQL) | List models, count, filter, resolve, introspection, schema export |
 | 500-599 | Model Mutations | Create, update, delete (ESM) |
 | 600-699 | Dirty State | Tracking, save, discard, dirty files |
-| 700-799 | Persistence | Crash recovery, file persistence, auto-save |
+| 700-749 | Persistence | Crash recovery, file persistence, auto-save |
+| 750-799 | Model Reload | Transform + reload workflow, discard --all --from, model invalidation |
 | 800-899 | Dry-Run Mode | Preview without changes |
 | 900-999 | Error Handling | Invalid inputs, edge cases, error messages |
 | 950-969 | Validation | ESM model validation, --strict, --quiet |
@@ -155,6 +156,7 @@ java -jar $CLI_JAR server stop --force
 ### Data Integrity
 - Dirty state tracking: 601-618
 - Persistence: 701-710
+- Model reload: 750-758
 - Concurrency: 1001-1013
 
 ### User Experience

@@ -121,10 +121,10 @@ public class JudoModelServer implements Callable<Integer> {
     )
     private Path modelPath;
 
-    @Option(
-        names = { "--load-from" },
-        description = "Directory to load derived models from (default: application/model/target/generated-resources/model/)"
-    )
+    /**
+     * Custom directory to load derived models from.
+     * Set at runtime via `discard --all --from <path>`.
+     */
     private Path customDerivedModelPath = null;
 
     @Option(
@@ -855,7 +855,7 @@ public class JudoModelServer implements Callable<Integer> {
         // Derived models are in application/model/target/generated-resources/model/
         // or application/model/target/cli-generated/ (from transform command)
         // relative to project root (where ./model/ directory is)
-        // Or in a custom directory specified via --load-from
+        // Or in a custom directory set via `discard --all --from <path>`
         Path projectRoot =
             modelPath.getParent() != null
                 ? modelPath.getParent().getParent()
@@ -1322,6 +1322,31 @@ public class JudoModelServer implements Callable<Integer> {
      */
     public void reloadModel() {
         loadEsmModel(modelPath);
+    }
+
+    /**
+     * Reloads all models (ESM + derived) from the file system.
+     * <p>
+     * This method:
+     * 1. Invalidates all derived models (PSM, ASM, RDBMS, UI)
+     * 2. Re-configures model loaders (picks up new customDerivedModelPath)
+     * 3. Reloads the ESM model
+     * <p>
+     * Derived models will be reloaded on demand when next queried.
+     */
+    public void reloadAllModels() {
+        LOG.info("Reloading all models...");
+
+        // Invalidate all derived models
+        modelSchemaRegistry.invalidateAll();
+
+        // Re-setup model loaders to pick up any path changes
+        setupModelLoaders();
+
+        // Reload ESM
+        loadEsmModel(modelPath);
+
+        LOG.info("All models invalidated. Derived models will reload on next query.");
     }
 
     /**
