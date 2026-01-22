@@ -1,6 +1,12 @@
 ---
 name: cli-tester
 description: JUDO Model CLI test specifications and documentation. Contains test categories, expected behaviors, and result documentation format. Use with the judo-cli skill for CLI runtime info.
+hooks:
+  PostToolUse:
+    - matcher: Bash
+      hooks:
+        - type: command
+          command: python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/test-log.py"
 ---
 
 # CLI Test Specifications
@@ -50,50 +56,20 @@ Tests are **abstract** - they describe WHAT to verify, not exact commands. This 
 
 ### After Tests
 1. **Always discard** unsaved changes: `discard --force`
-2. Document results immediately
-3. Note any issues or unexpected behavior
+2. Review auto-generated logs in `results/`
 
-## Test Result Documentation
+## Automatic Command Logging
 
-**Location:** `/home/botond/.claude/skills/cli-tester/results/`
+CLI commands are **automatically logged** by the `test-log.py` hook.
 
-**Filename:** `YYYY-MM-DD-<test-category>.md` or `YYYY-MM-DD-results.md`
+**Log Location:** `results/YYYY-MM-DD-cli-commands.md`
 
-### Result File Format
+The hook captures:
+- Timestamp of each command
+- Full command executed
+- Complete output
 
-```markdown
-# Test Results - YYYY-MM-DD
-
-## Summary
-- **Total**: X tests
-- **Passed**: X
-- **Failed**: X
-- **Skipped**: X
-- **Test Category**: [Category Name]
-
-## Failed Tests
-- Test XXX: brief reason
-
-## Test Results
-
-### Test XXX: Test Name
-- **Status**: PASS | FAIL | SKIP
-- **Date**: YYYY-MM-DD HH:MM
-- **Command**: actual command used
-- **Expected**: what should happen
-- **Actual**: what happened
-- **Output**: relevant output (truncated if long)
-- **Notes**: observations or issues
-```
-
-### Status Definitions
-
-| Status | Meaning |
-|--------|---------|
-| **PASS** | Test executed successfully, results match expected |
-| **FAIL** | Test executed but results don't match expected |
-| **SKIP** | Test not executed (precondition failed, not applicable) |
-| **ERROR** | Test could not execute (CLI error, timeout) |
+No manual documentation needed - just run the tests!
 
 ## Model Accuracy Validation
 

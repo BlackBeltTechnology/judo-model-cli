@@ -1,6 +1,12 @@
 ---
 name: judo-cli
 description: JUDO Model CLI runtime information. Provides paths, commands, architecture details, and build instructions for the JUDO Model CLI tool. Use this skill when you need to run CLI commands or understand how the CLI works.
+hooks:
+  PostToolUse:
+    - matcher: Bash
+      hooks:
+        - type: command
+          command: python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/test-log.py"
 ---
 
 # JUDO Model CLI Reference
