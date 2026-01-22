@@ -29,7 +29,8 @@ The `create` command creates new elements in the ESM (Entity Structure Model). E
 | `-d, --description <TEXT>` | Description for the element |
 | `-s, --set <KEY=VALUE>` | Additional attributes (can be repeated) |
 | `--dry-run` | Validate without creating |
-| `-q, --quiet` | Only output FQN or error |
+| `--brief` | Only output FQN or error (for scripting) |
+| `-q, --quiet` | Suppress log output (WARN only) |
 | `-v, --verbose` | Enable debug logging |
 | `-h, --help` | Show help message |
 
@@ -106,7 +107,7 @@ Dry-run: Would create demo::entities::TestEntity (EntityType)
 Validation: PASSED
 ```
 
-### Quiet Mode
+### Brief Mode
 
 For scripting, only output the FQN:
 
@@ -115,7 +116,7 @@ FQN=$(judo-cli -m model.model create \
   -t EntityType \
   --ns demo::entities \
   -n Customer \
-  --quiet)
+  --brief)
 
 echo "Created: $FQN"
 ```

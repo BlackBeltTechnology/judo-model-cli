@@ -26,10 +26,10 @@ The `graphql` command executes GraphQL queries against loaded JUDO models. It su
 |--------|-------------|
 | `-f, --file <FILE>` | Read GraphQL query from file |
 | `--schema` | Export the GraphQL schema in SDL format and exit |
-| `--introspect` | Run introspection query and print result |
 | `--vars, --variables <JSON>` | JSON string containing query variables |
 | `--variables-file <FILE>` | Read variables from JSON file |
 | `-o, --operation <NAME>` | Operation name (for multi-operation documents) |
+| `-q, --quiet` | Suppress log output (for piping) |
 | `-v, --verbose` | Enable debug logging |
 | `-h, --help` | Show help message |
 
@@ -198,9 +198,6 @@ judo-cli -m model.model graphql --schema | grep -A 20 "type EsmQuery"
 
 ```bash
 # Run introspection query
-judo-cli -m model.model graphql --introspect
-
-# Custom introspection
 judo-cli -m model.model graphql '{
   __schema {
     queryType {
@@ -208,25 +205,33 @@ judo-cli -m model.model graphql '{
     }
   }
 }'
+
+# Query specific type
+judo-cli -m model.model graphql '{
+  __type(name: "ESM_EntityType") {
+    name
+    fields { name type { name } }
+  }
+}'
 ```
 
 ### Cross-Model Tracing
 
 ```bash
-# Trace ESM entity to RDBMS
+# Forward trace - find derived elements in target model
 judo-cli -m model.model graphql '{
   trace {
-    fromEsm(fqn: "demo::entities::Person", targetModel: "rdbms") {
+    forward(fqn: "demo::entities::Person", sourceModel: "esm", targetModel: "rdbms") {
       sourceFqn
-      derivedElements { fqn xmiId }
+      derivedElements { fqn type }
     }
   }
 }'
 
-# Trace chain (backward trace)
+# Backward trace - trace transformation history
 judo-cli -m model.model graphql '{
   trace {
-    chain(fqn: "demo::entities::Person", modelType: "esm") {
+    backward(fqn: "T_ENTITIES_PERSON", sourceModel: "rdbms", targetModel: "esm") {
       targetFqn
       hops { modelType fqn xmiId }
     }

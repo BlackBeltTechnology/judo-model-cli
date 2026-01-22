@@ -29,7 +29,8 @@ The `update` command modifies existing elements in the ESM model. Changes are ma
 | `-s, --set <KEY=VALUE>` | Attributes to update (can be repeated) |
 | `-u, --unset <ATTR>` | Attributes to clear (can be repeated) |
 | `--dry-run` | Validate without updating |
-| `-q, --quiet` | Only output FQN or error |
+| `--brief` | Only output FQN or error (for scripting) |
+| `-q, --quiet` | Suppress log output (WARN only) |
 | `-v, --verbose` | Enable debug logging |
 | `-h, --help` | Show help message |
 
@@ -116,15 +117,15 @@ Changes:
 Validation: PASSED
 ```
 
-### Quiet Mode
+### Brief Mode
 
-For scripting:
+For scripting (only outputs FQN):
 
 ```bash
 judo-cli -m model.model update \
   -f demo::entities::Customer \
   --set createable=true \
-  --quiet
+  --brief
 ```
 
 ## Workflow

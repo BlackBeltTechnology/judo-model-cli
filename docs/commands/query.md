@@ -28,6 +28,7 @@ The `query` command provides a simplified syntax for common model queries. It's 
 | `-s, --select <FIELDS>` | Comma-separated list of fields to select |
 | `-w, --where <FILTERS>` | Filter conditions as key=value pairs |
 | `-l, --limit <N>` | Maximum number of results to return |
+| `-o, --offset <N>` | Number of results to skip (for pagination) |
 | `-v, --verbose` | Enable debug logging |
 | `-q, --quiet` | Suppress log output (WARN only) |
 | `-h, --help` | Show help message |
@@ -114,13 +115,31 @@ The query command returns JSON output matching the GraphQL structure:
 }
 ```
 
+## Filter Operators
+
+The `--where` option supports advanced filter operators using dot notation:
+
+| Operator | Example | Description |
+|----------|---------|-------------|
+| `field=value` | `name=Person` | Exact match (eq) |
+| `field.eq=value` | `name.eq=Person` | Exact match |
+| `field.contains=value` | `name.contains=User` | Substring match |
+| `field.startsWith=value` | `fqn.startsWith=demo::` | Prefix match |
+| `field.endsWith=value` | `name.endsWith=Type` | Suffix match |
+| `field.regex=pattern` | `name.regex=^User.*` | Regular expression |
+| `field.icontains=value` | `name.icontains=user` | Case-insensitive contains |
+| `field.istartsWith=value` | `name.istartsWith=user` | Case-insensitive prefix |
+| `field.iendsWith=value` | `name.iendsWith=type` | Case-insensitive suffix |
+| `field.iregex=pattern` | `name.iregex=^user.*` | Case-insensitive regex |
+
 ## Comparison with GraphQL
 
 | Task | query | graphql |
 |------|-------|---------|
-| List entities | `query esm EntityType` | `graphql '{ esm { elements(type: "EntityType") { ... } } }'` |
-| Filter | `--where name=X` | Uses type-specific fields with where input |
+| List entities | `query esm EntityType` | `graphql '{ esm { entitytypes { items { fqn } } } }'` |
+| Filter | `--where name=X` | `where: {name: {eq: "X"}}` |
 | Select | `--select a,b` | `{ a b }` |
+| Pagination | `--limit 10 --offset 5` | `(limit: 10, offset: 5)` |
 
 Use `query` for quick lookups, `graphql` for complex queries.
 

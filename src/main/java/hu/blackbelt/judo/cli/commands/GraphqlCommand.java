@@ -46,7 +46,7 @@ import picocli.CommandLine.Spec;
         "  graphql '{ esm { entitytypes(limit: 10, offset: 20) { items { fqn name } totalCount } } }'",
         "",
         "  # Trace ESM element to target model",
-        "  graphql '{ trace { fromEsm(fqn: \"demo::entities::Person\", targetModel: \"rdbms\") { derivedElements { fqn type } } } }'",
+        "  graphql '{ trace { forward(fqn: \"demo::entities::Person\", sourceModel: \"esm\", targetModel: \"rdbms\") { derivedElements { fqn type } } } }'",
         "",
         "  # Export full schema",
         "  graphql --schema",

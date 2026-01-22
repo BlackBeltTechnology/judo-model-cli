@@ -577,15 +577,10 @@ judo-cli -m model.model graphql -f query.graphql
 judo-cli -m model.model graphql --schema > schema.graphql
 ```
 
-### Run Introspection Query
+### Introspection Queries
 
 ```bash
-judo-cli -m model.model graphql --introspect
-```
-
-### Custom Introspection
-
-```bash
+# Get all query fields
 judo-cli -m model.model graphql '{
   __schema {
     queryType {
@@ -596,50 +591,56 @@ judo-cli -m model.model graphql '{
     }
   }
 }'
+
+# Get type details
+judo-cli -m model.model graphql '{
+  __type(name: "ESM_EntityType") {
+    name
+    fields { name type { name } }
+  }
+}'
 ```
 
 ## Cross-Model Tracing
 
-Trace elements across model transformations:
+Trace elements across model transformations using `forward` and `backward` queries:
 
 ```bash
-# Forward trace - find all PSM elements derived from ESM entity
+# Forward trace - find all derived elements in target model
 judo-cli -m model.model graphql '{
   trace {
-    forward(fqn: "demo::entities::Person", sourceModel: "esm", targetModel: "psm") {
+    forward(fqn: "demo::entities::Person", sourceModel: "esm", targetModel: "rdbms") {
       sourceFqn
       derivedElements {
         fqn
-        element {
-          fqn
-          _type
-          modelType
-        }
+        type
       }
     }
   }
 }'
 
-# Backward trace - extract transformation history
+# Backward trace - trace transformation history back to source
 judo-cli -m model.model graphql '{
   trace {
-    backward(fqn: "demo.entities.Person", sourceModel: "rdbms", targetModel: "esm") {
+    backward(fqn: "T_ENTITIES_PERSON", sourceModel: "rdbms", targetModel: "esm") {
       targetFqn
       hops {
         modelType
         fqn
         xmiId
-        element { _type }
       }
     }
   }
 }'
 ```
 
-The `element` field provides rich information about each traced element:
-- `fqn` - Fully qualified name
-- `_type` - EClass type name (e.g., "EntityType", "BoundOperation")
-- `modelType` - Model this element belongs to
+**Trace query parameters:**
+- `fqn` - Fully qualified name of the element to trace
+- `sourceModel` - Model where the element exists (esm, psm, asm, rdbms, ui)
+- `targetModel` - Model to trace to/from
+
+**Forward trace** finds all elements derived from a source element.
+**Backward trace** finds the transformation path back to source elements.
 
 ## Query Best Practices
 
