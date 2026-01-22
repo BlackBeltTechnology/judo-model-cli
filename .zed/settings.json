@@ -1,0 +1,44 @@
+{
+  "lsp": {
+    "jdtls": {
+      "settings": {
+        "initialization_options": {
+          "settings": {
+            "java": {
+              "autobuild": {
+                "enabled": false,
+              },
+              "configuration": {
+                "updateBuildConfiguration": "disabled",
+              },
+              "import": {
+                "maven": {
+                  "enabled": true,
+                },
+                "gradle": {
+                  "enabled": false,
+                },
+              },
+              "format": {
+                "enabled": false,
+              },
+              "saveActions": {
+                "organizeImports": false,
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+  "languages": {
+    "XML": {
+      "format_on_save": "off",
+      "formatter": null,
+    },
+    "Java": {
+      "format_on_save": "off",
+      "formatter": null,
+    },
+  },
+}
