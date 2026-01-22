@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import graphql.schema.idl.SchemaPrinter;
 import hu.blackbelt.judo.cli.JudoModelServer;
 import hu.blackbelt.judo.cli.graphql.CrossModelSchema;
+import hu.blackbelt.judo.cli.util.MermaidFormatter;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -147,8 +148,22 @@ public class GraphqlCommand implements Callable<Integer> {
                 operationName
             );
 
-            // Output result to stdout (clean formatting)
-            spec.commandLine().getOut().println(result);
+            // Handle output based on --mermaid flag
+            if (server.isMermaid()) {
+                String mermaidOutput = MermaidFormatter.toMermaid(result);
+                if (server.isQuiet()) {
+                    // Quiet mode: only Mermaid output (no JSON, no marker)
+                    spec.commandLine().getOut().println(mermaidOutput);
+                } else {
+                    // Normal mode: JSON first, then marker, then Mermaid
+                    spec.commandLine().getOut().println(result);
+                    LOG.info("Mermaid diagram:");
+                    spec.commandLine().getOut().println(mermaidOutput);
+                }
+            } else {
+                // Output result to stdout (clean formatting)
+                spec.commandLine().getOut().println(result);
+            }
 
             return 0;
         } catch (Exception e) {

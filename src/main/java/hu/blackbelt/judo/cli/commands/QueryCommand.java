@@ -5,6 +5,7 @@ import static hu.blackbelt.judo.cli.util.CommandUtils.escapeGraphQL;
 import hu.blackbelt.judo.cli.JudoModelServer;
 import hu.blackbelt.judo.cli.graphql.CrossModelSchema;
 import hu.blackbelt.judo.cli.graphql.ModelSchemaRegistry;
+import hu.blackbelt.judo.cli.util.MermaidFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -161,7 +162,22 @@ public class QueryCommand implements Callable<Integer> {
             // Build and execute GraphQL query
             String graphqlQuery = buildGraphQLQuery(modelType, typeName);
             String result = schema.execute(graphqlQuery);
-            spec.commandLine().getOut().println(result);
+
+            // Handle output based on --mermaid flag
+            if (server.isMermaid()) {
+                String mermaidOutput = MermaidFormatter.toMermaid(result);
+                if (server.isQuiet()) {
+                    // Quiet mode: only Mermaid output (no JSON, no marker)
+                    spec.commandLine().getOut().println(mermaidOutput);
+                } else {
+                    // Normal mode: JSON first, then marker, then Mermaid
+                    spec.commandLine().getOut().println(result);
+                    LOG.info("Mermaid diagram:");
+                    spec.commandLine().getOut().println(mermaidOutput);
+                }
+            } else {
+                spec.commandLine().getOut().println(result);
+            }
 
             return 0;
         } catch (Exception e) {

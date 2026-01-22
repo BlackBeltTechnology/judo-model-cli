@@ -187,6 +187,40 @@ public class EsmMutations {
             )
             .build();
 
+        // EsmElement type for returning the created/updated element
+        GraphQLObjectType esmElementType = newObject()
+            .name("EsmElement")
+            .description("Generic ESM element with dynamic attributes")
+            .field(
+                newFieldDefinition()
+                    .name("fqn")
+                    .type(GraphQLString)
+                    .description("Fully qualified name")
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("_type")
+                    .type(GraphQLString)
+                    .description("Element type name (EClass)")
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("name")
+                    .type(GraphQLString)
+                    .description("Element name (if available)")
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("attributes")
+                    .type(jsonType)
+                    .description("All attributes as JSON")
+                    .build()
+            )
+            .build();
+
         // Mutation result type
         GraphQLObjectType mutationResultType = newObject()
             .name("EsmMutationResult")
@@ -224,6 +258,13 @@ public class EsmMutations {
                     .name("errors")
                     .type(GraphQLList.list(errorType))
                     .description("Structured error information (if failed)")
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("element")
+                    .type(esmElementType)
+                    .description("The created or updated element")
                     .build()
             )
             .build();
@@ -700,16 +741,16 @@ public class EsmMutations {
 
             LOG.info("Created {} at FQN: {}", typeName, fqn);
 
-            return Map.of(
-                "success",
-                true,
-                "fqn",
-                fqn != null ? fqn : "",
-                "type",
-                typeName,
-                "message",
-                "Created successfully"
-            );
+            // Build element data for the response
+            Map<String, Object> elementData = buildElementData(newElement);
+
+            Map<String, Object> result = new HashMap<>();
+            result.put("success", true);
+            result.put("fqn", fqn != null ? fqn : "");
+            result.put("type", typeName);
+            result.put("message", "Created successfully");
+            result.put("element", elementData);
+            return result;
         } catch (Exception e) {
             LOG.error("Create mutation failed", e);
             return createErrorResult("Create failed: " + e.getMessage());
@@ -744,16 +785,15 @@ public class EsmMutations {
             int updatedCount = setAttributes(element, input);
 
             if (updatedCount == 0) {
-                return Map.of(
-                    "success",
-                    true,
-                    "fqn",
-                    fqn,
-                    "type",
-                    typeName,
-                    "message",
-                    "No attributes were updated"
-                );
+                // Still return element data even when no attributes were updated
+                Map<String, Object> elementData = buildElementData(element);
+                Map<String, Object> result = new HashMap<>();
+                result.put("success", true);
+                result.put("fqn", fqn);
+                result.put("type", typeName);
+                result.put("message", "No attributes were updated");
+                result.put("element", elementData);
+                return result;
             }
 
             // Run validation
@@ -771,16 +811,16 @@ public class EsmMutations {
                 updatedCount
             );
 
-            return Map.of(
-                "success",
-                true,
-                "fqn",
-                newFqn,
-                "type",
-                typeName,
-                "message",
-                "Updated " + updatedCount + " attribute(s)"
-            );
+            // Build element data for the response
+            Map<String, Object> elementData = buildElementData(element);
+
+            Map<String, Object> result = new HashMap<>();
+            result.put("success", true);
+            result.put("fqn", newFqn);
+            result.put("type", typeName);
+            result.put("message", "Updated " + updatedCount + " attribute(s)");
+            result.put("element", elementData);
+            return result;
         } catch (Exception e) {
             LOG.error("Update mutation failed", e);
             return createErrorResult("Update failed: " + e.getMessage());
@@ -1432,6 +1472,54 @@ public class EsmMutations {
                 }
             }
         }
+    }
+
+    /**
+     * Builds a map representing an EObject for GraphQL element return.
+     * <p>
+     * Creates a map with:
+     * <ul>
+     *   <li>fqn - Fully qualified name</li>
+     *   <li>_type - EClass name</li>
+     *   <li>name - Element name (if available)</li>
+     *   <li>attributes - All non-derived, non-transient attributes as a map</li>
+     * </ul>
+     *
+     * @param obj the EObject to convert
+     * @return a map suitable for GraphQL response
+     */
+    private Map<String, Object> buildElementData(EObject obj) {
+        Map<String, Object> result = new LinkedHashMap<>();
+
+        // Core fields
+        result.put("fqn", esmSchema.getFqn(obj).orElse(null));
+        result.put("_type", obj.eClass().getName());
+
+        // Get name attribute if it exists
+        EStructuralFeature nameFeature = obj.eClass().getEStructuralFeature("name");
+        if (nameFeature instanceof EAttribute) {
+            result.put("name", obj.eGet(nameFeature));
+        } else {
+            result.put("name", null);
+        }
+
+        // Build attributes map from all non-derived, non-transient EAttributes
+        Map<String, Object> attributes = new LinkedHashMap<>();
+        for (EAttribute attr : obj.eClass().getEAllAttributes()) {
+            if (!attr.isDerived() && !attr.isTransient()) {
+                Object value = obj.eGet(attr);
+                if (value != null) {
+                    if (value instanceof Enum<?>) {
+                        attributes.put(attr.getName(), ((Enum<?>) value).name());
+                    } else {
+                        attributes.put(attr.getName(), value);
+                    }
+                }
+            }
+        }
+        result.put("attributes", attributes);
+
+        return result;
     }
 
     /**

@@ -155,6 +155,14 @@ public class JudoModelServer implements Callable<Integer> {
     )
     boolean quiet;
 
+    @Option(
+        names = { "--mermaid" },
+        scope = ScopeType.INHERIT,
+        hidden = true,
+        description = "Output as Mermaid diagram syntax"
+    )
+    boolean mermaid;
+
     /**
      * Completion candidates for --db option.
      * Dynamically discovers available RDBMS models from the derived models directory.
@@ -474,6 +482,11 @@ public class JudoModelServer implements Callable<Integer> {
                     return 1;
                 }
             }
+
+            // Reset per-request flags before parsing new args
+            // (picocli doesn't reset boolean fields when absent)
+            this.mermaid = false;
+            this.quiet = false;
 
             // Create CommandLine with all output to same stream
             CommandLine cmd = new CommandLine(this)
@@ -1258,6 +1271,21 @@ public class JudoModelServer implements Callable<Integer> {
         } else {
             return Level.INFO;
         }
+    }
+
+    /**
+     * Returns true if Mermaid diagram output is enabled.
+     * When enabled, commands output Mermaid classDiagram syntax instead of JSON.
+     */
+    public boolean isMermaid() {
+        return mermaid;
+    }
+
+    /**
+     * Returns true if quiet mode is enabled.
+     */
+    public boolean isQuiet() {
+        return quiet;
     }
 
     public void markDirty() {

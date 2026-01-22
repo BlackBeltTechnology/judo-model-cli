@@ -6,8 +6,10 @@ import static hu.blackbelt.judo.cli.util.CommandUtils.getServer;
 import static hu.blackbelt.judo.cli.util.CommandUtils.parseAttributeValue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import hu.blackbelt.judo.cli.JudoModelServer;
 import hu.blackbelt.judo.cli.graphql.CrossModelSchema;
 import hu.blackbelt.judo.cli.graphql.ModelSchemaRegistry;
+import hu.blackbelt.judo.cli.util.MermaidFormatter;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -166,7 +168,8 @@ public class UpdateCommand implements Callable<Integer> {
             }
 
             // Execute GraphQL mutation
-            CrossModelSchema schema = getServer().getCrossModelSchema();
+            JudoModelServer server = getServer();
+            CrossModelSchema schema = server.getCrossModelSchema();
             String result = schema.execute(mutation);
 
             // Output the result
@@ -179,6 +182,18 @@ public class UpdateCommand implements Callable<Integer> {
                     if (fqnNode != null) {
                         spec.commandLine().getOut().println(fqnNode.asText());
                     }
+                }
+            } else if (server.isMermaid()) {
+                // Format as Mermaid (extract element from result)
+                String mermaidOutput = MermaidFormatter.toMermaid(result);
+                if (server.isQuiet()) {
+                    // Quiet mode: only Mermaid output (no JSON, no marker)
+                    spec.commandLine().getOut().println(mermaidOutput);
+                } else {
+                    // Normal mode: JSON first, then marker, then Mermaid
+                    spec.commandLine().getOut().println(result);
+                    LOG.info("Mermaid diagram:");
+                    spec.commandLine().getOut().println(mermaidOutput);
                 }
             } else {
                 spec.commandLine().getOut().println(result);
