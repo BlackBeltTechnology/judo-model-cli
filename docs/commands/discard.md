@@ -21,8 +21,7 @@ With the `--derived` flag, it reloads only derived models (PSM, ASM, RDBMS, UI) 
 | Option | Description |
 |--------|-------------|
 | `-f, --force` | Skip confirmation prompt |
-| `-d, --derived` | Reload derived models only (PSM, ASM, RDBMS, UI), keep ESM state |
-| `--from <PATH>` | Load derived models from this directory (use with `--derived`). Default: auto-discovers from `cli-generated/` |
+| `-d, --derived` | Reset derived models to official Maven build output (`generated-resources/model/`) |
 | `-q, --quiet` | Suppress log output (for piping) |
 | `-v, --verbose` | Enable debug logging |
 | `-h, --help` | Show help message |
@@ -42,9 +41,9 @@ Output:
 Changes discarded, model reloaded from: /path/to/model.model
 ```
 
-### Reload Derived Models Only
+### Reset Derived Models to Official Build
 
-Reload derived models while **preserving ESM state** (including dirty changes):
+Reset derived models to the official Maven build output (`generated-resources/model/`), while **preserving ESM state**:
 
 ```bash
 judo-cli -m model.model discard --derived --force
@@ -52,37 +51,36 @@ judo-cli -m model.model discard --derived --force
 
 Output:
 ```
-Derived models reloaded. ESM state preserved.
+Derived models reset to official Maven build output.
 ```
 
-### Reload Derived from Custom Directory
+This is useful when you want to:
+- Reset to the last Maven build after experimenting with `transform --load`
+- Ensure derived models match the official build state
 
-After transforming to a custom directory:
+### Transform and Load Workflow (Recommended)
+
+Use `transform --load` to transform and automatically load the new models:
 
 ```bash
-# Transform to custom directory
-judo-cli -m model.model transform -o /tmp/cli-generated
-
-# Reload derived models from that directory (no server restart needed!)
-judo-cli -m model.model discard --derived --from /tmp/cli-generated --force
+# Transform and load in one step
+judo-cli -m model.model transform --load
 
 # Query the newly transformed PSM
 judo-cli -m model.model query psm EntityType --select fqn,name
 ```
 
-### Reload Derived from Default Directory
-
-Using the default transform output location:
+### Transform to Custom Directory and Load
 
 ```bash
-# Transform to default location (cli-generated/)
-judo-cli -m model.model transform
+# Transform to custom directory and load
+judo-cli -m model.model transform -o /tmp/cli-generated --load
 
-# Reload derived models
-judo-cli -m model.model discard --derived --force
-
-# Query - loads from cli-generated/
+# Query uses models from /tmp/cli-generated
 judo-cli -m model.model query psm EntityType --select fqn,name
+
+# Reset to official build when done
+judo-cli -m model.model discard --derived --force
 ```
 
 ## What Discard Does
@@ -94,11 +92,12 @@ judo-cli -m model.model query psm EntityType --select fqn,name
 4. Removes the `.model.dirty` marker file
 
 **With `--derived` flag**:
-1. Invalidates all derived models (PSM, ASM, RDBMS, UI)
-2. Re-configures model loaders (picks up `--from` path if specified)
-3. **Does NOT reload ESM** - preserves in-memory state
-4. **Does NOT clear dirty state** - ESM remains dirty if it was dirty
-5. Derived models will reload on next query
+1. Clears any experimental model path (set by `transform --load`)
+2. Invalidates all derived models (PSM, ASM, RDBMS, UI)
+3. Re-configures model loaders to use official Maven build output (`generated-resources/model/`)
+4. **Does NOT reload ESM** - preserves in-memory state
+5. **Does NOT clear dirty state** - ESM remains dirty if it was dirty
+6. Derived models will reload from official directory on next query
 
 ## Workflow
 
@@ -125,23 +124,23 @@ The key workflow for editing ESM and querying consistent derived models:
 # 1. Edit ESM (creates dirty state)
 judo-cli -m model.model create -t EntityType --ns demo -n NewEntity
 
-# 2. Transform dirty ESM to custom directory
-judo-cli -m model.model transform -o /tmp/cli-generated
+# 2. Transform dirty ESM and load in one step
+judo-cli -m model.model transform --load
 
-# 3. Reload ONLY derived models (keep dirty ESM)
-judo-cli -m model.model discard --derived --from /tmp/cli-generated --force
-
-# 4. Now you have consistent state:
+# 3. Now you have consistent state:
 #    - ESM: dirty (has NewEntity in memory)
 #    - PSM/ASM/RDBMS: from transform (based on dirty ESM)
 
-# 5. Query derived models - they match the ESM state
+# 4. Query derived models - they match the ESM state
 judo-cli -m model.model query psm EntityType --select fqn,name
 
-# 6. Tracing works correctly
+# 5. Tracing works correctly
 judo-cli -m model.model graphql '{
   trace { forward(fqn: "demo::NewEntity", sourceModel: "esm", targetModel: "psm") { ... } }
 }'
+
+# 6. When done, reset to official build
+judo-cli -m model.model discard --derived --force
 ```
 
 ### Clean Slate

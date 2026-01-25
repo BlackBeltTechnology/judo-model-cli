@@ -20,6 +20,7 @@ The `transform` command runs the JUDO model transformation pipeline, converting 
 |--------|-------------|
 | `-o, --output-dir <DIR>` | Output directory for generated models (default: projectRoot/application/model/target/cli-generated/) |
 | `--model-dir <DIR>` | Output directory for generated derived models |
+| `-l, --load` | Load transformed models into memory after successful transformation (recommended) |
 | `--skip <STEPS>` | Skip transformation step(s), comma-separated or multiple flags |
 | `--sequential` | Run transformations sequentially (default: parallel) |
 | `--validate` | Validate models after transformation |
@@ -100,6 +101,24 @@ judo-cli -m model.model transform --sequential
 judo-cli -m model.model transform --validate
 ```
 
+### Transform and Load (Recommended)
+
+Transform and automatically load the new models into memory:
+
+```bash
+judo-cli -m model.model transform --load
+```
+
+This is equivalent to running `transform` followed by reloading derived models, but in one step.
+
+### Transform to Custom Directory and Load
+
+```bash
+judo-cli -m model.model transform -o /tmp/my-generated-models --load
+```
+
+After this, queries will use models from `/tmp/my-generated-models`.
+
 ### Database Dialect
 
 ```bash
@@ -147,18 +166,34 @@ judo-cli -m model.model transform -o /custom/path/
 
 ## Workflow
 
-### Development
+### Development (Recommended)
+
+```bash
+# Make ESM changes
+judo-cli -m model.model create -t EntityType --ns demo -n NewEntity
+
+# Transform and load in one step
+judo-cli -m model.model transform --load
+
+# Verify - queries use the newly transformed models
+judo-cli -m model.model graphql '{ psm { entitytypes { totalCount } } }'
+
+# When done experimenting, reset to official build
+judo-cli -m model.model discard --derived --force
+```
+
+### Development (with save)
 
 ```bash
 # Make ESM changes
 judo-cli -m model.model create -t EntityType --ns demo -n NewEntity
 judo-cli -m model.model save
 
-# Transform
-judo-cli -m model.model transform
+# Transform and load
+judo-cli -m model.model transform --load
 
 # Verify
-judo-cli -m model.model graphql '{ psm { count(type: "EntityType") } }'
+judo-cli -m model.model graphql '{ psm { entitytypes { totalCount } } }'
 ```
 
 ### CI/CD
