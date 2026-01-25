@@ -18,10 +18,12 @@ The `transform` command runs the JUDO model transformation pipeline, converting 
 
 | Option | Description |
 |--------|-------------|
-| `-o, --output-dir <DIR>` | Output directory for generated models |
-| `--skip <STEPS>` | Skip transformation step(s), comma-separated |
+| `-o, --output-dir <DIR>` | Output directory for generated models (default: projectRoot/application/model/target/cli-generated/) |
+| `--model-dir <DIR>` | Output directory for generated derived models |
+| `--skip <STEPS>` | Skip transformation step(s), comma-separated or multiple flags |
 | `--sequential` | Run transformations sequentially (default: parallel) |
 | `--validate` | Validate models after transformation |
+| `-q, --quiet` | Suppress log output (for piping) |
 | `-v, --verbose` | Enable debug logging |
 | `-h, --help` | Show help message |
 

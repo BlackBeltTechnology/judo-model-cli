@@ -51,8 +51,9 @@ Waiting for server... (timeout after 30s)
 **Solutions:**
 
 ```bash
-# Stop any running server and restart
+# Stop any running server and clear sessions
 judo-cli -m model.model server stop --force
+rm -rf ~/.judo/sessions/*
 judo-cli -m model.model graphql '{ _models { name } }'
 
 # Check for stale processes

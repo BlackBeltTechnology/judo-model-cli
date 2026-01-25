@@ -266,20 +266,58 @@ Generates database migration scripts:
 
 ## Workflow Examples
 
-### Development Workflow
+### Development Workflow (with save)
+
+When you want to persist ESM changes before transforming:
 
 ```bash
 # 1. Make ESM changes (via CLI or editor)
 judo-cli -m model.model create -t EntityType --ns demo -n NewEntity
 
-# 2. Save changes
+# 2. Save changes to file
 judo-cli -m model.model save
 
-# 3. Transform
+# 3. Transform (uses saved ESM)
 judo-cli -m model.model transform
 
-# 4. Verify results
-judo-cli -m model.model graphql '{ psm { count(type: "EntityType") } }'
+# 4. Reload derived models (no server restart needed)
+judo-cli -m model.model discard --derived --force
+
+# 5. Verify results
+judo-cli -m model.model graphql '{ psm { entitytypes { totalCount } } }'
+```
+
+### Development Workflow (dirty ESM)
+
+When you want to transform from dirty ESM without saving (for experimentation):
+
+```bash
+# 1. Make ESM changes (creates dirty state)
+judo-cli -m model.model create -t EntityType --ns demo -n NewEntity
+
+# 2. Transform dirty ESM (uses in-memory state)
+judo-cli -m model.model transform -o /tmp/cli-generated
+
+# 3. Reload ONLY derived models (keep dirty ESM)
+judo-cli -m model.model discard --derived --from /tmp/cli-generated --force
+
+# 4. Now you have consistent state:
+#    - ESM: dirty (has NewEntity in memory)
+#    - PSM/ASM/RDBMS: transformed from dirty ESM
+
+# 5. Query - both ESM and derived have the new entity
+judo-cli -m model.model graphql '{ esm { entitytypes(where: {name: {eq: "NewEntity"}}) { totalCount } } }'
+judo-cli -m model.model graphql '{ psm { entitytypes(where: {name: {eq: "NewEntity"}}) { totalCount } } }'
+
+# 6. Tracing works correctly
+judo-cli -m model.model graphql '{
+  trace { forward(fqn: "demo::NewEntity", sourceModel: "esm", targetModel: "psm") { derivedElements { fqn } } }
+}'
+
+# 7. If happy, save; otherwise discard
+judo-cli -m model.model save      # Persist changes
+# OR
+judo-cli -m model.model discard --force  # Revert to clean state
 ```
 
 ### CI/CD Workflow
@@ -345,11 +383,20 @@ java -Xmx2g -jar judo-cli.jar -m model.model transform
 
 **Solution**:
 ```bash
-# Restart server to pick up new models
-judo-cli -m model.model server stop --force
+# Reload derived models without restarting server
+judo-cli -m model.model discard --derived --force
 
 # Re-run query
-judo-cli -m model.model graphql '{ _models { name } }'
+judo-cli -m model.model graphql '{ _models { name loaded } }'
+```
+
+If using a custom output directory:
+```bash
+# Transform to custom directory
+judo-cli -m model.model transform -o /tmp/cli-generated
+
+# Reload derived models from that directory
+judo-cli -m model.model discard --derived --from /tmp/cli-generated --force
 ```
 
 ---

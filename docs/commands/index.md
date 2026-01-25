@@ -21,7 +21,7 @@ This section provides complete documentation for all JUDO Model CLI commands.
 | [update](update.md) | Update existing ESM elements |
 | [delete](delete.md) | Delete ESM elements |
 | [save](save.md) | Save in-memory changes to file |
-| [discard](discard.md) | Discard unsaved changes |
+| [discard](discard.md) | Discard ESM changes or reload derived models |
 
 ### Transformation Commands
 
@@ -42,12 +42,13 @@ These options apply to all commands:
 
 | Option | Description |
 |--------|-------------|
-| `-m, --model-path` | Path to source ESM model file |
+| `-m, --model-path` | Path to source ESM model file (auto-discovers if not specified) |
 | `--db` | Database provider (postgresql, hsqldb) |
+| `-q, --quiet` | Suppress log output (WARN only) |
 | `-v, --verbose` | Enable debug logging |
 | `-h, --help` | Show help message |
 | `-V, --version` | Show version |
-| `--idle-timeout` | Server idle timeout in minutes |
+| `--idle-timeout` | Server idle timeout in minutes (0 = disabled, default: 15) |
 
 ## Quick Examples
 

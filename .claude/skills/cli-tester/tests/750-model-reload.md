@@ -2,8 +2,6 @@
 
 Tests for reloading models after transformation. Use `--help` to discover exact command syntax.
 
-**Note**: These tests document the EXPECTED behavior after implementing the proposal in `/openspec/changes/derived-model-loading-pipeline/`.
-
 ---
 
 ## Test 750: Current discard behavior (ESM only)
@@ -21,7 +19,7 @@ Document current behavior: `discard --force` only reloads ESM, not derived model
 3. Run `discard --force`
 4. Check server status again
 
-### Expected (Current Behavior)
+### Expected
 - PSM remains "loaded" (NOT invalidated)
 - Only ESM would be reloaded if dirty
 - Output: "No unsaved changes to discard" if ESM is clean
@@ -76,14 +74,14 @@ Verify transform command respects `-o` option
 ## Test 753: Load from custom directory using --from
 
 ### Purpose
-Verify `discard --all --from` loads from custom directory
+Verify `discard --derived --from` loads from custom directory
 
 ### Precondition
 - Transformed models in `/tmp/cli-test-output/`
 - Server running
 
 ### Action
-1. Run `discard --force --all --from /tmp/cli-test-output`
+1. Run `discard --derived --from /tmp/cli-test-output --force`
 2. Query PSM to trigger load
 3. Check server status
 
@@ -106,12 +104,12 @@ Test the simplest workflow using default output location
 
 ### Action
 1. Transform to default dir: `transform --skip keycloak,liquibase`
-2. Run `discard --force --all`
+2. Run `discard --derived --force`
 3. Query PSM
 
 ### Expected
 - Transform succeeds (outputs to `cli-generated/`)
-- Discard with `--all` invalidates all models
+- Discard with `--derived` invalidates derived models
 - PSM reloads from `cli-generated/` (default priority)
 
 ### Cleanup
@@ -129,12 +127,12 @@ Test workflow with custom output directory using `--from` flag
 
 ### Action
 1. Transform to custom dir: `transform -o /tmp/cli-workflow --skip keycloak,liquibase`
-2. Run `discard --force --all --from /tmp/cli-workflow`
+2. Run `discard --derived --from /tmp/cli-workflow --force`
 3. Query PSM
 
 ### Expected
 - Transform succeeds
-- Discard with `--all --from` updates load path and invalidates all models
+- Discard with `--derived --from` updates load path and invalidates derived models
 - PSM reloads from `/tmp/cli-workflow`
 
 ### Note
@@ -158,7 +156,7 @@ Run `server status --verbose`
 
 ### Expected
 - Shows which directory derived models load from
-- Shows custom path if set via `discard --all --from`
+- Shows custom path if set via `discard --derived --from`
 
 ---
 
@@ -190,7 +188,7 @@ Watcher only monitors one directory. If models are in different location, change
 ## Test 757: Restart server to reload all models
 
 ### Purpose
-Document current workaround: restart server to reload derived models
+Document alternative: restart server to reload all models including ESM
 
 ### Precondition
 - Server running with loaded models
@@ -206,7 +204,7 @@ Document current workaround: restart server to reload derived models
 - Fresh state with no dirty flag
 
 ### Note
-This is the current workaround until `discard --all` is implemented.
+Use this only if you need to reload ESM from file. For derived models only, use `discard --derived`.
 
 ---
 
@@ -226,4 +224,77 @@ Verify model loading priority order
 
 ### Expected
 - `cli-generated/` takes priority over `generated-resources/model/`
-- Unless custom path set via `discard --all --from` overrides both
+- Unless custom path set via `discard --derived --from` overrides both
+
+---
+
+## Test 759: Dirty ESM preservation with --derived
+
+### Purpose
+Verify `discard --derived` preserves dirty ESM state
+
+### Precondition
+- Server running with clean ESM
+
+### Action
+1. Create an entity (makes ESM dirty)
+2. Verify entity exists and ESM is dirty
+3. Run `discard --derived --force`
+4. Verify ESM still dirty
+5. Verify entity still exists
+
+### Expected
+- After `discard --derived`:
+  - ESM remains dirty
+  - Created entity still exists in ESM
+  - Derived models are invalidated
+- Output: "Derived models reloaded. ESM state preserved."
+
+### Cleanup
+`discard --force` (to reload clean ESM)
+
+---
+
+## Test 760: --from requires --derived
+
+### Purpose
+Verify `--from` flag validation
+
+### Precondition
+- Server running
+
+### Action
+Run `discard --from /tmp/test --force`
+
+### Expected
+- Command returns error
+- Output: "--from requires --derived flag"
+
+### Cleanup
+None needed
+
+---
+
+## Test 761: Dirty ESM + transform + query workflow
+
+### Purpose
+Test the complete workflow: edit ESM, transform, query derived with consistent state
+
+### Precondition
+- Server running with clean ESM
+
+### Action
+1. Create entity: `create -t EntityType --ns demo -n WorkflowTest`
+2. Transform: `transform -o /tmp/workflow-test --skip keycloak,liquibase`
+3. Reload derived: `discard --derived --from /tmp/workflow-test --force`
+4. Query ESM: verify entity exists
+5. Query PSM: verify entity exists (transformed from dirty ESM)
+
+### Expected
+- ESM has entity (dirty in memory)
+- PSM has entity (loaded from transform output)
+- Tracing works (both models consistent)
+
+### Cleanup
+1. `discard --force` (reload clean ESM)
+2. `rm -rf /tmp/workflow-test`

@@ -1325,17 +1325,20 @@ public class JudoModelServer implements Callable<Integer> {
     }
 
     /**
-     * Reloads all models (ESM + derived) from the file system.
+     * Reloads only derived models (PSM, ASM, RDBMS, UI) while preserving ESM state.
      * <p>
      * This method:
      * 1. Invalidates all derived models (PSM, ASM, RDBMS, UI)
      * 2. Re-configures model loaders (picks up new customDerivedModelPath)
-     * 3. Reloads the ESM model
+     * 3. Does NOT reload ESM (preserves in-memory state including dirty changes)
      * <p>
      * Derived models will be reloaded on demand when next queried.
+     * <p>
+     * Use this after running transform with dirty ESM to load the newly
+     * generated derived models while keeping the ESM changes in memory.
      */
-    public void reloadAllModels() {
-        LOG.info("Reloading all models...");
+    public void reloadDerivedModels() {
+        LOG.info("Reloading derived models (keeping ESM state)...");
 
         // Invalidate all derived models
         modelSchemaRegistry.invalidateAll();
@@ -1343,10 +1346,9 @@ public class JudoModelServer implements Callable<Integer> {
         // Re-setup model loaders to pick up any path changes
         setupModelLoaders();
 
-        // Reload ESM
-        loadEsmModel(modelPath);
+        // NOTE: Do NOT reload ESM - preserve in-memory state
 
-        LOG.info("All models invalidated. Derived models will reload on next query.");
+        LOG.info("Derived models invalidated. Will reload on next query.");
     }
 
     /**

@@ -12,34 +12,26 @@ judo-cli -m <model-path> discard [OPTIONS]
 
 ## Description
 
-The `discard` command reverts all in-memory changes and reloads the model from the original file. This clears the dirty state.
+The `discard` command reverts all in-memory ESM changes and reloads from the original file. This clears the dirty state.
+
+With the `--derived` flag, it reloads only derived models (PSM, ASM, RDBMS, UI) while **preserving the ESM state**. This is essential for the dirty ESM + transform workflow.
 
 ## Options
 
 | Option | Description |
 |--------|-------------|
 | `-f, --force` | Skip confirmation prompt |
-| `-a, --all` | Reload all models (ESM + derived), not just ESM |
-| `--from <PATH>` | Load derived models from this directory (use with `--all`) |
+| `-d, --derived` | Reload derived models only (PSM, ASM, RDBMS, UI), keep ESM state |
+| `--from <PATH>` | Load derived models from this directory (use with `--derived`). Default: auto-discovers from `cli-generated/` |
+| `-q, --quiet` | Suppress log output (for piping) |
 | `-v, --verbose` | Enable debug logging |
 | `-h, --help` | Show help message |
 
 ## Examples
 
-### Discard with Confirmation
+### Discard ESM Changes
 
-```bash
-judo-cli -m model.model discard
-```
-
-Output:
-```
-You have 5 unsaved changes. Discard? [y/N]
-```
-
-### Force Discard
-
-Skip confirmation:
+Reload ESM from the original file:
 
 ```bash
 judo-cli -m model.model discard --force
@@ -47,53 +39,47 @@ judo-cli -m model.model discard --force
 
 Output:
 ```
-Discarded 5 changes. Model reloaded from file.
+Changes discarded, model reloaded from: /path/to/model.model
 ```
 
-### Verbose Mode
+### Reload Derived Models Only
+
+Reload derived models while **preserving ESM state** (including dirty changes):
 
 ```bash
-judo-cli -m model.model -v discard --force
-```
-
-Shows detailed logging of the reload operation.
-
-### Reload All Models
-
-Reload ESM **and** all derived models (PSM, ASM, RDBMS, UI):
-
-```bash
-judo-cli -m model.model discard --force --all
+judo-cli -m model.model discard --derived --force
 ```
 
 Output:
 ```
-All models reloaded from file system.
+Derived models reloaded. ESM state preserved.
 ```
 
-This is useful after running `transform` to reload the newly generated models.
+### Reload Derived from Custom Directory
 
-**Using `--from` to load from custom directory** (recommended):
+After transforming to a custom directory:
 
 ```bash
 # Transform to custom directory
 judo-cli -m model.model transform -o /tmp/cli-generated
 
-# Reload all models from that directory (no server restart needed!)
-judo-cli -m model.model discard --force --all --from /tmp/cli-generated
+# Reload derived models from that directory (no server restart needed!)
+judo-cli -m model.model discard --derived --from /tmp/cli-generated --force
 
 # Query the newly transformed PSM
 judo-cli -m model.model query psm EntityType --select fqn,name
 ```
 
-**Using default output location** (simpler):
+### Reload Derived from Default Directory
+
+Using the default transform output location:
 
 ```bash
 # Transform to default location (cli-generated/)
 judo-cli -m model.model transform
 
-# Reload all models
-judo-cli -m model.model discard --force --all
+# Reload derived models
+judo-cli -m model.model discard --derived --force
 
 # Query - loads from cli-generated/
 judo-cli -m model.model query psm EntityType --select fqn,name
@@ -101,17 +87,18 @@ judo-cli -m model.model query psm EntityType --select fqn,name
 
 ## What Discard Does
 
-**Default behavior** (without `--all`):
+**Default behavior** (ESM only):
 1. Discards all in-memory modifications to ESM
 2. Reloads ESM from the original file
 3. Clears the dirty state flag
 4. Removes the `.model.dirty` marker file
 
-**With `--all` flag**:
+**With `--derived` flag**:
 1. Invalidates all derived models (PSM, ASM, RDBMS, UI)
-2. Reloads ESM from file
-3. Derived models will reload on next query
-4. Clears the dirty state flag
+2. Re-configures model loaders (picks up `--from` path if specified)
+3. **Does NOT reload ESM** - preserves in-memory state
+4. **Does NOT clear dirty state** - ESM remains dirty if it was dirty
+5. Derived models will reload on next query
 
 ## Workflow
 
@@ -126,7 +113,34 @@ judo-cli -m model.model discard --force
 
 # Verify entity is back
 judo-cli -m model.model graphql '{
-  esm { list(type: "EntityType", filter: "name=ImportantEntity") { fqn } }
+  esm { entitytypes(where: {name: {eq: "ImportantEntity"}}) { totalCount } }
+}'
+```
+
+### Dirty ESM + Transform Workflow
+
+The key workflow for editing ESM and querying consistent derived models:
+
+```bash
+# 1. Edit ESM (creates dirty state)
+judo-cli -m model.model create -t EntityType --ns demo -n NewEntity
+
+# 2. Transform dirty ESM to custom directory
+judo-cli -m model.model transform -o /tmp/cli-generated
+
+# 3. Reload ONLY derived models (keep dirty ESM)
+judo-cli -m model.model discard --derived --from /tmp/cli-generated --force
+
+# 4. Now you have consistent state:
+#    - ESM: dirty (has NewEntity in memory)
+#    - PSM/ASM/RDBMS: from transform (based on dirty ESM)
+
+# 5. Query derived models - they match the ESM state
+judo-cli -m model.model query psm EntityType --select fqn,name
+
+# 6. Tracing works correctly
+judo-cli -m model.model graphql '{
+  trace { forward(fqn: "demo::NewEntity", sourceModel: "esm", targetModel: "psm") { ... } }
 }'
 ```
 
@@ -142,7 +156,7 @@ judo-cli -m model.model create -t EntityType --ns demo -n NewEntity
 
 ## No Changes
 
-If there are no pending changes:
+If there are no pending ESM changes:
 
 ```bash
 judo-cli -m model.model discard
@@ -150,7 +164,7 @@ judo-cli -m model.model discard
 
 Output:
 ```
-No changes to discard.
+No unsaved changes to discard.
 ```
 
 ## Exit Codes
@@ -158,14 +172,14 @@ No changes to discard.
 | Code | Description |
 |------|-------------|
 | 0 | Success (or no changes) |
-| 1 | Reload failed |
+| 1 | Reload failed or validation error |
 | 2 | User cancelled |
 
 ## See Also
 
 - [save](save.md) - Save changes
-- [create](create.md) - Create elements
-- [update](update.md) - Update elements
+- [transform](transform.md) - Run transformations
+- [Transformations](../user-guide/transformations.md) - Transformation workflow guide
 - [Model Mutations](../user-guide/model-mutations.md) - User guide
 
 ---

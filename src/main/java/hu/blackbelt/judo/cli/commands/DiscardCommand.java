@@ -30,14 +30,14 @@ public class DiscardCommand implements Callable<Integer> {
     private boolean force;
 
     @Option(
-        names = { "-a", "--all" },
-        description = "Reload all models (ESM + derived), not just ESM"
+        names = { "-d", "--derived" },
+        description = "Reload derived models only (PSM, ASM, RDBMS, UI), keep ESM state"
     )
-    private boolean all;
+    private boolean derived;
 
     @Option(
         names = { "--from" },
-        description = "Load derived models from this directory (use with --all)"
+        description = "Load derived models from this directory (use with --derived)"
     )
     private Path fromPath;
 
@@ -55,17 +55,17 @@ public class DiscardCommand implements Callable<Integer> {
             return 1;
         }
 
-        // --from requires --all
-        if (fromPath != null && !all) {
-            LOG.error("--from requires --all flag");
+        // --from requires --derived
+        if (fromPath != null && !derived) {
+            LOG.error("--from requires --derived flag");
             return 1;
         }
 
-        // --all flag: reload all models regardless of dirty state
-        if (all) {
+        // --derived flag: reload only derived models, keep ESM state
+        if (derived) {
             if (!force) {
                 LOG.warn(
-                    "This will reload all models (ESM + derived). Use --force to confirm."
+                    "This will reload derived models (PSM, ASM, RDBMS, UI). Use --force to confirm."
                 );
                 return 1;
             }
@@ -78,16 +78,14 @@ public class DiscardCommand implements Callable<Integer> {
                     LOG.info("Derived models path set to: {}", fromPath);
                 }
 
-                server.reloadAllModels();
+                server.reloadDerivedModels();
 
-                // Clear dirty state if any
-                persistence.clearDirty();
-                persistence.deleteDirtyFile();
+                // NOTE: Do NOT clear dirty state - ESM state is preserved
 
-                LOG.info("All models reloaded from file system.");
+                LOG.info("Derived models reloaded. ESM state preserved.");
                 return 0;
             } catch (Exception e) {
-                LOG.error("Failed to reload models: {}", e.getMessage());
+                LOG.error("Failed to reload derived models: {}", e.getMessage());
                 return 1;
             } finally {
                 server.getModelLock().unlock();

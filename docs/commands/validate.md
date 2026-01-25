@@ -18,21 +18,12 @@ The `validate` command runs validation rules against JUDO models to check for er
 
 | Option | Description |
 |--------|-------------|
-| `--model <MODEL>` | Model(s) to validate (esm, psm, asm, rdbms, ui). Default: esm |
+| `--model <MODEL>` | Model(s) to validate (esm, psm, asm, rdbms, ui). Can specify multiple. Default: esm |
 | `-a, --all` | Validate all loaded models |
-| `-t, --type <TYPE>` | Validation type: `epsilon`, `zeta`, or `both`. Default: epsilon |
 | `--strict` | Fail on any validation issues |
-| `-q, --quiet` | Only show summary |
+| `-q, --quiet` | Suppress log output (for piping) |
 | `-v, --verbose` | Enable debug logging |
 | `-h, --help` | Show help message |
-
-## Validation Types
-
-| Type | Description |
-|------|-------------|
-| `epsilon` | Run Epsilon EVL validation rules (default) |
-| `zeta` | Run Zeta validation framework |
-| `both` | Run both Epsilon and Zeta validations |
 
 ## Examples
 
@@ -61,6 +52,9 @@ judo-cli -m model.model validate --model psm
 
 # Validate RDBMS
 judo-cli -m model.model validate --model rdbms
+
+# Validate multiple models
+judo-cli -m model.model validate --model esm,psm
 ```
 
 ### Validate All Models
@@ -98,15 +92,10 @@ Exit code is non-zero if any warnings exist.
 
 ### Quiet Mode
 
-Only show summary:
+Suppress log output:
 
 ```bash
 judo-cli -m model.model validate --quiet
-```
-
-Output:
-```
-ESM: 0 errors, 2 warnings
 ```
 
 ## Workflow

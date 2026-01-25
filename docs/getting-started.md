@@ -80,16 +80,20 @@ judo-cli --help
 
 Output:
 ```
-Usage: judo-model-cli [-hvV] [--db=<dbProvider>]
+Usage: judo-model-cli [-hqvV] [--db=<dbProvider>]
                       [--idle-timeout=<idleTimeoutMinutes>] [-m=<modelPath>]
                       [COMMAND]
 JUDO Model CLI - query and modify JUDO models
-      --db=<dbProvider>   Database provider for RDBMS model
+      --db=<dbProvider>   Database provider for RDBMS model (e.g., postgresql,
+                            hsqldb)
   -h, --help              Show this help message and exit.
       --idle-timeout=<idleTimeoutMinutes>
-                          Server idle timeout in minutes (default: 15)
+                          Server idle timeout in minutes (0 = disabled,
+                            default: 15)
   -m, --model-path=<modelPath>
-                          Path to model file or directory
+                          Path to model file or directory (auto-discovers if
+                            not specified)
+  -q, --quiet             Suppress log output (WARN only)
   -v, --verbose           Enable verbose (DEBUG) logging
   -V, --version           Print version information and exit.
 ```
@@ -265,6 +269,7 @@ judo-cli -m ~/myproject/model/myproject.model server stop --force
 | Delete element | `delete -f demo::MyEntity --yes` |
 | Save changes | `save` |
 | Discard changes | `discard --force` |
+| Reload all models | `discard --force --all` |
 | Transform | `transform` |
 | Server status | `server status` |
 | Stop server | `server stop --force` |

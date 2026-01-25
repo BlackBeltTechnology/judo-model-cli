@@ -62,7 +62,8 @@ Complete API documentation:
 | Skip RDBMS | `transform --skip rdbms,keycloak,liquibase` |
 | Validate model | `validate` |
 | Save changes | `save` |
-| Discard changes | `discard --force` |
+| Discard ESM changes | `discard --force` |
+| Reload derived models | `discard --derived --force` |
 | Check server status | `server status` |
 | Stop server | `server stop --force` |
 

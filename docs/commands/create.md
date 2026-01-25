@@ -26,12 +26,13 @@ The `create` command creates new elements in the ESM (Entity Structure Model). E
 
 | Option | Description |
 |--------|-------------|
-| `-d, --description <TEXT>` | Description for the element |
-| `-s, --set <KEY=VALUE>` | Additional attributes (can be repeated) |
-| `--dry-run` | Validate without creating |
-| `--brief` | Only output FQN or error (for scripting) |
-| `-q, --quiet` | Suppress log output (WARN only) |
-| `-v, --verbose` | Enable debug logging |
+| `-d, --description <TEXT>` | Description for the new element |
+| `-s, --set <KEY=VALUE>` | Additional attributes to set (format: key=value). Can be specified multiple times |
+| `--dry-run` | Validate the operation without actually creating the element |
+| `--brief` | Only output the FQN of the created element (or error) |
+| `-q, --quiet` | Suppress log output (for piping) |
+| `-v, --verbose` | Enable verbose (DEBUG) logging |
+| `-V, --version` | Print version information and exit |
 | `-h, --help` | Show help message |
 
 ## Supported Types

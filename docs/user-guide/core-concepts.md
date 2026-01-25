@@ -130,6 +130,9 @@ Port:         36883
 Model Path:   /home/user/project/model/project.model
 Model State:  ready
 
+Unsaved Changes: no
+Dirty File:      /home/user/project/model/.project.model.dirty
+
 Models:
   ✓ ESM (loaded)
   ○ ASM (pending)
@@ -272,9 +275,6 @@ Models:
 ```
 
 ```bash
-# JSON output for scripting
-judo-cli -m model.model -v server status --json
-
 # Stop server (fails if dirty)
 judo-cli -m model.model server stop
 
