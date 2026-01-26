@@ -618,3 +618,907 @@ drwxrwxr-x 4 botond botond  4096 Jan 22 11:19 ..
 
 ---
 
+## [10:10:56] Command
+
+**Description:** Find judo-model-cli skill directories
+
+```bash
+find /home/botond/judo-ng/template/judo-esm-fullstack-project-template -type d -name "judo-model-cli*" 2>/dev/null
+```
+
+**Output:**
+```
+/home/botond/judo-ng/template/judo-esm-fullstack-project-template/judo-esm-fullstack-project-template-root/target/classes/.claude/skills/judo-model-cli
+/home/botond/judo-ng/template/judo-esm-fullstack-project-template/judo-esm-fullstack-project-template-root/src/main/resources/.claude/skills/judo-model-cli-readonly
+/home/botond/judo-ng/template/judo-esm-fullstack-project-template/judo-esm-fullstack-project-template-root/src/main/resources/.claude/skills/judo-model-cli
+```
+
+---
+
+## [10:11:07] Command
+
+**Description:** List skill directory contents
+
+```bash
+ls -la /home/botond/judo-ng/template/judo-esm-fullstack-project-template/judo-esm-fullstack-project-template-root/src/main/resources/.claude/skills/judo-model-cli/
+ls -la /home/botond/judo-ng/template/judo-esm-fullstack-project-template/judo-esm-fullstack-project-template-root/src/main/resources/.claude/skills/judo-model-cli-readonly/
+```
+
+**Output:**
+```
+total 92
+drwxrwxr-x 2 botond botond  4096 Jan 24 18:32 .
+drwxrwxr-x 7 botond botond  4096 Jan 24 16:16 ..
+-rw-rw-r-- 1 botond botond 17807 Jan 24 18:31 mutations.md.hbs
+-rw-rw-r-- 1 botond botond 19688 Jan 24 18:32 querying.md.hbs
+-rw-rw-r-- 1 botond botond 15308 Jan 24 18:29 SKILL.md.hbs
+-rw-rw-r-- 1 botond botond 14846 Jan 24 18:31 tracing.md.hbs
+-rw-rw-r-- 1 botond botond 11501 Jan 24 18:30 transform.md.hbs
+total 36
+drwxrwxr-x 2 botond botond 4096 Jan 24 18:33 .
+drwxrwxr-x 7 botond botond 4096 Jan 24 16:16 ..
+-rw-rw-r-- 1 botond botond 3036 Jan 24 18:33 querying.md.hbs
+-rw-rw-r-- 1 botond botond 8519 Jan 24 18:32 SKILL.md.hbs
+-rw-rw-r-- 1 botond botond 4160 Jan 24 18:33 tracing.md.hbs
+-rw-rw-r-- 1 botond botond 3405 Jan 24 18:33 transform.md.hbs
+```
+
+---
+
+## [16:36:01] Command
+
+**Description:** Query GraphQL schema for TransferObjectType fields
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+# First, let's check the GraphQL schema for TransferObjectType to see what fields are available
+java -jar $CLI_JAR -m $MODEL_PATH graphql '{ __type(name: "TransferObjectType") { fields { name type { name kind ofType { name } } } } }' 2>/dev/null | head -100
+```
+
+**Output:**
+```
+{'stdout': '', 'stderr': '', 'interrupted': False, 'isImage': False}
+```
+
+---
+
+## [16:36:03] Command
+
+**Description:** Search schema for mutable/immutable keywords
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+# Search for 'mutable' or 'immutable' in the schema
+java -jar $CLI_JAR -m $MODEL_PATH graphql --schema 2>/dev/null | grep -i -E '(mutable|immutable)' | head -30
+```
+
+**Output:**
+```
+{'stdout': '', 'stderr': '', 'interrupted': False, 'isImage': False}
+```
+
+---
+
+## [16:36:10] Command
+
+**Description:** Check CLI server status
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+# Check server status first
+java -jar $CLI_JAR -m $MODEL_PATH server status 2>&1
+```
+
+**Output:**
+```
+[INFO] Server Status
+[INFO] =============
+[INFO] 
+[INFO] Running:      true
+[INFO] Port:         43737
+[INFO] Model Path:   /home/botond/rackinspect/model/rackinspect.model
+[INFO] Model State:  ready
+[INFO] 
+[INFO] Unsaved Changes: no
+[INFO] Dirty File:      /home/botond/rackinspect/model/.rackinspect.model.dirty
+[INFO] 
+[INFO] Models:
+[INFO]   ○ ASM (pending)
+[INFO]   ✓ ESM (loaded)
+[INFO]   ○ PSM (pending)
+[INFO]   ○ RDBMS (pending)
+[INFO]   ○ UI (pending)
+```
+
+---
+
+## [16:36:18] Command
+
+**Description:** Query TransferObjectType fields from schema
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+# Get TransferObjectType schema fields
+java -jar $CLI_JAR -m $MODEL_PATH graphql '{ __type(name: "TransferObjectType") { fields { name } } }' 2>&1
+```
+
+**Output:**
+```
+{
+  "data" : {
+    "__type" : null
+  }
+}
+```
+
+---
+
+## [16:36:31] Command
+
+**Description:** Query sample Transfer Object Type from ESM
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+# Query ESM transferobjecttypes to see what fields are available
+java -jar $CLI_JAR -m $MODEL_PATH graphql '{ esm { transferobjecttypes(limit: 1) { items { fqn name } } } }' 2>&1
+```
+
+**Output:**
+```
+{
+  "data" : {
+    "esm" : {
+      "transferobjecttypes" : {
+        "items" : [ {
+          "fqn" : "rackinspect::entities::Address",
+          "name" : "Address"
+        } ]
+      }
+    }
+  }
+}
+```
+
+---
+
+## [16:36:38] Command
+
+**Description:** Query esm_TransferObjectType schema fields
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+# Get schema for esm_TransferObjectType
+java -jar $CLI_JAR -m $MODEL_PATH graphql '{ __type(name: "esm_TransferObjectType") { fields { name type { name } } } }' 2>&1
+```
+
+**Output:**
+```
+{
+  "data" : {
+    "__type" : null
+  }
+}
+```
+
+---
+
+## [16:36:45] Command
+
+**Description:** Get full GraphQL schema output
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+# Get full schema output
+java -jar $CLI_JAR -m $MODEL_PATH graphql --schema 2>&1 | head -500
+```
+
+**Output:**
+```
+{'stdout': '', 'stderr': '', 'interrupted': False, 'isImage': False}
+```
+
+---
+
+## [16:37:01] Command
+
+**Description:** List all GraphQL schema type names
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+# Get all types in the schema
+java -jar $CLI_JAR -m $MODEL_PATH graphql '{ __schema { types { name } } }' 2>&1 | jq -r '.data.__schema.types[].name' 2>/dev/null | sort | head -50
+```
+
+**Output:**
+```
+{'stdout': '', 'stderr': '', 'interrupted': False, 'isImage': False}
+```
+
+---
+
+## [16:37:12] Command
+
+**Description:** List all schema types as raw JSON
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+# Get all types without jq
+java -jar $CLI_JAR -m $MODEL_PATH graphql '{ __schema { types { name } } }' 2>&1
+```
+
+**Output:**
+```
+{
+  "data" : {
+    "__schema" : {
+      "types" : [ {
+        "name" : "ASMElement"
+      }, {
+        "name" : "ASMQuery"
+      }, {
+        "name" : "ASM_EAnnotation"
+      }, {
+        "name" : "ASM_EAnnotationConnection"
+      }, {
+        "name" : "ASM_EAnnotationWhereInput"
+      }, {
+        "name" : "ASM_EAttribute"
+      }, {
+        "name" : "ASM_EAttributeConnection"
+      }, {
+        "name" : "ASM_EAttributeWhereInput"
+      }, {
+        "name" : "ASM_EClass"
+      }, {
+        "name" : "ASM_EClassConnection"
+      }, {
+        "name" : "ASM_EClassWhereInput"
+      }, {
+        "name" : "ASM_EClassifier"
+      }, {
+        "name" : "ASM_EClassifierConnection"
+      }, {
+        "name" : "ASM_EClassifierWhereInput"
+      }, {
+        "name" : "ASM_EDataType"
+      }, {
+        "name" : "ASM_EDataTypeConnection"
+      }, {
+        "name" : "ASM_EDataTypeWhereInput"
+      }, {
+        "name" : "ASM_EEnum"
+      }, {
+        "name" : "ASM_EEnumConnection"
+      }, {
+        "name" : "ASM_EEnumLiteral"
+      }, {
+        "name" : "ASM_EEnumLiteralConnection"
+      }, {
+        "name" : "ASM_EEnumLiteralWhereInput"
+      }, {
+        "name" : "ASM_EEnumWhereInput"
+      }, {
+        "name" : "ASM_EFactory"
+      }, {
+        "name" : "ASM_EFactoryConnection"
+      }, {
+        "name" : "ASM_EFactoryWhereInput"
+      }, {
+        "name" : "ASM_EGenericType"
+      }, {
+        "name" : "ASM_EGenericTypeConnection"
+      }, {
+        "name" : "ASM_EGenericTypeWhereInput"
+      }, {
+        "name" : "ASM_EModelElement"
+      }, {
+        "name" : "ASM_EModelElementWhereInput"
+      }, {
+        "name" : "ASM_ENamedElement"
+      }, {
+        "name" : "ASM_ENamedElementWhereInput"
+      }, {
+        "name" : "ASM_EObject"
+      }, {
+        "name" : "ASM_EObjectConnection"
+      }, {
+        "name" : "ASM_EObjectWhereInput"
+      }, {
+        "name" : "ASM_EOperation"
+      }, {
+        "name" : "ASM_EOperationConnection"
+      }, {
+        "name" : "ASM_EOperationWhereInput"
+      }, {
+        "name" : "ASM_EPackage"
+      }, {
+        "name" : "ASM_EPackageConnection"
+      }, {
+        "name" : "ASM_EPackageWhereInput"
+      }, {
+        "name" : "ASM_EParameter"
+      }, {
+        "name" : "ASM_EParameterConnection"
+      }, {
+        "name" : "ASM_EParameterWhereInput"
+      }, {
+        "name" : "ASM_EReference"
+      }, {
+        "name" : "ASM_EReferenceConnection"
+      }, {
+        "name" : "ASM_EReferenceWhereInput"
+      }, {
+... (truncated, 2069 more lines)
+```
+
+---
+
+## [16:37:38] Command
+
+**Description:** Search saved output for ESM types
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+# Search for ESM related types
+grep -i "ESM" /home/botond/.claude/projects/-home-botond-judo-ng-runtime-judo-model-cli/43047470-9130-49ae-aed6-a1cf1a4e60b9/tool-results/toolu_01LN3AMUHugUZ2Mfsb56PiEi.txt | head -30
+```
+
+**Output:**
+```
+{'stdout': '', 'stderr': '', 'interrupted': False, 'isImage': False}
+```
+
+---
+
+## [16:37:46] Command
+
+**Description:** Search for ESM types in saved schema output
+
+```bash
+grep -i "ESM" /home/botond/.claude/projects/-home-botond-judo-ng-runtime-judo-model-cli/43047470-9130-49ae-aed6-a1cf1a4e60b9/tool-results/toolu_01LN3AMUHugUZ2Mfsb56PiEi.txt | head -40
+```
+
+**Output:**
+```
+        "name" : "ESMElement"
+        "name" : "ESMQuery"
+        "name" : "ESM_AbstractColumnReference"
+        "name" : "ESM_AbstractColumnReferenceWhereInput"
+        "name" : "ESM_AbstractFilterReference"
+        "name" : "ESM_AbstractFilterReferenceWhereInput"
+        "name" : "ESM_Access"
+        "name" : "ESM_AccessConnection"
+        "name" : "ESM_AccessWhereInput"
+        "name" : "ESM_ActionButton"
+        "name" : "ESM_ActionButtonConnection"
+        "name" : "ESM_ActionButtonWhereInput"
+        "name" : "ESM_ActionGroup"
+        "name" : "ESM_ActionGroupConnection"
+        "name" : "ESM_ActionGroupWhereInput"
+        "name" : "ESM_ActorType"
+        "name" : "ESM_ActorTypeConnection"
+        "name" : "ESM_ActorTypeWhereInput"
+        "name" : "ESM_Annotation"
+        "name" : "ESM_AnnotationConnection"
+        "name" : "ESM_AnnotationWhereInput"
+        "name" : "ESM_BinaryType"
+        "name" : "ESM_BinaryTypeConnection"
+        "name" : "ESM_BinaryTypeWhereInput"
+        "name" : "ESM_BooleanType"
+        "name" : "ESM_BooleanTypeConnection"
+        "name" : "ESM_BooleanTypeWhereInput"
+        "name" : "ESM_Cardinality"
+        "name" : "ESM_CardinalityWhereInput"
+        "name" : "ESM_Claim"
+        "name" : "ESM_ClaimConnection"
+        "name" : "ESM_ClaimWhereInput"
+        "name" : "ESM_Class"
+        "name" : "ESM_ClassReference"
+        "name" : "ESM_ClassReferenceWhereInput"
+        "name" : "ESM_ClassWhereInput"
+        "name" : "ESM_Column"
+        "name" : "ESM_ColumnConnection"
+        "name" : "ESM_ColumnReference"
+        "name" : "ESM_ColumnReferenceConnection"
+```
+
+---
+
+## [16:37:52] Command
+
+**Description:** Search for TransferObject in saved schema
+
+```bash
+grep -i "TransferObject" /home/botond/.claude/projects/-home-botond-judo-ng-runtime-judo-model-cli/43047470-9130-49ae-aed6-a1cf1a4e60b9/tool-results/toolu_01LN3AMUHugUZ2Mfsb56PiEi.txt
+```
+
+**Output:**
+```
+        "name" : "ESM_TransferObjectForm"
+        "name" : "ESM_TransferObjectFormConnection"
+        "name" : "ESM_TransferObjectFormWhereInput"
+        "name" : "ESM_TransferObjectTable"
+        "name" : "ESM_TransferObjectTableConnection"
+        "name" : "ESM_TransferObjectTableWhereInput"
+        "name" : "ESM_TransferObjectType"
+        "name" : "ESM_TransferObjectTypeConnection"
+        "name" : "ESM_TransferObjectTypeWhereInput"
+        "name" : "ESM_TransferObjectView"
+        "name" : "ESM_TransferObjectViewConnection"
+        "name" : "ESM_TransferObjectViewWhereInput"
+        "name" : "PSM_MappedTransferObjectType"
+        "name" : "PSM_MappedTransferObjectTypeConnection"
+        "name" : "PSM_MappedTransferObjectTypeWhereInput"
+        "name" : "PSM_TransferObjectRelation"
+        "name" : "PSM_TransferObjectRelationConnection"
+        "name" : "PSM_TransferObjectRelationWhereInput"
+        "name" : "PSM_TransferObjectType"
+        "name" : "PSM_TransferObjectTypeWhereInput"
+        "name" : "PSM_UnmappedTransferObjectType"
+        "name" : "PSM_UnmappedTransferObjectTypeConnection"
+        "name" : "PSM_UnmappedTransferObjectTypeWhereInput"
+        "name" : "TransferObjectFormCreateInput"
+        "name" : "TransferObjectTableCreateInput"
+        "name" : "TransferObjectTypeCreateInput"
+        "name" : "TransferObjectViewCreateInput"
+```
+
+---
+
+## [16:38:11] Command
+
+**Description:** Query ESM_TransferObjectType schema fields
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+# Get fields for ESM_TransferObjectType
+java -jar $CLI_JAR -m $MODEL_PATH graphql '{ __type(name: "ESM_TransferObjectType") { fields { name type { name kind } } } }' 2>&1
+```
+
+**Output:**
+```
+{
+  "data" : {
+    "__type" : {
+      "fields" : [ {
+        "name" : "fqn",
+        "type" : {
+          "name" : "String",
+          "kind" : "SCALAR"
+        }
+      }, {
+        "name" : "_type",
+        "type" : {
+          "name" : "String",
+          "kind" : "SCALAR"
+        }
+      }, {
+        "name" : "xmiId",
+        "type" : {
+          "name" : "String",
+          "kind" : "SCALAR"
+        }
+      }, {
+        "name" : "name",
+        "type" : {
+          "name" : "String",
+          "kind" : "SCALAR"
+        }
+      }, {
+        "name" : "documentation",
+        "type" : {
+          "name" : "String",
+          "kind" : "SCALAR"
+        }
+      }, {
+        "name" : "createable",
+        "type" : {
+          "name" : "Boolean",
+          "kind" : "SCALAR"
+        }
+      }, {
+        "name" : "updateable",
+        "type" : {
+          "name" : "Boolean",
+          "kind" : "SCALAR"
+        }
+      }, {
+        "name" : "deleteable",
+        "type" : {
+          "name" : "Boolean",
+          "kind" : "SCALAR"
+        }
+      }, {
+        "name" : "appliedAnnotations",
+        "type" : {
+          "name" : "ESM_AnnotationConnection",
+          "kind" : "OBJECT"
+        }
+      }, {
+        "name" : "relations",
+        "type" : {
+          "name" : "ESM_RelationFeatureConnection",
+          "kind" : "OBJECT"
+        }
+      }, {
+        "name" : "attributes",
+        "type" : {
+          "name" : "ESM_DataFeatureConnection",
+          "kind" : "OBJECT"
+        }
+      }, {
+        "name" : "generalizations",
+        "type" : {
+          "name" : "ESM_GeneralizationConnection",
+          "kind" : "OBJECT"
+        }
+      }, {
+        "name" : "queries",
+        "type" : {
+          "name" : "ESM_QueryFeatureConnection",
+          "kind" : "OBJECT"
+        }
+      }, {
+        "name" : "mapping",
+        "type" : {
+          "name" : "ESM_Mapping",
+          "kind" : "OBJECT"
+        }
+      }, {
+        "name" : "operations",
+        "type" : {
+          "name" : "ESM_OperationConnection",
+          "kind" : "OBJECT"
+        }
+      }, {
+        "name" : "form",
+        "type" : {
+          "name" : "ESM_TransferObjectForm",
+          "kind" : "OBJECT"
+        }
+      }, {
+... (truncated, 21 more lines)
+```
+
+---
+
+## [16:41:17] Command
+
+**Description:** Query TransferObjectType fields including CRUD properties
+
+```bash
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+# Query all available fields on a TransferObjectType
+java -jar $CLI_JAR -m $MODEL_PATH graphql '{ esm { transferobjecttypes(limit: 3) { items { fqn name createable updateable deleteable } } } }' 2>&1
+```
+
+**Output:**
+```
+{
+  "data" : {
+    "esm" : {
+      "transferobjecttypes" : {
+        "items" : [ {
+          "fqn" : "rackinspect::entities::Address",
+          "name" : "Address",
+          "createable" : false,
+          "updateable" : false,
+          "deleteable" : false
+        }, {
+          "fqn" : "rackinspect::entities::AssessmentSheet",
+          "name" : "AssessmentSheet",
+          "createable" : false,
+          "updateable" : false,
+          "deleteable" : false
+        }, {
+          "fqn" : "rackinspect::entities::Attachment",
+          "name" : "Attachment",
+          "createable" : false,
+          "updateable" : false,
+          "deleteable" : false
+        } ]
+      }
+    }
+  }
+}
+```
+
+---
+
+## [16:42:27] Command
+
+**Description:** Query ESM_DataFeature schema fields
+
+```bash
+# Check the DataFeature type for mutable/immutable (attributes might have these)
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+java -jar $CLI_JAR -m $MODEL_PATH graphql '{ __type(name: "ESM_DataFeature") { fields { name type { name } } } }' 2>&1
+```
+
+**Output:**
+```
+{
+  "data" : {
+    "__type" : {
+      "fields" : [ {
+        "name" : "fqn",
+        "type" : {
+          "name" : "String"
+        }
+      }, {
+        "name" : "_type",
+        "type" : {
+          "name" : "String"
+        }
+      }, {
+        "name" : "xmiId",
+        "type" : {
+          "name" : "String"
+        }
+      }, {
+        "name" : "name",
+        "type" : {
+          "name" : "String"
+        }
+      }, {
+        "name" : "documentation",
+        "type" : {
+          "name" : "String"
+        }
+      }, {
+        "name" : "isQuery",
+        "type" : {
+          "name" : "Boolean"
+        }
+      }, {
+        "name" : "required",
+        "type" : {
+          "name" : "Boolean"
+        }
+      }, {
+        "name" : "defaultExpression",
+        "type" : {
+          "name" : "String"
+        }
+      } ]
+    }
+  }
+}
+```
+
+---
+
+## [16:42:40] Command
+
+**Description:** Query ESM_RelationFeature schema fields
+
+```bash
+# Check the RelationFeature type (maybe copy semantics are on relations)
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+java -jar $CLI_JAR -m $MODEL_PATH graphql '{ __type(name: "ESM_RelationFeature") { fields { name type { name } } } }' 2>&1
+```
+
+**Output:**
+```
+{
+  "data" : {
+    "__type" : {
+      "fields" : [ {
+        "name" : "fqn",
+        "type" : {
+          "name" : "String"
+        }
+      }, {
+        "name" : "_type",
+        "type" : {
+          "name" : "String"
+        }
+      }, {
+        "name" : "xmiId",
+        "type" : {
+          "name" : "String"
+        }
+      }, {
+        "name" : "lower",
+        "type" : {
+          "name" : "Int"
+        }
+      }, {
+        "name" : "upper",
+        "type" : {
+          "name" : "Int"
+        }
+      }, {
+        "name" : "name",
+        "type" : {
+          "name" : "String"
+        }
+      }, {
+        "name" : "documentation",
+        "type" : {
+          "name" : "String"
+        }
+      }, {
+        "name" : "isQuery",
+        "type" : {
+          "name" : "Boolean"
+        }
+      }, {
+        "name" : "createable",
+        "type" : {
+          "name" : "Boolean"
+        }
+      }, {
+        "name" : "updateable",
+        "type" : {
+          "name" : "Boolean"
+        }
+      }, {
+        "name" : "deleteable",
+        "type" : {
+          "name" : "Boolean"
+        }
+      }, {
+        "name" : "exportable",
+        "type" : {
+          "name" : "Boolean"
+        }
+      }, {
+        "name" : "reverseCascadeDelete",
+        "type" : {
+          "name" : "Boolean"
+        }
+      }, {
+        "name" : "defaultExpression",
+        "type" : {
+          "name" : "String"
+        }
+      }, {
+        "name" : "rangeExpression",
+        "type" : {
+          "name" : "String"
+        }
+      }, {
+        "name" : "relationKind",
+        "type" : {
+          "name" : "RelationKind"
+        }
+      }, {
+        "name" : "memberType",
+        "type" : {
+          "name" : "MemberType"
+        }
+      }, {
+        "name" : "rangeType",
+        "type" : {
+          "name" : "RangeType"
+        }
+      } ]
+    }
+  }
+}
+```
+
+---
+
+## [16:43:02] Command
+
+**Description:** Query RangeType enum values
+
+```bash
+# Check RangeType enum values - this might have copy semantics
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+java -jar $CLI_JAR -m $MODEL_PATH graphql '{ __type(name: "RangeType") { enumValues { name } } }' 2>&1
+```
+
+**Output:**
+```
+{
+  "data" : {
+    "__type" : {
+      "enumValues" : [ {
+        "name" : "ANY"
+      }, {
+        "name" : "DERIVED"
+      } ]
+    }
+  }
+}
+```
+
+---
+
+## [16:43:06] Command
+
+**Description:** Query RelationKind enum values
+
+```bash
+# Check RelationKind enum
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+java -jar $CLI_JAR -m $MODEL_PATH graphql '{ __type(name: "RelationKind") { enumValues { name } } }' 2>&1
+```
+
+**Output:**
+```
+{
+  "data" : {
+    "__type" : {
+      "enumValues" : [ {
+        "name" : "ASSOCIATION"
+      }, {
+        "name" : "COMPOSITION"
+      }, {
+        "name" : "AGGREGATION"
+      } ]
+    }
+  }
+}
+```
+
+---
+
+## [16:43:15] Command
+
+**Description:** Query MemberType enum values
+
+```bash
+# Check MemberType enum
+CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+MODEL_PATH=~/rackinspect/model/rackinspect.model
+
+java -jar $CLI_JAR -m $MODEL_PATH graphql '{ __type(name: "MemberType") { enumValues { name } } }' 2>&1
+```
+
+**Output:**
+```
+{
+  "data" : {
+    "__type" : {
+      "enumValues" : [ {
+        "name" : "STORED"
+      }, {
+        "name" : "DERIVED"
+      }, {
+        "name" : "MAPPED"
+      }, {
+        "name" : "TRANSIENT"
+      } ]
+    }
+  }
+}
+```
+
+---
+

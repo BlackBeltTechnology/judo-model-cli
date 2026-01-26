@@ -12,7 +12,7 @@ judo-cli -m <model-path> create -t <TYPE> --ns <NAMESPACE> -n <NAME> [OPTIONS]
 
 ## Description
 
-The `create` command creates new elements in the ESM (Entity Structure Model). Elements are created in memory and must be saved with the `save` command to persist.
+The `create` command creates new elements in the ESM (Editor Specific Model). Elements are created in memory and must be saved with the `save` command to persist.
 
 ## Required Options
 

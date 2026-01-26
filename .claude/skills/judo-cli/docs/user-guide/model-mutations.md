@@ -6,7 +6,7 @@ This guide covers how to create, update, and delete ESM model elements using the
 
 ## Overview
 
-The CLI supports CRUD operations on ESM (Entity Structure Model) elements:
+The CLI supports CRUD operations on ESM (Editor Specific Model) elements:
 
 | Command | Description |
 |---------|-------------|

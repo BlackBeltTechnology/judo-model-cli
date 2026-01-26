@@ -177,9 +177,9 @@ The CLI can query five JUDO model types:
 
 | Model | Description | Example Query |
 |-------|-------------|---------------|
-| **esm** | Entity Structure Model - source domain model | `{ esm { count(type: "EntityType") } }` |
+| **esm** | Editor Specific Model - source domain model | `{ esm { count(type: "EntityType") } }` |
 | **psm** | Platform Specific Model - derived from ESM | `{ psm { count(type: "EntityType") } }` |
-| **asm** | Abstract Syntax Model - extends EMF Ecore | `{ asm { count(type: "EClass") } }` |
+| **asm** | Architecture Specific Model - extends EMF Ecore | `{ asm { count(type: "EClass") } }` |
 | **rdbms** | Database schema model | `{ rdbms { count(type: "RdbmsTable") } }` |
 | **ui** | User interface model | `{ ui { count(type: "PageDefinition") } }` |
 
