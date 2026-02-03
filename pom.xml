@@ -49,7 +49,7 @@
 
         <!-- JUDO dependencies -->
         <judo-cli-api-version>1.0.0.20260202_084947_12a6b76e_develop</judo-cli-api-version>
-        <judo-tatami-version>1.1.0.20260202_150955_43c2a0ca_develop</judo-tatami-version>
+        <judo-tatami-version>1.1.0.20260203_104819_8c879552_develop</judo-tatami-version>
 
         <!-- Model versions -->
         <judo-meta-esm-version>1.2.0.20260202_144251_87ad4b26_develop</judo-meta-esm-version>
