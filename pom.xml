@@ -49,14 +49,14 @@
 
         <!-- JUDO dependencies -->
         <judo-cli-api-version>1.0.0.20260202_084947_12a6b76e_develop</judo-cli-api-version>
-        <judo-tatami-version>1.1.0.20260220_045616_a67cbf1b_develop</judo-tatami-version>
+        <judo-tatami-version>1.1.0.20260224_050033_1f79d3c3_develop</judo-tatami-version>
 
         <!-- Model versions -->
-        <judo-meta-esm-version>1.2.0.20260220_043800_55d27526_develop</judo-meta-esm-version>
+        <judo-meta-esm-version>1.2.0.20260223_185643_f32ee076_develop</judo-meta-esm-version>
         <judo-meta-psm-version>1.3.0.20260220_043801_3057adf9_develop</judo-meta-psm-version>
         <judo-meta-asm-version>1.1.4.20260202_143734_65499fd0_develop</judo-meta-asm-version>
         <judo-meta-rdbms-version>1.0.2.20260202_144825_fd632c1e_develop</judo-meta-rdbms-version>
-        <judo-meta-ui-version>1.1.0.20260220_150055_b70c0603_develop</judo-meta-ui-version>
+        <judo-meta-ui-version>1.1.0.20260223_185654_c262e75f_develop</judo-meta-ui-version>
 
         <!-- Build plugins -->
         <surefire-version>3.5.1</surefire-version>
