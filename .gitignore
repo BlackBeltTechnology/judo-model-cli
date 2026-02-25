@@ -19,3 +19,9 @@ build.log
 
 # OS
 .DS_Store
+
+# AI agents
+.claude
+.gemini
+.opencode
+.agent
