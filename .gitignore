@@ -21,7 +21,8 @@ build.log
 .DS_Store
 
 # AI agents
-.claude
+.claude/commands/opsx
+.claude/skills/openspec-*.md
 .gemini
 .opencode
 .agent
