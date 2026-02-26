@@ -80,9 +80,9 @@ JUDO uses a multi-layer metamodel architecture:
 
 | Model | Purpose | File Extension |
 |-------|---------|----------------|
-| **ESM** | Entity Semantic Model - source domain model | `.model` |
-| **PSM** | Platform Semantic Model - platform-agnostic | `-psm.model` |
-| **ASM** | Application Semantic Model - Java-ready | `-asm.model` |
+| **ESM** | Editor Specific Model - source domain model | `.model` |
+| **PSM** | Platform Specific Model - platform-agnostic | `-psm.model` |
+| **ASM** | Architecture Specific Model - Java-ready | `-asm.model` |
 | **RDBMS** | Relational Database Model - SQL schema | `-rdbms_<dialect>.model` |
 | **UI** | User Interface Model - frontend screens | `-ui.model` |
 
