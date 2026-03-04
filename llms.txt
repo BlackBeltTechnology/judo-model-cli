@@ -56,6 +56,16 @@ Key facts:
 - [src/main/java/hu/blackbelt/judo/cli/server/FileWatcher.java](src/main/java/hu/blackbelt/judo/cli/server/FileWatcher.java): Model file watching for auto-reload
 - [src/main/java/hu/blackbelt/judo/cli/server/PersistenceThread.java](src/main/java/hu/blackbelt/judo/cli/server/PersistenceThread.java): Dirty state persistence
 
+## Depends on
+
+- [judo-cli-api](../../models/judo-cli-api): models/judo-cli-api
+- [judo-meta-asm](../../models/judo-meta-asm): models/judo-meta-asm
+- [judo-meta-esm](../../models/judo-meta-esm): models/judo-meta-esm
+- [judo-meta-psm](../../models/judo-meta-psm): models/judo-meta-psm
+- [judo-meta-rdbms](../../models/judo-meta-rdbms): models/judo-meta-rdbms
+- [judo-meta-ui](../../models/judo-meta-ui): models/judo-meta-ui
+- [judo-tatami](../judo-tatami): runtime/judo-tatami
+
 ## Optional
 
 - [pom.xml](pom.xml): Maven build configuration and dependency versions
