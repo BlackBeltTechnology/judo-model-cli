@@ -850,36 +850,38 @@ public class JudoModelServer implements Callable<Integer> {
     /**
      * Sets up background model loaders for derived models.
      * These loaders are executed in parallel when the first query is made.
+     * <p>
+     * Model loading strategy:
+     * - If customDerivedModelPath is set (experimental mode via transform --load):
+     *   Primary: customDerivedModelPath, Fallback: generated-resources/model/
+     * - If customDerivedModelPath is null (official mode):
+     *   Only: generated-resources/model/ (official Maven build output)
      */
     private void setupModelLoaders() {
-        // Derived models are in application/model/target/generated-resources/model/
-        // or application/model/target/cli-generated/ (from transform command)
-        // relative to project root (where ./model/ directory is)
-        // Or in a custom directory set via `discard --all --from <path>`
         Path projectRoot =
             modelPath.getParent() != null
                 ? modelPath.getParent().getParent()
                 : null;
         if (projectRoot == null) return;
 
-        Path cliGeneratedDir;
-        Path derivedModelsDir;
+        // Official derived models directory (Maven build output)
+        Path officialDerivedDir = projectRoot.resolve(
+            "application/model/target/generated-resources/model"
+        );
 
+        // Primary directory depends on whether we're in experimental mode
+        Path primaryDir;
         if (customDerivedModelPath != null) {
-            // Use custom path as primary, still fallback to default locations
-            cliGeneratedDir = customDerivedModelPath;
-            derivedModelsDir = projectRoot.resolve(
-                "application/model/target/generated-resources/model"
-            );
-            LOG.info("Using custom derived model directory: {}", customDerivedModelPath);
+            // Experimental mode: use custom path as primary
+            primaryDir = customDerivedModelPath;
+            LOG.info("Using experimental derived model directory: {}", customDerivedModelPath);
         } else {
-            cliGeneratedDir = projectRoot.resolve(
-                "application/model/target/cli-generated"
-            );
-            derivedModelsDir = projectRoot.resolve(
-                "application/model/target/generated-resources/model"
-            );
+            // Official mode: only use generated-resources/model/
+            primaryDir = officialDerivedDir;
         }
+
+        // Fallback is always the official directory
+        Path fallbackDir = officialDerivedDir;
 
         Path frontendModelsDir = projectRoot.resolve(
             "application/frontend-react/model"
@@ -889,8 +891,8 @@ public class JudoModelServer implements Callable<Integer> {
             try {
                 LOG.info("Loading PSM model...");
                 loadDerivedModelWithFallback(
-                    cliGeneratedDir,
-                    derivedModelsDir,
+                    primaryDir,
+                    fallbackDir,
                     "-psm.model",
                     "psm"
                 );
@@ -902,8 +904,8 @@ public class JudoModelServer implements Callable<Integer> {
             try {
                 LOG.info("Loading ASM model...");
                 loadDerivedModelWithFallback(
-                    cliGeneratedDir,
-                    derivedModelsDir,
+                    primaryDir,
+                    fallbackDir,
                     "-asm.model",
                     "asm"
                 );
@@ -915,8 +917,8 @@ public class JudoModelServer implements Callable<Integer> {
             try {
                 LOG.info("Loading RDBMS model...");
                 loadDerivedModelWithFallback(
-                    cliGeneratedDir,
-                    derivedModelsDir,
+                    primaryDir,
+                    fallbackDir,
                     "-rdbms_" + dbProvider + ".model",
                     "rdbms"
                 );
@@ -927,13 +929,13 @@ public class JudoModelServer implements Callable<Integer> {
         modelSchemaRegistry.setModelLoader("ui", () -> {
             try {
                 LOG.info("Loading UI model...");
-                // UI model can be in frontend-react/model, cli-generated, or derived models dir
+                // UI model can be in frontend-react/model, or derived models dir
                 if (Files.isDirectory(frontendModelsDir)) {
                     loadDerivedModel(frontendModelsDir, "-ui.model", "ui");
                 } else {
                     loadDerivedModelWithFallback(
-                        cliGeneratedDir,
-                        derivedModelsDir,
+                        primaryDir,
+                        fallbackDir,
                         "-ui.model",
                         "ui"
                     );
@@ -1325,28 +1327,57 @@ public class JudoModelServer implements Callable<Integer> {
     }
 
     /**
-     * Reloads all models (ESM + derived) from the file system.
+     * Reloads derived models from the official Maven build output directory.
      * <p>
      * This method:
-     * 1. Invalidates all derived models (PSM, ASM, RDBMS, UI)
-     * 2. Re-configures model loaders (picks up new customDerivedModelPath)
-     * 3. Reloads the ESM model
+     * 1. Clears any experimental/custom derived model path
+     * 2. Invalidates all derived models (PSM, ASM, RDBMS, UI)
+     * 3. Re-configures model loaders to use generated-resources/model/
+     * 4. Does NOT reload ESM (preserves in-memory state)
      * <p>
-     * Derived models will be reloaded on demand when next queried.
+     * Use this to reset derived models to the official Maven build state.
      */
-    public void reloadAllModels() {
-        LOG.info("Reloading all models...");
+    public void reloadOfficialDerivedModels() {
+        LOG.info("Reloading official derived models from generated-resources/model/...");
+
+        // Clear any experimental path - use official location only
+        customDerivedModelPath = null;
 
         // Invalidate all derived models
         modelSchemaRegistry.invalidateAll();
 
-        // Re-setup model loaders to pick up any path changes
+        // Re-setup model loaders (will use generated-resources/model/)
         setupModelLoaders();
 
-        // Reload ESM
-        loadEsmModel(modelPath);
+        LOG.info("Derived models reset to official Maven build output.");
+    }
 
-        LOG.info("All models invalidated. Derived models will reload on next query.");
+    /**
+     * Loads derived models from an experimental/custom directory.
+     * <p>
+     * This method:
+     * 1. Sets the custom derived model path to the specified directory
+     * 2. Invalidates all derived models (PSM, ASM, RDBMS, UI)
+     * 3. Re-configures model loaders to use the custom path
+     * 4. Does NOT reload ESM (preserves in-memory state)
+     * <p>
+     * Use this after running transform with --load to query the transformed models.
+     *
+     * @param experimentalPath the directory containing transformed models
+     */
+    public void loadExperimentalDerivedModels(Path experimentalPath) {
+        LOG.info("Loading experimental derived models from: {}", experimentalPath);
+
+        // Set custom path for experimental models
+        customDerivedModelPath = experimentalPath;
+
+        // Invalidate all derived models
+        modelSchemaRegistry.invalidateAll();
+
+        // Re-setup model loaders (will use experimentalPath)
+        setupModelLoaders();
+
+        LOG.info("Derived models loaded from: {}", experimentalPath);
     }
 
     /**

@@ -64,6 +64,12 @@ import picocli.CommandLine.Spec;
         "",
         "  # Run sequentially instead of parallel",
         "  transform --sequential",
+        "",
+        "  # Transform and load models into memory",
+        "  transform --load",
+        "",
+        "  # Transform to custom directory and load",
+        "  transform -o /tmp/my-output --load",
     }
 )
 public class TransformCommand implements Callable<Integer> {
@@ -106,6 +112,12 @@ public class TransformCommand implements Callable<Integer> {
         description = "Validate models after transformation"
     )
     private boolean validate;
+
+    @Option(
+        names = { "-l", "--load" },
+        description = "Load transformed models into memory after successful transformation"
+    )
+    private boolean load;
 
     /**
      * All skippable transformation steps - provides tab-completion.
@@ -236,6 +248,13 @@ public class TransformCommand implements Callable<Integer> {
 
             // Print summary of generated files
             printGeneratedFiles(dest);
+
+            // Load transformed models into memory if --load flag is set
+            if (load) {
+                LOG.info("Loading transformed models into memory...");
+                server.loadExperimentalDerivedModels(dest.toPath());
+                LOG.info("Derived models loaded from: {}", dest.getAbsolutePath());
+            }
 
             return 0;
         } catch (Exception e) {

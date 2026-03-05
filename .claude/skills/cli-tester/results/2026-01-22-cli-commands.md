@@ -39,7 +39,8 @@ java -jar $CLI_JAR -m $MODEL_PATH query esm EntityType --select fqn,name --limit
     }
   }
 }
-[INFO] Mermaid diagram:
+```
+```mermaid
 classDiagram
     class Address
     class AssessmentSheet
@@ -133,7 +134,8 @@ java -jar $CLI_JAR -m $MODEL_PATH graphql '{ esm { entitytypes(limit: 2) { items
     }
   }
 }
-[INFO] Mermaid diagram:
+```
+```mermaid
 classDiagram
     class Address {
         +unknown active
@@ -214,7 +216,8 @@ java -jar $CLI_JAR -m $MODEL_PATH graphql '{ rdbms { rdbmstables(limit: 1) { ite
     }
   }
 }
-[INFO] Mermaid diagram:
+```
+```mermaid
 classDiagram
     class T_ENTITIES_USER {
         +RdbmsIdentifierField ID
@@ -283,7 +286,8 @@ java -jar $CLI_JAR -m $MODEL_PATH graphql '{ ui { pagedefinitions(limit: 2) { it
     }
   }
 }
-[INFO] Mermaid diagram:
+```
+```mermaid
 classDiagram
     class services_GenericUser_brands_AccessFormPage {
         +services::GenericUser::brands::Back()
@@ -383,7 +387,8 @@ java -jar $CLI_JAR -m $MODEL_PATH graphql '{ asm { eclasses(limit: 3) { items { 
     }
   }
 }
-[INFO] Mermaid diagram:
+```
+```mermaid
 classDiagram
     class User
     class User__Reference
@@ -558,7 +563,8 @@ java -jar $CLI_JAR -m $MODEL_PATH graphql '{ esm { entitytypes(limit: 1, where: 
     }
   }
 }
-[INFO] Mermaid diagram:
+```
+```mermaid
 classDiagram
     class Address {
         +unknown active
@@ -623,7 +629,8 @@ java -jar $CLI_JAR -m $MODEL_PATH graphql '{ esm { onewayrelationmembers(limit: 
     }
   }
 }
-[INFO] Mermaid diagram:
+```
+```mermaid
 classDiagram
     class Address
     class Country
@@ -688,7 +695,8 @@ java -jar $CLI_JAR -m $MODEL_PATH graphql '{ esm { twowayrelationmembers(limit: 
     }
   }
 }
-[INFO] Mermaid diagram:
+```
+```mermaid
 classDiagram
     class DimensionTemplateGroup
     class ElementFault
@@ -3436,4 +3444,3 @@ All command docs synced.
 ```
 
 ---
-

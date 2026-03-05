@@ -6,7 +6,7 @@ This guide covers how to create, update, and delete ESM model elements using the
 
 ## Overview
 
-The CLI supports CRUD operations on ESM (Entity Structure Model) elements:
+The CLI supports CRUD operations on ESM (Editor Specific Model) elements:
 
 | Command | Description |
 |---------|-------------|
@@ -67,7 +67,7 @@ Dry-run: Would create demo::entities::Customer (EntityType)
 Validation: PASSED
 ```
 
-### Quiet Mode
+### Brief Mode
 
 Only output the FQN (useful for scripting):
 
@@ -76,7 +76,7 @@ FQN=$(judo-cli -m model.model create \
   -t EntityType \
   --ns demo::entities \
   -n Customer \
-  --quiet)
+  --brief)
 
 echo "Created: $FQN"
 # Output: Created: demo::entities::Customer
@@ -231,16 +231,21 @@ This:
 ### Check Dirty State
 
 ```bash
-judo-cli -m model.model server status --json
+judo-cli -m model.model -v server status
 ```
 
 Output:
-```json
-{
-  "server": "running",
-  "dirty": true,
-  "pendingChanges": 5
-}
+```
+Server Status
+=============
+
+Running:      true
+Port:         36883
+Model Path:   /home/user/project/model/project.model
+Model State:  ready
+
+Unsaved Changes: YES
+Dirty File:      /home/user/project/model/.project.model.dirty
 ```
 
 ### Dirty File Location
@@ -528,7 +533,7 @@ CLI="judo-cli -m $MODEL_PATH"
 
 # Create multiple entities
 for entity in Customer Order Product; do
-  $CLI create -t EntityType --ns demo::entities -n $entity --quiet
+  $CLI create -t EntityType --ns demo::entities -n $entity --brief
 done
 
 # Verify
@@ -564,10 +569,10 @@ judo-cli -m model.model save
 judo-cli -m model.model server status
 ```
 
-### Use Quiet Mode for Scripts
+### Use Brief Mode for Scripts
 
 ```bash
-FQN=$(judo-cli -m model.model create ... --quiet)
+FQN=$(judo-cli -m model.model create ... --brief)
 if [ -n "$FQN" ]; then
   echo "Created: $FQN"
 else

@@ -2,7 +2,6 @@ package hu.blackbelt.judo.cli.commands;
 
 import hu.blackbelt.judo.cli.JudoModelServer;
 import hu.blackbelt.judo.cli.server.PersistenceThread;
-import java.nio.file.Path;
 import java.util.concurrent.Callable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,16 +29,10 @@ public class DiscardCommand implements Callable<Integer> {
     private boolean force;
 
     @Option(
-        names = { "-a", "--all" },
-        description = "Reload all models (ESM + derived), not just ESM"
+        names = { "-d", "--derived" },
+        description = "Reset derived models to official Maven build output (generated-resources/model/)"
     )
-    private boolean all;
-
-    @Option(
-        names = { "--from" },
-        description = "Load derived models from this directory (use with --all)"
-    )
-    private Path fromPath;
+    private boolean derived;
 
     @Override
     public Integer call() {
@@ -55,39 +48,25 @@ public class DiscardCommand implements Callable<Integer> {
             return 1;
         }
 
-        // --from requires --all
-        if (fromPath != null && !all) {
-            LOG.error("--from requires --all flag");
-            return 1;
-        }
-
-        // --all flag: reload all models regardless of dirty state
-        if (all) {
+        // --derived flag: reset derived models to official Maven build output
+        if (derived) {
             if (!force) {
                 LOG.warn(
-                    "This will reload all models (ESM + derived). Use --force to confirm."
+                    "This will reset derived models to official Maven build output. Use --force to confirm."
                 );
                 return 1;
             }
 
             server.getModelLock().lock();
             try {
-                // Update derived model path if --from specified
-                if (fromPath != null) {
-                    server.setCustomDerivedModelPath(fromPath);
-                    LOG.info("Derived models path set to: {}", fromPath);
-                }
+                server.reloadOfficialDerivedModels();
 
-                server.reloadAllModels();
+                // NOTE: Do NOT clear dirty state - ESM state is preserved
 
-                // Clear dirty state if any
-                persistence.clearDirty();
-                persistence.deleteDirtyFile();
-
-                LOG.info("All models reloaded from file system.");
+                LOG.info("Derived models reset to official Maven build output.");
                 return 0;
             } catch (Exception e) {
-                LOG.error("Failed to reload models: {}", e.getMessage());
+                LOG.error("Failed to reload derived models: {}", e.getMessage());
                 return 1;
             } finally {
                 server.getModelLock().unlock();

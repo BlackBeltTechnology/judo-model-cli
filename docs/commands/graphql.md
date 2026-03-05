@@ -30,8 +30,9 @@ The `graphql` command executes GraphQL queries against loaded JUDO models. It su
 | `--variables-file <FILE>` | Read variables from JSON file |
 | `-o, --operation <NAME>` | Operation name (for multi-operation documents) |
 | `-q, --quiet` | Suppress log output (for piping) |
-| `-v, --verbose` | Enable debug logging |
+| `-v, --verbose` | Enable verbose (DEBUG) logging |
 | `-h, --help` | Show help message |
+| `-V, --version` | Print version information and exit |
 
 ## Examples
 

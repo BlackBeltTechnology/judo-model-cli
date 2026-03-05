@@ -24,14 +24,15 @@ The `update` command modifies existing elements in the ESM model. Changes are ma
 
 | Option | Description |
 |--------|-------------|
-| `-n, --name <NAME>` | New name for the element (rename) |
-| `-d, --description <TEXT>` | New description |
-| `-s, --set <KEY=VALUE>` | Attributes to update (can be repeated) |
-| `-u, --unset <ATTR>` | Attributes to clear (can be repeated) |
-| `--dry-run` | Validate without updating |
-| `--brief` | Only output FQN or error (for scripting) |
-| `-q, --quiet` | Suppress log output (WARN only) |
-| `-v, --verbose` | Enable debug logging |
+| `-n, --name <NAME>` | New name for the element (shorthand for --set name=...) |
+| `-d, --description <TEXT>` | New description for the element |
+| `-s, --set <KEY=VALUE>` | Attributes to update (format: key=value). Can be specified multiple times |
+| `-u, --unset <ATTR>` | Attributes to unset/clear. Can be specified multiple times |
+| `--dry-run` | Validate the operation without actually updating the element |
+| `--brief` | Only output the FQN of the updated element (or error) |
+| `-q, --quiet` | Suppress log output (for piping) |
+| `-v, --verbose` | Enable verbose (DEBUG) logging |
+| `-V, --version` | Print version information and exit |
 | `-h, --help` | Show help message |
 
 ## Examples

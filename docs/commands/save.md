@@ -18,6 +18,7 @@ The `save` command persists in-memory ESM model changes to the original file. Af
 
 | Option | Description |
 |--------|-------------|
+| `-q, --quiet` | Suppress log output (for piping) |
 | `-v, --verbose` | Enable debug logging |
 | `-h, --help` | Show help message |
 
@@ -54,29 +55,33 @@ Shows detailed logging of the save operation.
 ### Check Before Save
 
 ```bash
-judo-cli -m model.model server status
+judo-cli -m model.model -v server status
 ```
 
 Output:
-```json
-{
-  "dirty": true,
-  "pendingChanges": 5
-}
+```
+Server Status
+=============
+
+Running:      true
+...
+Unsaved Changes: YES
 ```
 
 ### After Save
 
 ```bash
-judo-cli -m model.model server status
+judo-cli -m model.model -v server status
 ```
 
 Output:
-```json
-{
-  "dirty": false,
-  "pendingChanges": 0
-}
+```
+Server Status
+=============
+
+Running:      true
+...
+Unsaved Changes: no
 ```
 
 ## Workflow

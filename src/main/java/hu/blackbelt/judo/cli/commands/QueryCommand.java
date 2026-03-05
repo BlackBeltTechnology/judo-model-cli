@@ -28,7 +28,7 @@ import picocli.CommandLine.Spec;
     footer = {
         "",
         "Available Models:",
-        "  esm    - Entity Structure Model (source model)",
+        "  esm    - Editor Specific Model (source model)",
         "  psm    - Platform Specific Model (derived)",
         "  asm    - Architecture Specific Model (derived, Ecore)",
         "  rdbms  - Database schema model (derived)",

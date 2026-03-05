@@ -18,17 +18,19 @@ The `delete` command removes elements from the ESM model. Deletion is in memory 
 
 | Option | Description |
 |--------|-------------|
-| `-f, --fqn <FQN>` | Fully Qualified Name of element to delete |
+| `-f, --fqn <FQN>` | Fully Qualified Name of the element to delete (e.g., demo::types::Person) |
 
 ## Optional Options
 
 | Option | Description |
 |--------|-------------|
 | `-y, --yes` | Skip confirmation prompt |
-| `--force` | Force deletion even if referenced |
-| `--dry-run` | Validate without deleting |
-| `-q, --quiet` | Only output success/failure |
-| `-v, --verbose` | Enable debug logging |
+| `--force` | Force deletion even if the element is referenced by other elements |
+| `--dry-run` | Validate the operation without actually deleting the element |
+| `--brief` | Only output success/failure (no details) |
+| `-q, --quiet` | Suppress log output (for piping) |
+| `-v, --verbose` | Enable verbose (DEBUG) logging |
+| `-V, --version` | Print version information and exit |
 | `-h, --help` | Show help message |
 
 ## Examples
