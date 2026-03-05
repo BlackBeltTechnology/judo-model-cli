@@ -58,11 +58,12 @@ Complete API documentation:
 | Create element | `create -t EntityType --ns demo::entities -n Customer` |
 | Update element | `update -f demo::entities::Customer --set createable=true` |
 | Delete element | `delete -f demo::entities::Customer --yes` |
-| Run transformation | `transform` |
-| Skip RDBMS | `transform --skip rdbms,keycloak,liquibase` |
+| Transform and load | `transform --load` |
+| Skip RDBMS | `transform --skip rdbms,keycloak,liquibase --load` |
 | Validate model | `validate` |
 | Save changes | `save` |
-| Discard changes | `discard --force` |
+| Discard ESM changes | `discard --force` |
+| Reset to official build | `discard --derived --force` |
 | Check server status | `server status` |
 | Stop server | `server stop --force` |
 

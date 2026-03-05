@@ -282,8 +282,8 @@ judo-cli -m model.model graphql '{ psm { entitytypes { totalCount } } }'
 # Re-run transformation to regenerate traces
 judo-cli -m model.model transform
 
-# Restart server to load new trace models
-judo-cli -m model.model server stop --force
+# Reload all models to pick up new trace models (no server restart needed)
+judo-cli -m model.model discard --force --all
 ```
 
 ### Invalid FQN Format

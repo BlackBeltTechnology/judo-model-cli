@@ -37,7 +37,7 @@ The `query` command provides a simplified syntax for common model queries. It's 
 
 | Model | Description |
 |-------|-------------|
-| `esm` | Entity Structure Model (source) |
+| `esm` | Editor Specific Model (source) |
 | `psm` | Platform Specific Model (derived) |
 | `asm` | Architecture Specific Model (Ecore) |
 | `rdbms` | Database schema model |

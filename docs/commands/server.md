@@ -29,8 +29,7 @@ Show information about the running server.
 
 | Option | Description |
 |--------|-------------|
-| `--json` | Output as JSON |
-| `-v, --verbose` | Enable debug logging |
+| `-v, --verbose` | Enable verbose (DEBUG) logging |
 | `-h, --help` | Show help message |
 
 ### Examples
@@ -81,29 +80,6 @@ Models:
   ⟳ UI (loading)
 ```
 
-```bash
-# JSON output
-judo-cli -m model.model -v server status --json
-```
-
-Output:
-```json
-{
-  "running": true,
-  "port": 36883,
-  "modelPath": "/home/user/project/model/project.model",
-  "isDirty": false,
-  "dirtyFilePath": "/home/user/project/model/.project.model.dirty",
-  "models": {
-    "asm": "loaded",
-    "esm": "loaded",
-    "psm": "loaded",
-    "rdbms": "loaded",
-    "ui": "loaded"
-  }
-}
-```
-
 ### With Dirty State
 
 ```bash
@@ -138,8 +114,8 @@ Stop the running server.
 
 | Option | Description |
 |--------|-------------|
-| `-f, --force` | Stop even with unsaved changes |
-| `-v, --verbose` | Enable debug logging |
+| `-f, --force` | Stop even with unsaved changes (discards changes) |
+| `-v, --verbose` | Enable verbose (DEBUG) logging |
 | `-h, --help` | Show help message |
 
 ### Examples

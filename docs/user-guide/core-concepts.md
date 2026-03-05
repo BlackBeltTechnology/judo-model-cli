@@ -130,6 +130,9 @@ Port:         36883
 Model Path:   /home/user/project/model/project.model
 Model State:  ready
 
+Unsaved Changes: no
+Dirty File:      /home/user/project/model/.project.model.dirty
+
 Models:
   ✓ ESM (loaded)
   ○ ASM (pending)
@@ -174,9 +177,9 @@ The CLI can query five JUDO model types:
 
 | Model | Description | Example Query |
 |-------|-------------|---------------|
-| **esm** | Entity Structure Model - source domain model | `{ esm { count(type: "EntityType") } }` |
+| **esm** | Editor Specific Model - source domain model | `{ esm { count(type: "EntityType") } }` |
 | **psm** | Platform Specific Model - derived from ESM | `{ psm { count(type: "EntityType") } }` |
-| **asm** | Abstract Syntax Model - extends EMF Ecore | `{ asm { count(type: "EClass") } }` |
+| **asm** | Architecture Specific Model - extends EMF Ecore | `{ asm { count(type: "EClass") } }` |
 | **rdbms** | Database schema model | `{ rdbms { count(type: "RdbmsTable") } }` |
 | **ui** | User interface model | `{ ui { count(type: "PageDefinition") } }` |
 
@@ -272,9 +275,6 @@ Models:
 ```
 
 ```bash
-# JSON output for scripting
-judo-cli -m model.model -v server status --json
-
 # Stop server (fails if dirty)
 judo-cli -m model.model server stop
 

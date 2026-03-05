@@ -2,8 +2,6 @@
 
 Tests for reloading models after transformation. Use `--help` to discover exact command syntax.
 
-**Note**: These tests document the EXPECTED behavior after implementing the proposal in `/openspec/changes/derived-model-loading-pipeline/`.
-
 ---
 
 ## Test 750: Current discard behavior (ESM only)
@@ -21,7 +19,7 @@ Document current behavior: `discard --force` only reloads ESM, not derived model
 3. Run `discard --force`
 4. Check server status again
 
-### Expected (Current Behavior)
+### Expected
 - PSM remains "loaded" (NOT invalidated)
 - Only ESM would be reloaded if dirty
 - Output: "No unsaved changes to discard" if ESM is clean
@@ -73,72 +71,69 @@ Verify transform command respects `-o` option
 
 ---
 
-## Test 753: Load from custom directory using --from
+## Test 753: discard --derived loads from official directory only
 
 ### Purpose
-Verify `discard --all --from` loads from custom directory
-
-### Precondition
-- Transformed models in `/tmp/cli-test-output/`
-- Server running
-
-### Action
-1. Run `discard --force --all --from /tmp/cli-test-output`
-2. Query PSM to trigger load
-3. Check server status
-
-### Expected
-- PSM loaded from custom directory
-- Server logs show "Using custom derived model directory"
-
-### Cleanup
-Clean directory
-
----
-
-## Test 754: Transform + reload workflow (default directory)
-
-### Purpose
-Test the simplest workflow using default output location
+Verify `discard --derived --force` resets to official Maven build output (generated-resources/model/)
 
 ### Precondition
 - Server running
+- Models exist in `application/model/target/generated-resources/model/`
 
 ### Action
-1. Transform to default dir: `transform --skip keycloak,liquibase`
-2. Run `discard --force --all`
-3. Query PSM
+1. Run `discard --derived --force`
+2. Query PSM with verbose logging
+3. Check which directory PSM is loaded from
 
 ### Expected
-- Transform succeeds (outputs to `cli-generated/`)
-- Discard with `--all` invalidates all models
-- PSM reloads from `cli-generated/` (default priority)
+- PSM loaded from `generated-resources/model/` (NOT cli-generated)
+- Server logs show "Reloading official derived models from generated-resources/model/"
+- Output: "Derived models reset to official Maven build output."
 
 ### Cleanup
 None needed
 
 ---
 
-## Test 754b: Transform + reload workflow (custom directory with --from)
+## Test 754: Transform + reload workflow using --load flag
 
 ### Purpose
-Test workflow with custom output directory using `--from` flag
+Test the workflow using `transform --load` to auto-load transformed models
 
 ### Precondition
 - Server running
 
 ### Action
-1. Transform to custom dir: `transform -o /tmp/cli-workflow --skip keycloak,liquibase`
-2. Run `discard --force --all --from /tmp/cli-workflow`
-3. Query PSM
+1. Transform with auto-load: `transform --skip keycloak,liquibase --load`
+2. Query PSM with verbose logging
+3. Check which directory PSM is loaded from
 
 ### Expected
-- Transform succeeds
-- Discard with `--all --from` updates load path and invalidates all models
-- PSM reloads from `/tmp/cli-workflow`
+- Transform succeeds (outputs to `cli-generated/`)
+- After transform, derived models are automatically loaded from `cli-generated/`
+- PSM loads from `cli-generated/` (logged as "Using experimental derived model directory")
 
-### Note
-No server restart needed! The `--from` flag updates the load path at runtime.
+### Cleanup
+None needed
+
+---
+
+## Test 754b: Transform --load with custom output directory
+
+### Purpose
+Test workflow with custom output directory using `--load` flag
+
+### Precondition
+- Server running
+
+### Action
+1. Transform to custom dir with auto-load: `transform -o /tmp/cli-workflow --skip keycloak,liquibase --load`
+2. Query PSM with verbose logging
+
+### Expected
+- Transform succeeds to `/tmp/cli-workflow`
+- Derived models automatically loaded from `/tmp/cli-workflow`
+- PSM loads from `/tmp/cli-workflow`
 
 ### Cleanup
 `rm -rf /tmp/cli-workflow`
@@ -158,7 +153,7 @@ Run `server status --verbose`
 
 ### Expected
 - Shows which directory derived models load from
-- Shows custom path if set via `discard --all --from`
+- Shows experimental path if set via `transform --load`
 
 ---
 
@@ -170,7 +165,7 @@ Verify file watcher invalidates models when files change
 ### Precondition
 - Server running
 - PSM loaded
-- Models in watched directory
+- Models in watched directory (generated-resources/model/)
 
 ### Action
 1. Query PSM (loads it)
@@ -183,14 +178,14 @@ Verify file watcher invalidates models when files change
 - Will reload on next query
 
 ### Note
-Watcher only monitors one directory. If models are in different location, changes won't be detected.
+Watcher only monitors official directory (generated-resources/model/). cli-generated/ is NOT watched.
 
 ---
 
 ## Test 757: Restart server to reload all models
 
 ### Purpose
-Document current workaround: restart server to reload derived models
+Document alternative: restart server to reload all models including ESM
 
 ### Precondition
 - Server running with loaded models
@@ -206,14 +201,14 @@ Document current workaround: restart server to reload derived models
 - Fresh state with no dirty flag
 
 ### Note
-This is the current workaround until `discard --all` is implemented.
+Use this only if you need to reload ESM from file. For derived models only, use `discard --derived`.
 
 ---
 
-## Test 758: Model load priority (cli-generated vs generated-resources)
+## Test 758: Model load priority with transform --load
 
 ### Purpose
-Verify model loading priority order
+Verify model loading after `transform --load`
 
 ### Precondition
 - Models exist in both:
@@ -221,9 +216,156 @@ Verify model loading priority order
   - `application/model/target/generated-resources/model/`
 
 ### Action
-1. Query PSM
-2. Check which file was loaded (via logs or timestamp)
+1. Run `transform --load --skip keycloak,liquibase`
+2. Query PSM with verbose logging
+3. Check which file was loaded
 
 ### Expected
-- `cli-generated/` takes priority over `generated-resources/model/`
-- Unless custom path set via `discard --all --from` overrides both
+- After `transform --load`: PSM loads from `cli-generated/` (experimental)
+- After `discard --derived --force`: PSM loads from `generated-resources/model/` (official)
+
+---
+
+## Test 759: --from flag removed
+
+### Purpose
+Verify `--from` flag is no longer available
+
+### Precondition
+- Server running
+
+### Action
+Run `discard --derived --from /tmp/test --force`
+
+### Expected
+- Command returns error code 2
+- Output: "Unknown options: '--from', '/tmp/test'"
+- Help text displayed
+
+### Note
+Use `transform -o <path> --load` instead of `discard --derived --from <path>`
+
+---
+
+## Test 760: Dirty ESM preservation with --derived
+
+### Purpose
+Verify `discard --derived` preserves dirty ESM state
+
+### Precondition
+- Server running with clean ESM
+
+### Action
+1. Create an entity (makes ESM dirty)
+2. Verify entity exists and ESM is dirty
+3. Run `discard --derived --force`
+4. Verify ESM still dirty
+5. Verify entity still exists
+
+### Expected
+- After `discard --derived`:
+  - ESM remains dirty
+  - Created entity still exists in ESM
+  - Derived models are invalidated
+- Output: "Derived models reset to official Maven build output."
+
+### Cleanup
+`discard --force` (to reload clean ESM)
+
+---
+
+## Test 761: Dirty ESM + transform --load + query workflow
+
+### Purpose
+Test the complete workflow: edit ESM, transform with --load, query derived with consistent state
+
+### Precondition
+- Server running with clean ESM
+
+### Action
+1. Create entity: `create -t EntityType --ns demo -n WorkflowTest`
+2. Transform with load: `transform --skip keycloak,liquibase --load`
+3. Query ESM: verify entity exists
+4. Query PSM: verify entity exists (transformed from dirty ESM)
+
+### Expected
+- ESM has entity (dirty in memory)
+- PSM has entity (loaded from transform output)
+- Tracing works (both models consistent)
+
+### Cleanup
+1. `discard --force` (reload clean ESM)
+2. `discard --derived --force` (reset to official derived models)
+
+---
+
+## Test 762: transform --load auto-loads derived models
+
+### Purpose
+Verify `transform --load` automatically loads transformed models into memory
+
+### Precondition
+- Server running
+- PSM currently loaded from official directory
+
+### Action
+1. Query PSM (loads from official)
+2. Run `transform --load --skip keycloak,liquibase`
+3. Query PSM with verbose logging
+
+### Expected
+- During transform: "Loading transformed models into memory..."
+- After transform: "Derived models loaded from: .../cli-generated"
+- PSM query shows loading from cli-generated/ directory
+
+### Cleanup
+`discard --derived --force`
+
+---
+
+## Test 763: discard --derived clears experimental path
+
+### Purpose
+Verify `discard --derived` resets from experimental to official models
+
+### Precondition
+- Server running
+- Experimental models loaded via `transform --load`
+
+### Action
+1. Run `transform --load --skip keycloak,liquibase`
+2. Verify PSM loads from cli-generated/
+3. Run `discard --derived --force`
+4. Query PSM with verbose logging
+
+### Expected
+- Before discard: PSM from cli-generated/
+- After discard: PSM from generated-resources/model/
+- Output: "Derived models reset to official Maven build output."
+
+### Cleanup
+None needed
+
+---
+
+## Test 764: Transform without --load does not reload models
+
+### Purpose
+Verify `transform` without `--load` only generates files, doesn't reload
+
+### Precondition
+- Server running
+- PSM loaded from official directory
+
+### Action
+1. Query PSM (loads from official)
+2. Run `transform -o /tmp/no-load-test --skip keycloak,liquibase` (no --load)
+3. Query PSM with verbose logging
+
+### Expected
+- Transform outputs files to /tmp/no-load-test
+- No "Loading transformed models" message
+- PSM still loads from official directory (unchanged)
+
+### Cleanup
+`rm -rf /tmp/no-load-test`

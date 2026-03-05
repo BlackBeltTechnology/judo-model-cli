@@ -105,9 +105,9 @@ java -jar $CLI_JAR -m $MODEL_PATH discard --force
 
 | Model | Elements | Description |
 |-------|----------|-------------|
-| **ESM** | ~5,300 | Entity Structure Model - domain entities, TO types |
+| **ESM** | ~5,300 | Editor Specific Model - domain entities, TO types |
 | **PSM** | ~22,000 | Platform Specific Model - runtime operations |
-| **ASM** | ~95,000 | Abstract Syntax Model - Ecore representation |
+| **ASM** | ~95,000 | Architecture Specific Model - Ecore representation |
 | **RDBMS** | ~1,300 | Database schema - tables, fields, keys |
 | **UI** | ~23,000 | User Interface - pages, components, actions |
 
