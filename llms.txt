@@ -1,0 +1,74 @@
+# JUDO Model CLI
+
+> A command-line interface for querying, mutating, and transforming JUDO models using GraphQL, with a persistent server architecture for fast repeated operations.
+
+Key facts:
+- Java 21, Maven single-module project
+- Picocli 4.7 CLI framework with GraphQL Java 22 query engine
+- Eclipse EMF metamodel foundation with cross-model querying (ESM, PSM, ASM, RDBMS, UI)
+- Client-server architecture: thin CLI client forwards commands to a persistent server process
+- Model transformations: ESM → Platform Specific Model (PSM) → Architecture Specific Model (ASM) → RDBMS → Liquibase
+- License: Eclipse Public License 2.0 (EPL-2.0)
+
+## Docs
+
+- [README.md](README.md): Project overview, quick start, usage examples, and troubleshooting
+- [AGENTS.md](AGENTS.md): Developer guide with build commands and coding conventions
+- [docs/index.md](docs/index.md): Documentation hub and navigation
+- [docs/getting-started.md](docs/getting-started.md): Installation and first command walkthrough
+- [docs/architecture/overview.md](docs/architecture/overview.md): Technical architecture and design decisions
+- [docs/user-guide/core-concepts.md](docs/user-guide/core-concepts.md): Server architecture and model discovery
+- [docs/user-guide/graphql-queries.md](docs/user-guide/graphql-queries.md): GraphQL query syntax and patterns
+- [docs/user-guide/model-mutations.md](docs/user-guide/model-mutations.md): Create, update, delete ESM elements
+- [docs/user-guide/transformations.md](docs/user-guide/transformations.md): Transformation pipeline usage
+- [docs/user-guide/tracing.md](docs/user-guide/tracing.md): Cross-model element tracing
+- [docs/commands/index.md](docs/commands/index.md): Complete command reference index
+
+## Source — Core
+
+- [src/main/java/hu/blackbelt/judo/cli/JudoModelClient.java](src/main/java/hu/blackbelt/judo/cli/JudoModelClient.java): Thin CLI client entry point, forwards commands to server
+- [src/main/java/hu/blackbelt/judo/cli/JudoModelServer.java](src/main/java/hu/blackbelt/judo/cli/JudoModelServer.java): Server process that holds models and executes commands
+- [src/main/java/hu/blackbelt/judo/cli/GenericModelSchema.java](src/main/java/hu/blackbelt/judo/cli/GenericModelSchema.java): EMF-to-GraphQL schema generator
+
+## Source — Commands
+
+- [src/main/java/hu/blackbelt/judo/cli/commands/GraphqlCommand.java](src/main/java/hu/blackbelt/judo/cli/commands/GraphqlCommand.java): GraphQL query execution
+- [src/main/java/hu/blackbelt/judo/cli/commands/QueryCommand.java](src/main/java/hu/blackbelt/judo/cli/commands/QueryCommand.java): Simple query syntax (model:Type --select --where)
+- [src/main/java/hu/blackbelt/judo/cli/commands/CreateCommand.java](src/main/java/hu/blackbelt/judo/cli/commands/CreateCommand.java): Create ESM elements
+- [src/main/java/hu/blackbelt/judo/cli/commands/UpdateCommand.java](src/main/java/hu/blackbelt/judo/cli/commands/UpdateCommand.java): Update ESM elements
+- [src/main/java/hu/blackbelt/judo/cli/commands/DeleteCommand.java](src/main/java/hu/blackbelt/judo/cli/commands/DeleteCommand.java): Delete ESM elements
+- [src/main/java/hu/blackbelt/judo/cli/commands/SaveCommand.java](src/main/java/hu/blackbelt/judo/cli/commands/SaveCommand.java): Save in-memory changes to file
+- [src/main/java/hu/blackbelt/judo/cli/commands/DiscardCommand.java](src/main/java/hu/blackbelt/judo/cli/commands/DiscardCommand.java): Discard unsaved changes
+- [src/main/java/hu/blackbelt/judo/cli/commands/TransformCommand.java](src/main/java/hu/blackbelt/judo/cli/commands/TransformCommand.java): Model transformation pipeline
+- [src/main/java/hu/blackbelt/judo/cli/commands/ValidateCommand.java](src/main/java/hu/blackbelt/judo/cli/commands/ValidateCommand.java): Model validation
+- [src/main/java/hu/blackbelt/judo/cli/commands/ServerCommand.java](src/main/java/hu/blackbelt/judo/cli/commands/ServerCommand.java): Server management (status, stop)
+
+## Source — GraphQL Engine
+
+- [src/main/java/hu/blackbelt/judo/cli/graphql/CrossModelSchema.java](src/main/java/hu/blackbelt/judo/cli/graphql/CrossModelSchema.java): Unified schema builder across all model types
+- [src/main/java/hu/blackbelt/judo/cli/graphql/EsmMutations.java](src/main/java/hu/blackbelt/judo/cli/graphql/EsmMutations.java): Editor Specific Model (ESM) mutation handlers
+- [src/main/java/hu/blackbelt/judo/cli/graphql/ModelSchemaRegistry.java](src/main/java/hu/blackbelt/judo/cli/graphql/ModelSchemaRegistry.java): Per-model schema registration
+- [src/main/java/hu/blackbelt/judo/cli/graphql/ModelTransformationTracer.java](src/main/java/hu/blackbelt/judo/cli/graphql/ModelTransformationTracer.java): Cross-model transformation tracing
+
+## Source — Server Infrastructure
+
+- [src/main/java/hu/blackbelt/judo/cli/server/ServerManager.java](src/main/java/hu/blackbelt/judo/cli/server/ServerManager.java): Session and process management
+- [src/main/java/hu/blackbelt/judo/cli/server/FileWatcher.java](src/main/java/hu/blackbelt/judo/cli/server/FileWatcher.java): Model file watching for auto-reload
+- [src/main/java/hu/blackbelt/judo/cli/server/PersistenceThread.java](src/main/java/hu/blackbelt/judo/cli/server/PersistenceThread.java): Dirty state persistence
+
+## Depends on
+
+- [judo-cli-api](../../models/judo-cli-api): CLI API contracts and caching layer decoupling CLI from metamodels
+- [judo-meta-asm](../../models/judo-meta-asm): ASM metamodel — Ecore-based architecture model with builders and validation
+- [judo-meta-esm](../../models/judo-meta-esm): ESM metamodel — business entities, operations, access points, and UI structures
+- [judo-meta-psm](../../models/judo-meta-psm): PSM metamodel — foundational platform-specific data model
+- [judo-meta-rdbms](../../models/judo-meta-rdbms): RDBMS schema metamodel with incremental evolution tracking
+- [judo-meta-ui](../../models/judo-meta-ui): UI metamodel — pages, containers, tables, inputs, and data bindings
+- [judo-tatami](../judo-tatami): Model transformation pipeline — ESM/PSM to deployable application artifacts
+
+## Optional
+
+- [pom.xml](pom.xml): Maven build configuration and dependency versions
+- [docs/installation.md](docs/installation.md): Detailed setup and configuration
+- [docs/reference/troubleshooting.md](docs/reference/troubleshooting.md): Common issues and solutions
+- [.github/workflows/build.yml](.github/workflows/build.yml): CI/CD pipeline
