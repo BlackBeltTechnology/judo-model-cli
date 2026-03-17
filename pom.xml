@@ -60,7 +60,7 @@
 
         <!-- Build plugins -->
         <surefire-version>3.5.1</surefire-version>
-        <jacoco-version>0.8.12</jacoco-version>
+        <jacoco-version>0.8.14</jacoco-version>
     </properties>
 
     <dependencyManagement>
