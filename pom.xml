@@ -37,7 +37,7 @@
         <maven.compiler.target>21</maven.compiler.target>
 
         <!-- CLI framework -->
-        <picocli-version>4.7.6</picocli-version>
+        <picocli-version>4.7.7</picocli-version>
         <graphql-java-version>22.3</graphql-java-version>
 
         <!-- Logging -->
