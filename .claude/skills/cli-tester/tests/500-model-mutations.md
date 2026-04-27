@@ -1253,3 +1253,137 @@ mutation {
 
 ### Cleanup
 Discard changes
+
+---
+
+## Test 560: DataColumn CRUD Round-Trip (JNG-6396)
+
+### Purpose
+Verify the generic `create`/`update`/`delete` mutations work end-to-end on
+ESM `ui::DataColumn`. Exercises the derived-name plumbing introduced by
+`fix-derived-name-fqn-resolution`: `DataColumnCreateInput` has no `name`
+input, the response `fqn` follows the recursive `parent::name` convention,
+and updating the binding (`dataFeature`) re-derives the FQN.
+
+### Precondition
+- Server running on the rackinspect ESM
+- A `Tabular` (e.g. `Currency_Table`) exists with derived FQN
+  `rackinspect::entities::Currency::Currency_Table`
+- Two `DataMember`s on `Currency` exist — one new (`code`'s neighbour) that
+  is not yet projected onto the table
+
+### Action
+1. Introspect `__type(name: "DataColumnCreateInput") { inputFields { name } }`.
+2. `mutation { create(input: { dataColumn: {
+     container: "rackinspect::entities::Currency::Currency_Table",
+     dataFeature: "rackinspect::entities::Currency#someFeature",
+     label: "Some Feature" } }) { success fqn type element { name label } } }`
+3. Query back: `{ esm { resolve(fqn: "<response.fqn>") { fqn name attributes } } }`
+4. Update label: `mutation { update(fqn: "<response.fqn>", input: {
+     label: "Updated Label" }) { success fqn element { label } } }`
+5. Rebind: `mutation { update(fqn: "<response.fqn>", input: {
+     dataFeature: "rackinspect::entities::Currency#anotherFeature" })
+     { success fqn element { name } } }`
+6. Delete: `mutation { delete(fqn: "<new fqn from rebind>") { success
+     deletedFqn } }`
+
+### Expected
+- Step 1: input fields contain `dataFeature`, `label`, `container`,
+  `containment`, etc. — but **no `name`**.
+- Step 2: `success: true`, `type: "DataColumn"`,
+  `fqn: "rackinspect::entities::Currency::Currency_Table::someFeature"`,
+  `element.name: "someFeature"`, `element.label: "Some Feature"`.
+- Step 3: `resolve` returns the same `fqn`; `attributes.label: "Some Feature"`.
+- Step 4: `success: true`, `element.label: "Updated Label"`, `fqn` unchanged.
+- Step 5: `success: true`, response `fqn` ends in `::anotherFeature`,
+  `element.name: "anotherFeature"`.
+- Step 6: `success: true`, `deletedFqn` matches the rebound fqn; subsequent
+  `resolve` of either old or new fqn returns null.
+
+### Cleanup
+Discard changes.
+
+---
+
+## Test 561: DataFilter CRUD Round-Trip (JNG-6396)
+
+### Purpose
+Same as Test 560 but for `DataFilter`, which uses a different derived-name
+formula (`<feature>Filter`) and lives in the `filters` containment of
+Tabular.
+
+### Precondition
+- Server running on the rackinspect ESM
+- A Tabular containing one or more `DataFilter`s
+
+### Action
+1. `{ esm { datafilters(limit: 5) { items { fqn name } } } }` to find an
+   existing filter.
+2. Pick a Tabular FQN and bind a new filter:
+   `mutation { create(input: { dataFilter: {
+     container: "<tabularFqn>",
+     dataFeature: "<dataMemberFqn>",
+     defaultOperation: "EQUALS" } }) { success fqn element { name } } }`
+3. Resolve: `{ esm { resolve(fqn: "<response.fqn>") { fqn name } } }`
+4. Delete: `mutation { delete(fqn: "<response.fqn>") { success } }`
+
+### Expected
+- Step 2: `fqn` ends in `::<memberName>Filter` (e.g.
+  `…::codeFilter`), `element.name: "<memberName>Filter"`.
+- Step 3: same fqn round-trips; `name` matches.
+- Step 4: deletion succeeds; subsequent query returns no item with that
+  fqn.
+
+### Cleanup
+Discard changes.
+
+---
+
+## Test 562: OperationForm CRUD Round-Trip (JNG-6396)
+
+### Purpose
+Verify the same plumbing works for `OperationForm`, whose `getName()`
+override returns the bound `operation`'s name when the stored name is
+blank.
+
+### Precondition
+- Server running on the rackinspect ESM
+- A `TableOperation` exists with no `OperationForm` yet (or pick one to
+  inspect rather than create-from-scratch)
+
+### Action
+1. `{ esm { operationforms(limit: 3) { items { fqn name } } } }`.
+2. For each item, verify `fqn` follows `<TableOperationFqn>::<operationName>`
+   when stored name is blank (introspect via the `name` derived getter).
+
+### Expected
+- Items whose stored `name` is blank still produce a non-blank `name`
+  field (operation's name, possibly suffixed) and a unique `fqn` that does
+  NOT collapse to `OperationForm::`.
+
+### Cleanup
+None (read-only test).
+
+---
+
+## Test 563: DataColumn FQN Uniqueness Regression (JNG-6396)
+
+### Purpose
+Regression test for the recursive `parent::name` resolver branch: every
+`DataColumn` in a representative model produces a distinct FQN.
+
+### Precondition
+- Server running on the rackinspect ESM (or an equivalent model with at
+  least 1000 `DataColumn`s)
+
+### Action
+1. `{ esm { datacolumns(limit: 2000) { totalCount items { fqn } } } }`.
+2. Count distinct fqns vs total.
+
+### Expected
+- `len(set(fqns)) == len(fqns) == totalCount`.
+- Specifically: zero duplicate fqns (rackinspect baseline:
+  1196/1196 unique).
+
+### Cleanup
+None (read-only test).

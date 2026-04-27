@@ -13,6 +13,7 @@ import graphql.schema.*;
 import hu.blackbelt.judo.cli.GenericModelSchema;
 import hu.blackbelt.judo.cli.JudoModelServer;
 import hu.blackbelt.judo.cli.api.CliValidationException;
+import hu.blackbelt.judo.cli.util.DerivedAttributes;
 import hu.blackbelt.judo.meta.esm.cli.EsmFqnResolverImpl;
 import java.util.*;
 import java.util.function.Supplier;
@@ -490,9 +491,20 @@ public class EsmMutations {
                 .build()
         );
 
-        // Add all non-derived, non-transient attributes
+        // Add all non-derived, non-transient attributes. Attributes that are
+        // shadowed by a no-arg getter EOperation (the genmodel-derived getter
+        // pattern, e.g. DataColumn.getName() returning dataFeature.member.name)
+        // are also skipped: their stored value is silently overridden by the
+        // derived getter, so accepting them in CreateInput would be misleading.
         for (EAttribute attr : eClass.getEAllAttributes()) {
             if (attr.isDerived() || attr.isTransient()) {
+                continue;
+            }
+            if (DerivedAttributes.findGetterOverride(eClass, attr).isPresent()) {
+                LOG.debug(
+                    "Skipping derived-name attribute {}.{} from {} CreateInput",
+                    eClass.getName(), attr.getName(), eClass.getName()
+                );
                 continue;
             }
 
@@ -1022,6 +1034,19 @@ public class EsmMutations {
             EStructuralFeature feature = eClass.getEStructuralFeature(attrName);
             if (feature instanceof EAttribute) {
                 EAttribute attr = (EAttribute) feature;
+
+                // Silently skip writes to attributes shadowed by a derived
+                // getter EOperation. Their effective value is computed from
+                // a bound feature (e.g. DataColumn.dataFeature.member.name),
+                // so writing the raw EAttribute would be a no-op visible to
+                // the user as a misleading success.
+                if (DerivedAttributes.findGetterOverride(eClass, attr).isPresent()) {
+                    LOG.debug(
+                        "Ignoring write to derived-name attribute {}.{}: value is computed from a binding reference",
+                        eClass.getName(), attr.getName()
+                    );
+                    continue;
+                }
 
                 // Convert value to appropriate type
                 Object convertedValue = convertValue(
