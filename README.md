@@ -287,6 +287,78 @@ judo-cli -m model.model delete -f demo::entities::Customer --yes
 judo-cli -m model.model create -t EntityType --ns demo -n Test --brief
 ```
 
+### GraphQL Schema: FQN Format
+
+Every EObject exposed by the GraphQL schema has a fully qualified name
+(`fqn`). The CLI follows the same recursive `parent::name` convention
+used elsewhere in judo-ng (the UI metamodel's
+`NamedElement.getFQName()` and the ETL `fqName()` operation in
+`judo-tatami-esm2ui`).
+
+For a contained element, the FQN is recursively
+`<parentFqn>::<effectiveName>`, bottoming out at a `NamespaceElement`
+(Package, Model, EntityType, TransferObjectType) whose FQN is already
+namespace-unique. The `effectiveName` is the result of the EClass's
+no-arg `getName()` EOperation when one is declared
+(genmodel-derived getter pattern — e.g. `DataColumn.getName()` returns
+`dataFeature.member.name`), and the stored `name` EAttribute otherwise.
+
+Worked example for ESM `ui::DataColumn`:
+
+```
+rackinspect::entities::Currency::Currency_Table::code
+   │           │         │         │             │
+   │           │         │         │             └── derived from
+   │           │         │         │                  dataFeature.member.name
+   │           │         │         └── Tabular's stored name
+   │           │         └── EntityType (NamespaceElement, FQN-unique)
+   │           └── Package
+   └── Model
+```
+
+The same shape applies to `RelationColumn`, `DataFilter`
+(`...::codeFilter`), `DataField`, `ReferenceField`, `OperationForm`
+(`...::<operationName>`), `TableOperation`, `Group`, `Container`,
+`TransferObjectTable`, etc.
+
+A few special cases keep their pre-existing slot-disambiguating form
+because they share a containment slot with siblings of different kinds:
+
+```
+<operationFqn>/faults[<name>]               # Operation parameters
+<measureFqn>.term[<unitName>]               # MeasureDefinitionTerm
+<memberFqn>.inherited                       # InheritedDataFeatureReference et al.
+```
+
+`Tabular.columns` is a single-slot containment, so columns get the
+recursive form rather than the bracketed one. The same applies to
+`Tabular.filters`, `Tabular.rowOperations`, `Container.children`, etc.
+
+Mutations accept and return this format consistently:
+
+```bash
+# Create a DataColumn (no `name` input — it's derived)
+judo-cli -m model.model graphql '
+  mutation { create(input: { dataColumn: {
+    container: "rackinspect::entities::Currency::Currency_Table",
+    dataFeature: "rackinspect::entities::Currency#someFeature",
+    label: "Some Feature"
+  } }) { fqn element { name label } } }
+'
+# response: { fqn: "rackinspect::entities::Currency::Currency_Table::someFeature",
+#             element: { name: "someFeature", label: "Some Feature" } }
+
+# Rebind via update — fqn changes because the derived name changes
+judo-cli -m model.model graphql '
+  mutation { update(
+    fqn: "rackinspect::entities::Currency::Currency_Table::someFeature",
+    input: { dataFeature: "rackinspect::entities::Currency#anotherFeature" }
+  ) { fqn element { name } } }
+'
+# response: { fqn: "...::Currency_Table::anotherFeature",
+#             element: { name: "anotherFeature" } }
+```
+
 ### Transformations
 
 ```bash

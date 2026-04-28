@@ -15,6 +15,7 @@ import graphql.GraphQL;
 import graphql.language.*;
 import graphql.schema.*;
 import hu.blackbelt.judo.cli.GenericModelSchema;
+import hu.blackbelt.judo.cli.util.DerivedAttributes;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
@@ -899,13 +900,26 @@ public class CrossModelSchema {
     ) {
         String fqn = schema.getFqn(obj).orElse(null);
         String type = obj.eClass().getName();
-        String name = (String) getAttributeValue(obj, "name");
+        // Use DerivedAttributes for the `name` field so EClasses with a
+        // genmodel-generated getter (e.g. DataColumn.getName()) return the
+        // effective derived value rather than the typically-blank stored
+        // EAttribute.
+        EStructuralFeature nameFeature = obj.eClass().getEStructuralFeature("name");
+        String name = null;
+        if (nameFeature instanceof EAttribute nameAttr) {
+            Object effective = DerivedAttributes.readEffective(obj, nameAttr);
+            if (effective != null) {
+                name = effective.toString();
+            }
+        }
 
-        // Build attributes map
+        // Build attributes map. Each attribute also goes through
+        // DerivedAttributes so the legacy ElementRecord output is
+        // consistent with the per-EClass connection types.
         Map<String, Object> attributes = new LinkedHashMap<>();
         for (EAttribute attr : obj.eClass().getEAllAttributes()) {
             if (!attr.isDerived() && !attr.isTransient()) {
-                Object value = obj.eGet(attr);
+                Object value = DerivedAttributes.readEffective(obj, attr);
                 if (value != null) {
                     if (value instanceof Enum<?>) {
                         attributes.put(
@@ -1260,14 +1274,18 @@ public class CrossModelSchema {
                 .build()
         );
 
-        // Register data fetcher for this attribute
+        // Register data fetcher for this attribute. Uses DerivedAttributes
+        // so EClasses with a no-arg getter EOperation (genmodel-derived names
+        // such as DataColumn.getName()) return the effective value rather
+        // than the raw stored EAttribute, while plain attributes still go
+        // through eGet(attr).
         final String attrName = attr.getName();
         codeRegistryBuilder.dataFetcher(
             coordinates(typeName, attrName),
             (DataFetcher<Object>) env -> {
                 Object source = env.getSource();
                 if (source instanceof EObjectContext ctx) {
-                    Object value = ctx.eObject().eGet(attr);
+                    Object value = DerivedAttributes.readEffective(ctx.eObject(), attr);
                     if (value instanceof Enum<?>) {
                         return ((Enum<?>) value).name();
                     }
