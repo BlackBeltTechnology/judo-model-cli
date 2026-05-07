@@ -992,6 +992,21 @@ public class EsmMutations {
                 if (attr.getDefaultValue() != null) {
                     continue;
                 }
+                // Skip attributes shadowed by a derived getter EOperation. Their
+                // effective value is computed from a bound reference (e.g.
+                // DataColumn.dataFeature.member.name), so the EAttribute is
+                // already omitted from <Kind>CreateInput by buildTypeSpecificInput
+                // and silently no-op'd by setAttributes. Treating it as
+                // "required" here would reject inputs the schema explicitly
+                // accepts, contradicting the contract documented in the
+                // graphql-mutations capability spec.
+                if (DerivedAttributes.findGetterOverride(eClass, attr).isPresent()) {
+                    LOG.debug(
+                        "Skipping required-check for derived-name attribute {}.{}: value is computed from a binding reference",
+                        eClass.getName(), attr.getName()
+                    );
+                    continue;
+                }
                 Object value = input.get(attr.getName());
                 // Only check for null - empty strings are valid for String attributes
                 // EMF requires the attribute to be SET, not that it has content
