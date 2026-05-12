@@ -221,14 +221,23 @@ public class UpdateCommand implements Callable<Integer> {
     }
 
     /**
-     * Builds the GraphQL update mutation.
+     * Builds the GraphQL update mutation. Since the typed {@code EsmUpdateInput}
+     * is a discriminated union by EClass, the mutation must wrap the user's
+     * properties inside a {@code <type>: { ... }} slot. The slot name is
+     * derived from the resolved element's EClass via a one-shot
+     * {@code esm { resolve(fqn) { _type } }} query.
      */
-    private String buildUpdateMutation(Map<String, Object> input) {
+    private String buildUpdateMutation(Map<String, Object> input)
+        throws Exception {
+        String slotName = resolveSlotNameFromFqn();
+
         StringBuilder mutation = new StringBuilder();
         mutation
             .append("mutation { update(fqn: \"")
             .append(escapeGraphQL(fqn))
-            .append("\", input: {");
+            .append("\", input: { ")
+            .append(slotName)
+            .append(": {");
 
         boolean first = true;
         for (Map.Entry<String, Object> entry : input.entrySet()) {
@@ -253,8 +262,46 @@ public class UpdateCommand implements Callable<Integer> {
             }
         }
 
-        mutation.append("}) { success fqn type message } }");
+        mutation.append("} }) { success fqn type message } }");
         return mutation.toString();
+    }
+
+    /**
+     * Resolves the FQN to its EClass name via a quick GraphQL query, then
+     * converts to camelCase to match the {@code EsmUpdateInput} slot key.
+     *
+     * <p>If the resolve fails, returns a placeholder which will cause the
+     * subsequent update mutation to fail with a clear server-side error.
+     */
+    private String resolveSlotNameFromFqn() throws Exception {
+        String probe =
+            "{ esm { resolve(fqn: \"" +
+            escapeGraphQL(fqn) +
+            "\") { _type } } }";
+        JudoModelServer server = getServer();
+        CrossModelSchema schema = server.getCrossModelSchema();
+        String response = schema.execute(probe);
+        var json = objectMapper.readTree(response);
+        var data = json.get("data");
+        if (
+            data != null &&
+            data.has("esm") &&
+            data.get("esm").has("resolve") &&
+            !data.get("esm").get("resolve").isNull() &&
+            data.get("esm").get("resolve").has("_type")
+        ) {
+            String type = data.get("esm").get("resolve").get("_type").asText();
+            return toCamelCase(type);
+        }
+        // Fallback: caller will see the server's "Element not found" message.
+        return "unknownType";
+    }
+
+    private String toCamelCase(String pascalCase) {
+        if (pascalCase == null || pascalCase.isEmpty()) return pascalCase;
+        return (
+            Character.toLowerCase(pascalCase.charAt(0)) + pascalCase.substring(1)
+        );
     }
 
     /**

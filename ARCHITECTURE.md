@@ -800,6 +800,18 @@ judo-model-cli -m <model-path> create --type EntityType --name User --namespace 
 judo-model-cli -m <model-path> update --fqn demo::types::User --set name=Person
 judo-model-cli -m <model-path> delete --fqn demo::types::Person --force
 
+# Positional create (insert at a specific position within the parent's containment list).
+# Mutually-exclusive flags: --index <Int> | --before <FQN> | --after <FQN>.
+# Omitting all three preserves the legacy append-to-end behavior.
+judo-model-cli -m <model-path> create --type DataField --name email --namespace demo::Form --index 0
+judo-model-cli -m <model-path> create --type DataField --name email --namespace demo::Form --before demo::Form::phone
+judo-model-cli -m <model-path> create --type DataField --name email --namespace demo::Form --after  demo::Form::phone
+
+# Reorder an existing element within its current parent
+judo-model-cli -m <model-path> move    --fqn demo::Form::email --index 2
+judo-model-cli -m <model-path> moveUp  --fqn demo::Form::email
+judo-model-cli -m <model-path> moveDown --fqn demo::Form::email
+
 # State management
 judo-model-cli -m <model-path> save
 judo-model-cli -m <model-path> discard [--force]
@@ -829,18 +841,69 @@ type Query {
 
 # Mutations (ESM only)
 type Mutation {
-  create(type: String!, input: CreateInput!): MutationResult
-  update(fqn: String!, input: UpdateInput!): MutationResult
-  delete(fqn: String!): MutationResult
+  create(input: EsmCreateInput!): EsmMutationResult
+  update(fqn: String!, input: EsmUpdateInput!): EsmMutationResult
+  delete(fqn: String!, force: Boolean = false): EsmDeleteResult
+  move(fqn: String!, input: MoveInput!): EsmMutationResult
+  moveUp(fqn: String!): EsmMutationResult
+  moveDown(fqn: String!): EsmMutationResult
 }
 
-type MutationResult {
-  success: Boolean!
-  fqn: String
-  type: String
-  message: String
-  deletedFqn: String
+# Every <Type>CreateInput is a typed input object with the three optional
+# positional fields: index, before, after (mutually exclusive at runtime).
+input MoveInput {
+  index:  Int     # 0-based target index in the parent's containment list
+  before: String  # FQN of an existing sibling — move immediately before it
+  after:  String  # FQN of an existing sibling — move immediately after it
 }
+
+type EsmMutationResult {
+  success: Boolean!
+  fqn:     String
+  type:    String
+  message: String
+  element: EsmElement
+  index:   Int     # 0-based position within the parent's containment list
+}
+```
+
+#### Order semantics
+
+Every multi-valued containment in the ESM metamodel defaults to
+`ordered="true"`. Downstream consumers (`judo-tatami-esm2psm` ETL files
+and `judo-ui-react-template` `.hbs` templates) iterate those lists in
+declaration order **without re-sorting**, so the position of a child in
+its parent directly controls form layout, DataGrid column order, drawer
+navigation order, and even enum ordinal API contracts.
+
+The `move`, `moveUp`, `moveDown` mutations, and the positional inputs
+to `create`, are the user-visible authoring surface for this. Position
+validation rules:
+
+- Exactly one of `index`/`before`/`after` may be supplied. Otherwise:
+  `"Container position is ambiguous: only one of index/before/after may be set"`.
+- `before`/`after` must resolve to a sibling under the same parent
+  containment reference, otherwise: `"Sibling not found in container: <fqn>"`.
+- `index` must be in `[0, list.size()]`, otherwise: `"Index out of bounds: <index> (size=<size>)"`.
+- Positional inputs on a single-valued containment ref: `"Position not applicable for single-valued containment: <refName>"`.
+- `moveUp` at index 0 and `moveDown` at the last index are **no-op successes**
+  (returning the unchanged `index`), not errors.
+
+For 7 EClass families (`Component`, `Column`, `Filter`, `MenuItem`,
+`DataFeature`, `RelationFeature`, `Operation`), the metamodel already
+ships native `moveUp()`/`moveDown()` EOperations exercised by the Sirius
+Designer. The CLI invokes those EOperations via `EObject.eInvoke()` to
+preserve their non-obvious side effects — most notably the `MenuItem`
+cross-group-jump behavior, where `moveUp` at the top of a `MenuItemGroup`
+relocates the element to the outer `ActorType.menuItems` list. For other
+EClasses the CLI falls back to a direct `EList.move(targetIndex, element)`
+call on the parent's containment list.
+
+**Migration note** — `update`'s `input` argument is now the typed
+`EsmUpdateInput!` rather than `JSON!`. Clients that previously sent
+unknown keys (e.g. an accidental `position: 0`) will now receive a
+GraphQL validation error rather than the prior silent drop. Strip
+unsupported keys from the input.
 ```
 
 ### ModelSchema Interface

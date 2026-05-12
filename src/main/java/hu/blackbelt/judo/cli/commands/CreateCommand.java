@@ -71,6 +71,34 @@ public class CreateCommand implements Callable<Integer> {
     )
     private String description;
 
+    /**
+     * Optional positional placement — mutually exclusive group. When none
+     * are supplied the element is appended to the end of the parent's
+     * containment list (legacy behavior).
+     */
+    static class PositionGroup {
+        @Option(
+            names = { "--index" },
+            description = "0-based insertion index in the parent's containment list. Mutually exclusive with --before/--after."
+        )
+        Integer index;
+
+        @Option(
+            names = { "--before" },
+            description = "FQN of an existing sibling; insert the new element immediately before it. Mutually exclusive with --index/--after."
+        )
+        String before;
+
+        @Option(
+            names = { "--after" },
+            description = "FQN of an existing sibling; insert the new element immediately after it. Mutually exclusive with --index/--before."
+        )
+        String after;
+    }
+
+    @picocli.CommandLine.ArgGroup(exclusive = true, multiplicity = "0..1")
+    PositionGroup position;
+
     @Option(
         names = { "--dry-run" },
         description = "Validate the operation without actually creating the element"
@@ -237,6 +265,23 @@ public class CreateCommand implements Callable<Integer> {
                 .append("\"");
         }
 
+        // Positional placement (optional, mutually exclusive via PositionGroup).
+        if (position != null) {
+            if (position.index != null) {
+                mutation.append(", index: ").append(position.index);
+            } else if (position.before != null && !position.before.isBlank()) {
+                mutation
+                    .append(", before: \"")
+                    .append(escapeGraphQL(position.before))
+                    .append("\"");
+            } else if (position.after != null && !position.after.isBlank()) {
+                mutation
+                    .append(", after: \"")
+                    .append(escapeGraphQL(position.after))
+                    .append("\"");
+            }
+        }
+
         if (attributes != null) {
             for (Map.Entry<String, String> entry : attributes.entrySet()) {
                 Object value = parseAttributeValue(entry.getValue());
@@ -263,7 +308,7 @@ public class CreateCommand implements Callable<Integer> {
             }
         }
 
-        mutation.append(" } }) { success fqn type message } }");
+        mutation.append(" } }) { success fqn type message index } }");
         return mutation.toString();
     }
 
