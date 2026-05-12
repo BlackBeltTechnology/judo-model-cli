@@ -763,6 +763,9 @@ public class EsmMutations {
             result.put("message", "Created successfully");
             result.put("element", elementData);
             return result;
+        } catch (MutationInputException ex) {
+            LOG.warn("Create mutation rejected: {}", ex.getMessage());
+            return createErrorResult(ex.getMessage());
         } catch (Exception e) {
             LOG.error("Create mutation failed", e);
             return createErrorResult("Create failed: " + e.getMessage());
@@ -833,6 +836,9 @@ public class EsmMutations {
             result.put("message", "Updated " + updatedCount + " attribute(s)");
             result.put("element", elementData);
             return result;
+        } catch (MutationInputException ex) {
+            LOG.warn("Update mutation rejected: {}", ex.getMessage());
+            return createErrorResult(ex.getMessage());
         } catch (Exception e) {
             LOG.error("Update mutation failed", e);
             return createErrorResult("Update failed: " + e.getMessage());
@@ -1080,34 +1086,34 @@ public class EsmMutations {
                     LOG.debug("Skipping containment reference: {}", attrName);
                     continue;
                 }
-
-                // Resolve reference target by FQN
                 String targetFqn = value.toString();
                 Optional<EObject> targetOpt = esmSchema.resolve(targetFqn);
-                if (targetOpt.isPresent()) {
-                    EObject target = targetOpt.get();
-                    // Verify target type is compatible
-                    if (ref.getEReferenceType().isInstance(target)) {
-                        element.eSet(ref, target);
-                        count++;
-                        LOG.debug(
-                            "Set reference {} to {}",
-                            attrName,
-                            targetFqn
-                        );
-                    } else {
-                        LOG.warn(
-                            "Target {} is not compatible with reference type {}",
-                            targetFqn,
-                            ref.getEReferenceType().getName()
-                        );
-                    }
-                } else {
-                    LOG.warn(
-                        "Could not resolve reference target: {}",
-                        targetFqn
+                if (targetOpt.isEmpty()) {
+                    throw new MutationInputException(
+                        "Could not resolve reference target '" + targetFqn +
+                        "' for attribute '" + attrName +
+                        "' on " + eClass.getName() +
+                        ". Check the FQN format — expected forms: namespace separator '::', " +
+                        "DataMember separator '.', InheritedDataFeatureReference suffix '.inherited'. " +
+                        "Use `{ esm { resolve(fqn: \"...\") { fqn _type } } }` to verify a reachable FQN before retrying."
                     );
                 }
+                EObject target = targetOpt.get();
+                if (!ref.getEReferenceType().isInstance(target)) {
+                    throw new MutationInputException(
+                        "Reference target '" + targetFqn +
+                        "' for attribute '" + attrName +
+                        "' on " + eClass.getName() +
+                        " resolves to " + target.eClass().getName() +
+                        ", which is not assignable to the declared reference type " +
+                        ref.getEReferenceType().getName() + ". " +
+                        "Provide an FQN whose target is a subtype of " +
+                        ref.getEReferenceType().getName() + "."
+                    );
+                }
+                element.eSet(ref, target);
+                count++;
+                LOG.debug("Set reference {} to {}", attrName, targetFqn);
             }
         }
 
@@ -1569,6 +1575,16 @@ public class EsmMutations {
      * @param literalName the name of the literal to find
      * @return the enum literal instance, or null if not found
      */
+    /** Signals a user-input failure that should surface verbatim in the response. */
+    private static final class MutationInputException extends RuntimeException {
+
+        private static final long serialVersionUID = 1L;
+
+        MutationInputException(String message) {
+            super(message);
+        }
+    }
+
     private Object findEnumLiteral(EAttribute attribute, String literalName) {
         EDataType dataType = attribute.getEAttributeType();
         if (!(dataType instanceof EEnum)) {
