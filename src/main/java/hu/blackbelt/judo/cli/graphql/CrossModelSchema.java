@@ -785,6 +785,22 @@ public class CrossModelSchema {
             }
         );
 
+        // The generic <Model>Element type exposes _type (GraphQL field) which
+        // backs onto ElementRecord.type() (Java accessor). PropertyDataFetcher
+        // looks up by GraphQL field name, so we register an explicit fetcher
+        // for the underscore-prefixed field to bridge the naming mismatch.
+        String elementTypeName = modelType.toUpperCase() + "Element";
+        codeRegistryBuilder.dataFetcher(
+            coordinates(elementTypeName, "_type"),
+            (DataFetcher<String>) env -> {
+                Object source = env.getSource();
+                if (source instanceof ElementRecord rec) {
+                    return rec.type();
+                }
+                return null;
+            }
+        );
+
         // Add count field
         builder.field(
             newFieldDefinition()

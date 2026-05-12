@@ -18,6 +18,8 @@ import hu.blackbelt.judo.meta.esm.cli.EsmFqnResolverImpl;
 import java.util.*;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.concurrent.ConcurrentHashMap;
+import org.eclipse.emf.common.util.EList;
 import org.eclipse.emf.ecore.*;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.slf4j.Logger;
@@ -71,6 +73,14 @@ public class EsmMutations {
      * Populated during schema building and used for create mutation resolution.
      */
     private final Map<String, EClass> slotNameToEClass = new HashMap<>();
+
+    /**
+     * Same as {@link #slotNameToEClass} but for {@code EsmUpdateInput}. Both
+     * maps are populated from the same set of concrete EClasses, but
+     * separating them avoids any ambiguity if a future schema decision
+     * changes the slot set for one but not the other.
+     */
+    private final Map<String, EClass> updateSlotNameToEClass = new HashMap<>();
 
     /**
      * Creates a new EsmMutations handler.
@@ -268,6 +278,16 @@ public class EsmMutations {
                     .description("The created or updated element")
                     .build()
             )
+            .field(
+                newFieldDefinition()
+                    .name("index")
+                    .type(GraphQLInt)
+                    .description(
+                        "0-based position of the affected element within its parent's containment list. " +
+                        "For elements in single-valued containments this is 0; for the model root or after delete it is null."
+                    )
+                    .build()
+            )
             .build();
 
         // Delete result type
@@ -306,6 +326,10 @@ public class EsmMutations {
 
         // Build EsmCreateInput with slots for ALL concrete ESM types
         GraphQLInputObjectType esmCreateInput = buildEsmCreateInput();
+        // EsmUpdateInput mirrors EsmCreateInput but its slots use
+        // <Type>UpdateInput shapes (no container/positional fields, no
+        // required-attribute markers).
+        GraphQLInputObjectType esmUpdateInput = buildEsmUpdateInput();
 
         GraphQLObjectType.Builder mutationTypeBuilder = newObject()
             .name("Mutation")
@@ -346,8 +370,10 @@ public class EsmMutations {
                     .argument(
                         newArgument()
                             .name("input")
-                            .type(GraphQLNonNull.nonNull(jsonType))
-                            .description("Properties to update as JSON object")
+                            .type(GraphQLNonNull.nonNull(esmUpdateInput))
+                            .description(
+                                "Typed input with exactly ONE type slot populated (e.g., { dataField: { label: \"X\" } }). Unknown keys are rejected by GraphQL schema validation."
+                            )
                             .build()
                     )
                     .build()
@@ -375,6 +401,100 @@ public class EsmMutations {
                     .build()
             );
 
+        // MoveInput: same three optional positional fields as *CreateInput.
+        GraphQLInputObjectType moveInput = newInputObject()
+            .name("MoveInput")
+            .description(
+                "Absolute target position for the move mutation. Provide exactly one of index, before, after."
+            )
+            .field(
+                newInputObjectField()
+                    .name("index")
+                    .description(
+                        "0-based target index in the parent's containment list. Mutually exclusive with before/after."
+                    )
+                    .type(GraphQLInt)
+                    .build()
+            )
+            .field(
+                newInputObjectField()
+                    .name("before")
+                    .description(
+                        "FQN of an existing sibling; the element is moved immediately before it."
+                    )
+                    .type(GraphQLString)
+                    .build()
+            )
+            .field(
+                newInputObjectField()
+                    .name("after")
+                    .description(
+                        "FQN of an existing sibling; the element is moved immediately after it."
+                    )
+                    .type(GraphQLString)
+                    .build()
+            )
+            .build();
+
+        mutationTypeBuilder
+            .field(
+                newFieldDefinition()
+                    .name("move")
+                    .description(
+                        "Reorder an existing ESM element within its current parent's containment list."
+                    )
+                    .type(mutationResultType)
+                    .argument(
+                        newArgument()
+                            .name("fqn")
+                            .type(GraphQLNonNull.nonNull(GraphQLString))
+                            .description("FQN of the element to move")
+                            .build()
+                    )
+                    .argument(
+                        newArgument()
+                            .name("input")
+                            .type(GraphQLNonNull.nonNull(moveInput))
+                            .description(
+                                "Target position (exactly one of index/before/after)"
+                            )
+                            .build()
+                    )
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("moveUp")
+                    .description(
+                        "Move an element one position toward index 0. No-op at index 0."
+                    )
+                    .type(mutationResultType)
+                    .argument(
+                        newArgument()
+                            .name("fqn")
+                            .type(GraphQLNonNull.nonNull(GraphQLString))
+                            .description("FQN of the element to move up")
+                            .build()
+                    )
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("moveDown")
+                    .description(
+                        "Move an element one position toward the end. No-op at last index."
+                    )
+                    .type(mutationResultType)
+                    .argument(
+                        newArgument()
+                            .name("fqn")
+                            .type(GraphQLNonNull.nonNull(GraphQLString))
+                            .description("FQN of the element to move down")
+                            .build()
+                    )
+                    .build()
+            );
+
         // Register mutation data fetchers
         codeRegistryBuilder.dataFetcher(
             coordinates("Mutation", "create"),
@@ -387,6 +507,18 @@ public class EsmMutations {
         codeRegistryBuilder.dataFetcher(
             coordinates("Mutation", "delete"),
             this::handleDelete
+        );
+        codeRegistryBuilder.dataFetcher(
+            coordinates("Mutation", "move"),
+            this::handleMove
+        );
+        codeRegistryBuilder.dataFetcher(
+            coordinates("Mutation", "moveUp"),
+            this::handleMoveUp
+        );
+        codeRegistryBuilder.dataFetcher(
+            coordinates("Mutation", "moveDown"),
+            this::handleMoveDown
         );
 
         return mutationTypeBuilder.build();
@@ -452,6 +584,67 @@ public class EsmMutations {
     }
 
     /**
+     * Builds the {@code EsmUpdateInput} type with a slot for each concrete
+     * ESM EClass. Mirrors {@link #buildEsmCreateInput()} but uses
+     * {@code <Type>UpdateInput} as the slot type, which omits
+     * {@code container}/{@code containment}/positional fields and drops the
+     * required-attribute marker. Replacing the legacy {@code JSON!} input
+     * type makes unknown keys fail at GraphQL schema validation rather than
+     * being silently dropped.
+     *
+     * @return the EsmUpdateInput GraphQL input type
+     */
+    private GraphQLInputObjectType buildEsmUpdateInput() {
+        GraphQLInputObjectType.Builder builder = newInputObject()
+            .name("EsmUpdateInput")
+            .description(
+                "Input for updating ESM elements. Provide exactly ONE type slot populated. Unknown keys are rejected by GraphQL validation."
+            );
+
+        updateSlotNameToEClass.clear();
+
+        List<EClass> concreteClasses = esmSchema
+            .getConcreteEClasses()
+            .collect(Collectors.toList());
+
+        LOG.debug(
+            "Building EsmUpdateInput with {} concrete types",
+            concreteClasses.size()
+        );
+
+        for (EClass eClass : concreteClasses) {
+            GraphQLInputObjectType typeInput =
+                buildTypeSpecificUpdateInput(eClass);
+            // GraphQL forbids empty input object types. Some abstract /
+            // placeholder EClasses (e.g. PlaceHolder, InheritedOperationReference,
+            // ColumnReference, FilterReference) carry no writable attributes or
+            // non-containment references, so their UpdateInput body would be
+            // empty. Skip them — a client trying to update one of these will
+            // get an "unknown slot" error from handleUpdate, which is the
+            // correct outcome (these elements aren't user-mutable).
+            if (typeInput.getFields().isEmpty()) {
+                LOG.debug(
+                    "Skipping empty {}UpdateInput slot \u2014 EClass {} has no writable fields",
+                    eClass.getName(),
+                    eClass.getName()
+                );
+                continue;
+            }
+            String slotName = toCamelCase(eClass.getName());
+            updateSlotNameToEClass.put(slotName, eClass);
+            builder.field(
+                newInputObjectField()
+                    .name(slotName)
+                    .description("Update fields on a " + eClass.getName())
+                    .type(typeInput)
+                    .build()
+            );
+        }
+
+        return builder.build();
+    }
+
+    /**
      * Builds a type-specific input type for an EClass.
      * <p>
      * Includes:
@@ -465,52 +658,130 @@ public class EsmMutations {
      * @return the GraphQL input type
      */
     private GraphQLInputObjectType buildTypeSpecificInput(EClass eClass) {
-        String typeName = eClass.getName() + "CreateInput";
+        return buildTypeSpecificInput(eClass, /* forUpdate = */ false);
+    }
+
+    /**
+     * Mirror of {@link #buildTypeSpecificInput(EClass)} for the {@code update}
+     * mutation. Produces a {@code <Type>UpdateInput} that:
+     * <ul>
+     *   <li>OMITS {@code container}, {@code containment}, and the three
+     *       positional fields ({@code index}, {@code before}, {@code after}).</li>
+     *   <li>Drops the required-field marker from EAttributes — update can
+     *       touch a subset of fields.</li>
+     *   <li>Still skips containment refs and derived-name attributes (mirrors
+     *       the existing carve-out from {@code *CreateInput}).</li>
+     * </ul>
+     */
+    private GraphQLInputObjectType buildTypeSpecificUpdateInput(EClass eClass) {
+        return buildTypeSpecificInput(eClass, /* forUpdate = */ true);
+    }
+
+    /**
+     * Shared shape builder for both {@code *CreateInput} and
+     * {@code *UpdateInput}. The {@code forUpdate} flag controls:
+     * <ul>
+     *   <li>Type name suffix ({@code CreateInput} vs {@code UpdateInput}).</li>
+     *   <li>Whether {@code container}/{@code containment}/positional fields
+     *       are emitted (CreateInput only).</li>
+     *   <li>Whether the required-attribute marker is applied (CreateInput only).</li>
+     * </ul>
+     */
+    private GraphQLInputObjectType buildTypeSpecificInput(
+        EClass eClass,
+        boolean forUpdate
+    ) {
+        String typeName =
+            eClass.getName() + (forUpdate ? "UpdateInput" : "CreateInput");
 
         GraphQLInputObjectType.Builder builder = newInputObject()
             .name(typeName)
-            .description("Input for creating " + eClass.getName());
+            .description(
+                (forUpdate ? "Input for updating " : "Input for creating ") +
+                    eClass.getName()
+            );
 
-        // Container field (required for all creations)
-        builder.field(
-            newInputObjectField()
-                .name("container")
-                .description("FQN of the parent container/namespace")
-                .type(GraphQLNonNull.nonNull(GraphQLString))
-                .build()
-        );
+        if (!forUpdate) {
+            // Container field (required for all creations)
+            builder.field(
+                newInputObjectField()
+                    .name("container")
+                    .description("FQN of the parent container/namespace")
+                    .type(GraphQLNonNull.nonNull(GraphQLString))
+                    .build()
+            );
 
-        // Optional containment field for types with multiple containment options
-        builder.field(
-            newInputObjectField()
-                .name("containment")
-                .description(
-                    "Name of containment reference (if multiple options exist)"
-                )
-                .type(GraphQLString)
-                .build()
-        );
+            // Optional containment field for types with multiple containment options
+            builder.field(
+                newInputObjectField()
+                    .name("containment")
+                    .description(
+                        "Name of containment reference (if multiple options exist)"
+                    )
+                    .type(GraphQLString)
+                    .build()
+            );
+
+            // Optional positional inputs. Mutually exclusive at runtime
+            // (validated by resolvePosition). When all three are absent the
+            // element is appended to the end of the chosen containment list.
+            builder.field(
+                newInputObjectField()
+                    .name("index")
+                    .description(
+                        "0-based insertion index in the parent's containment list. Mutually exclusive with before/after."
+                    )
+                    .type(GraphQLInt)
+                    .build()
+            );
+            builder.field(
+                newInputObjectField()
+                    .name("before")
+                    .description(
+                        "FQN of an existing sibling; the new element is inserted immediately before it. Mutually exclusive with index/after."
+                    )
+                    .type(GraphQLString)
+                    .build()
+            );
+            builder.field(
+                newInputObjectField()
+                    .name("after")
+                    .description(
+                        "FQN of an existing sibling; the new element is inserted immediately after it. Mutually exclusive with index/before."
+                    )
+                    .type(GraphQLString)
+                    .build()
+            );
+        }
 
         // Add all non-derived, non-transient attributes. Attributes that are
         // shadowed by a no-arg getter EOperation (the genmodel-derived getter
         // pattern, e.g. DataColumn.getName() returning dataFeature.member.name)
         // are also skipped: their stored value is silently overridden by the
-        // derived getter, so accepting them in CreateInput would be misleading.
+        // derived getter, so accepting them in (Create|Update)Input would be
+        // misleading.
         for (EAttribute attr : eClass.getEAllAttributes()) {
             if (attr.isDerived() || attr.isTransient()) {
                 continue;
             }
             if (DerivedAttributes.findGetterOverride(eClass, attr).isPresent()) {
                 LOG.debug(
-                    "Skipping derived-name attribute {}.{} from {} CreateInput",
-                    eClass.getName(), attr.getName(), eClass.getName()
+                    "Skipping derived-name attribute {}.{} from {} {}",
+                    eClass.getName(),
+                    attr.getName(),
+                    eClass.getName(),
+                    forUpdate ? "UpdateInput" : "CreateInput"
                 );
                 continue;
             }
 
             GraphQLInputType inputType = mapEAttributeToInputType(attr);
+            // UpdateInput never marks attributes required — partial updates
+            // are normal. CreateInput preserves the existing required marker.
             boolean isRequired =
-                attr.getLowerBound() >= 1 && attr.getDefaultValue() == null;
+                !forUpdate &&
+                attr.getLowerBound() >= 1 &&
+                attr.getDefaultValue() == null;
 
             builder.field(
                 newInputObjectField()
@@ -721,6 +992,51 @@ public class EsmMutations {
                 return createErrorResult(validationError);
             }
 
+            // Extract optional positional inputs. These are mutually-exclusive
+            // and pre-validated via resolvePosition below.
+            Integer positionIndex = typeInput.get("index") instanceof Number
+                ? ((Number) typeInput.get("index")).intValue()
+                : null;
+            String positionBefore = (String) typeInput.get("before");
+            String positionAfter = (String) typeInput.get("after");
+            boolean hasPositionInput =
+                positionIndex != null ||
+                (positionBefore != null && !positionBefore.isBlank()) ||
+                (positionAfter != null && !positionAfter.isBlank());
+
+            // Guard: positional inputs are only valid on many-valued containment
+            // refs. Reject early with the normative error message.
+            if (hasPositionInput && !containmentRef.isMany()) {
+                return createErrorResult(
+                    String.format(
+                        ERR_POSITION_SINGLE_VALUED_FMT,
+                        containmentRef.getName()
+                    )
+                );
+            }
+
+            // Resolve the target insertion index. For append (no positional
+            // input) this returns list.size() so the existing append semantics
+            // are preserved byte-for-byte.
+            @SuppressWarnings("unchecked")
+            EList<EObject> targetList = containmentRef.isMany()
+                ? (EList<EObject>) container.eGet(containmentRef)
+                : null;
+            int insertIndex;
+            try {
+                insertIndex = targetList == null
+                    ? 0 // single-valued: index is conceptually 0
+                    : resolvePosition(
+                        targetList,
+                        positionIndex,
+                        positionBefore,
+                        positionAfter,
+                        null /* self: not yet created */
+                    );
+            } catch (EsmMutationException ex) {
+                return createErrorResult(ex.getMessage());
+            }
+
             // Create the new element
             EObject newElement = eClass
                 .getEPackage()
@@ -730,8 +1046,13 @@ public class EsmMutations {
             // Set attributes from input
             setAttributes(newElement, typeInput);
 
-            // Add to container
-            addToContainer(container, containmentRef, newElement);
+            // Add to container at the resolved index
+            addToContainerAt(
+                container,
+                containmentRef,
+                newElement,
+                insertIndex
+            );
 
             // Set context-specific defaults for TransferObjectType containers
             // EMF defaults (STORED, ASSOCIATION, INSTANCE) are designed for EntityType
@@ -751,7 +1072,7 @@ public class EsmMutations {
             // Mark model as dirty
             markDirty();
 
-            LOG.info("Created {} at FQN: {}", typeName, fqn);
+            LOG.info("Created {} at FQN: {} (index={})", typeName, fqn, insertIndex);
 
             // Build element data for the response
             Map<String, Object> elementData = buildElementData(newElement);
@@ -762,9 +1083,17 @@ public class EsmMutations {
             result.put("type", typeName);
             result.put("message", "Created successfully");
             result.put("element", elementData);
+            result.put("index", insertIndex);
             return result;
         } catch (MutationInputException ex) {
+            // Reference-resolution failures from setAttributes (added upstream
+            // via JNG-6396 follow-up). Surfaced as structured error responses.
             LOG.warn("Create mutation rejected: {}", ex.getMessage());
+            return createErrorResult(ex.getMessage());
+        } catch (EsmMutationException ex) {
+            // Positional-input failures from resolvePosition (this branch's
+            // graphql-mutations-ordering work).
+            LOG.debug("Create mutation rejected: {}", ex.getMessage());
             return createErrorResult(ex.getMessage());
         } catch (Exception e) {
             LOG.error("Create mutation failed", e);
@@ -775,17 +1104,46 @@ public class EsmMutations {
     /**
      * Handles the update mutation.
      */
+    @SuppressWarnings("unchecked")
     private Map<String, Object> handleUpdate(DataFetchingEnvironment env) {
         String fqn = env.getArgument("fqn");
-        Map<String, Object> input = env.getArgument("input");
+        Map<String, Object> rawInput = env.getArgument("input");
 
-        LOG.debug("Update mutation: fqn={}, input={}", fqn, input);
+        LOG.debug("Update mutation: fqn={}, input={}", fqn, rawInput);
 
         try {
             // Validate schema is bound
             if (!esmSchema.isBound()) {
                 return createErrorResult("ESM model is not loaded");
             }
+
+            // EsmUpdateInput is a discriminated union: same shape as
+            // EsmCreateInput — exactly ONE type slot populated. Unwrap to the
+            // EClass-specific property map.
+            Map<String, Object> populatedSlots = new HashMap<>();
+            if (rawInput != null) {
+                for (Map.Entry<String, Object> entry : rawInput.entrySet()) {
+                    if (entry.getValue() != null) {
+                        populatedSlots.put(entry.getKey(), entry.getValue());
+                    }
+                }
+            }
+            if (populatedSlots.isEmpty()) {
+                return createErrorResult(
+                    "No type slot provided. Provide exactly ONE type slot (e.g., { dataField: { label: \"X\" } })"
+                );
+            }
+            if (populatedSlots.size() > 1) {
+                return createErrorResult(
+                    "Ambiguous input: Multiple type slots provided (" +
+                        String.join(", ", populatedSlots.keySet()) +
+                        "). Provide exactly ONE."
+                );
+            }
+            String slotName = populatedSlots.keySet().iterator().next();
+            Map<String, Object> input = (Map<String, Object>) populatedSlots.get(
+                slotName
+            );
 
             // Resolve the element
             Optional<EObject> elementOpt = esmSchema.resolve(fqn);
@@ -795,6 +1153,16 @@ public class EsmMutations {
 
             EObject element = elementOpt.get();
             String typeName = element.eClass().getName();
+
+            // Verify the slot's EClass is compatible with the resolved element
+            EClass slotEClass = updateSlotNameToEClass.get(slotName);
+            if (slotEClass != null && !slotEClass.isInstance(element)) {
+                return createErrorResult(
+                    "Slot '" + slotName + "' is for type " +
+                        slotEClass.getName() +
+                        ", but resolved element is a " + typeName
+                );
+            }
 
             // Update attributes
             int updatedCount = setAttributes(element, input);
@@ -808,6 +1176,7 @@ public class EsmMutations {
                 result.put("type", typeName);
                 result.put("message", "No attributes were updated");
                 result.put("element", elementData);
+                result.put("index", currentIndexOrNull(element));
                 return result;
             }
 
@@ -835,6 +1204,7 @@ public class EsmMutations {
             result.put("type", typeName);
             result.put("message", "Updated " + updatedCount + " attribute(s)");
             result.put("element", elementData);
+            result.put("index", currentIndexOrNull(element));
             return result;
         } catch (MutationInputException ex) {
             LOG.warn("Update mutation rejected: {}", ex.getMessage());
@@ -843,6 +1213,28 @@ public class EsmMutations {
             LOG.error("Update mutation failed", e);
             return createErrorResult("Update failed: " + e.getMessage());
         }
+    }
+
+    /**
+     * Returns the 0-based position of {@code element} within its parent's
+     * containment list, or {@code null} when no positional context applies
+     * (root element, or single-valued containment). Used to populate the
+     * {@code index} field on {@code EsmMutationResult}.
+     */
+    private Integer currentIndexOrNull(EObject element) {
+        if (element == null) return null;
+        EObject parent = element.eContainer();
+        if (parent == null) return null;
+        EReference ref = element.eContainmentFeature();
+        if (ref == null || !ref.isMany()) {
+            return ref != null ? 0 : null;
+        }
+        Object value = parent.eGet(ref);
+        if (value instanceof List<?>) {
+            int idx = ((List<?>) value).indexOf(element);
+            return idx >= 0 ? idx : null;
+        }
+        return null;
     }
 
     /**
@@ -915,6 +1307,287 @@ public class EsmMutations {
             LOG.error("Delete mutation failed", e);
             return createDeleteErrorResult("Delete failed: " + e.getMessage());
         }
+    }
+
+    /**
+     * Handles the {@code moveUp(fqn)} mutation.
+     *
+     * <p>Decrement the element's position in its parent's containment list by
+     * one. At index 0, returns {@code success: true} as a no-op with the
+     * unchanged index — the metamodel-native EOperations do not guard against
+     * this and would otherwise throw {@link ArrayIndexOutOfBoundsException}
+     * via {@code BasicEList.move(-1, e)}.
+     *
+     * <p>When the element's EClass declares a no-arg {@code moveUp}
+     * EOperation (Component, Column, Filter, MenuItem, DataFeature,
+     * RelationFeature, Operation — see esm.genmodel), it is invoked via
+     * {@link EObject#eInvoke}; otherwise the CLI falls back to
+     * {@code EList.move(currentIndex - 1, element)} directly. The reuse path
+     * preserves the {@code MenuItem} cross-group-jump behavior documented at
+     * {@code esm.genmodel:1080-1081}, which the fallback would silently break.
+     */
+    private Map<String, Object> handleMoveUp(DataFetchingEnvironment env) {
+        return handleRelativeMove(env, /* direction = */ -1, "moveUp");
+    }
+
+    /**
+     * Handles the {@code moveDown(fqn)} mutation.
+     *
+     * <p>Symmetric to {@link #handleMoveUp}: increment position by one, no-op
+     * at {@code currentIndex == size - 1}.
+     */
+    private Map<String, Object> handleMoveDown(DataFetchingEnvironment env) {
+        return handleRelativeMove(env, /* direction = */ +1, "moveDown");
+    }
+
+    /**
+     * Shared implementation for {@link #handleMoveUp} / {@link #handleMoveDown}.
+     *
+     * @param env       the GraphQL data fetching environment carrying {@code fqn}
+     * @param direction {@code -1} for moveUp, {@code +1} for moveDown
+     * @param opName    name of the metamodel EOperation to look up for the
+     *                  reuse path ({@code "moveUp"} or {@code "moveDown"})
+     */
+    private Map<String, Object> handleRelativeMove(
+        DataFetchingEnvironment env,
+        int direction,
+        String opName
+    ) {
+        String fqn = env.getArgument("fqn");
+        LOG.debug("{} mutation: fqn={}", opName, fqn);
+
+        try {
+            if (!esmSchema.isBound()) {
+                return createErrorResult("ESM model is not loaded");
+            }
+            Optional<EObject> elementOpt = esmSchema.resolve(fqn);
+            if (elementOpt.isEmpty()) {
+                return createErrorResult("Element not found: " + fqn);
+            }
+            EObject element = elementOpt.get();
+            EObject parent = element.eContainer();
+            EReference ref = element.eContainmentFeature();
+            if (parent == null || ref == null || !ref.isMany()) {
+                // Single-valued or root — nothing to move. No-op success.
+                return moveResult(element, fqn, currentIndexOrNull(element));
+            }
+            @SuppressWarnings("unchecked")
+            EList<EObject> list = (EList<EObject>) parent.eGet(ref);
+            int currentIndex = list.indexOf(element);
+
+            // Boundary no-op: moveUp at index 0, moveDown at last index.
+            boolean atBoundary = direction < 0
+                ? currentIndex <= 0
+                : currentIndex >= list.size() - 1;
+            if (atBoundary) {
+                return moveResult(element, fqn, currentIndex);
+            }
+
+            performStep(element, list, currentIndex, direction, opName);
+
+            // Re-resolve element location: a reuse-path moveUp on a MenuItem at
+            // the top of a MenuItemGroup can relocate the element to a
+            // *different* containment list (esm.genmodel:1080-1081). Read
+            // eContainer()/eContainmentFeature() again to get the truth.
+            EObject newParent = element.eContainer();
+            EReference newRef = element.eContainmentFeature();
+            Integer newIndex = null;
+            if (newParent != null && newRef != null && newRef.isMany()) {
+                Object v = newParent.eGet(newRef);
+                if (v instanceof List<?>) {
+                    int idx = ((List<?>) v).indexOf(element);
+                    if (idx >= 0) newIndex = idx;
+                }
+            }
+
+            runValidation();
+            markDirty();
+
+            String newFqn = esmSchema.getFqn(element).orElse(fqn);
+            return moveResult(element, newFqn, newIndex);
+        } catch (EsmMutationException ex) {
+            LOG.debug("{} rejected: {}", opName, ex.getMessage());
+            return createErrorResult(ex.getMessage());
+        } catch (Exception e) {
+            LOG.error("{} mutation failed", opName, e);
+            return createErrorResult(opName + " failed: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Performs a single positional step — either via the EClass's native
+     * {@code moveUp}/{@code moveDown} EOperation (reuse path) or via direct
+     * {@code EList.move} (fallback path).
+     */
+    private void performStep(
+        EObject element,
+        EList<EObject> list,
+        int currentIndex,
+        int direction,
+        String opName
+    ) {
+        Optional<EOperation> opOpt = lookupMoveOperation(
+            element.eClass(),
+            opName
+        );
+        if (opOpt.isPresent()) {
+            try {
+                element.eInvoke(
+                    opOpt.get(),
+                    org.eclipse.emf.common.util.ECollections.emptyEList()
+                );
+                return;
+            } catch (java.lang.reflect.InvocationTargetException ite) {
+                throw new EsmMutationException(
+                    opName + " failed: " + ite.getTargetException().getMessage(),
+                    ite.getTargetException()
+                );
+            } catch (Exception ex) {
+                throw new EsmMutationException(
+                    opName + " failed: " + ex.getMessage(),
+                    ex
+                );
+            }
+        }
+        // Fallback: direct EList.move. Bounds already enforced by the caller's
+        // atBoundary check (currentIndex ± 1 is guaranteed in range).
+        list.move(currentIndex + direction, element);
+    }
+
+    /**
+     * Handles the {@code move(fqn, input: { index | before | after })}
+     * mutation — absolute repositioning within the element's current parent.
+     *
+     * <p>Same-parent only. Decomposes into a sequence of
+     * {@code moveUp}/{@code moveDown} EOperation invocations when the EClass
+     * is reuse-eligible; otherwise calls {@code EList.move(targetIndex, element)}
+     * once.
+     */
+    private Map<String, Object> handleMove(DataFetchingEnvironment env) {
+        String fqn = env.getArgument("fqn");
+        Map<String, Object> input = env.getArgument("input");
+        LOG.debug("move mutation: fqn={}, input={}", fqn, input);
+
+        try {
+            if (!esmSchema.isBound()) {
+                return createErrorResult("ESM model is not loaded");
+            }
+            Optional<EObject> elementOpt = esmSchema.resolve(fqn);
+            if (elementOpt.isEmpty()) {
+                return createErrorResult("Element not found: " + fqn);
+            }
+            EObject element = elementOpt.get();
+            EObject parent = element.eContainer();
+            EReference ref = element.eContainmentFeature();
+            if (parent == null || ref == null || !ref.isMany()) {
+                return createErrorResult(
+                    String.format(
+                        ERR_POSITION_SINGLE_VALUED_FMT,
+                        ref != null ? ref.getName() : "<none>"
+                    )
+                );
+            }
+            @SuppressWarnings("unchecked")
+            EList<EObject> list = (EList<EObject>) parent.eGet(ref);
+            int currentIndex = list.indexOf(element);
+
+            Integer positionIndex = input == null ? null
+                : input.get("index") instanceof Number
+                    ? ((Number) input.get("index")).intValue()
+                    : null;
+            String positionBefore = input == null ? null
+                : (String) input.get("before");
+            String positionAfter = input == null ? null
+                : (String) input.get("after");
+
+            // Compute target index. `self == element` so it's excluded from
+            // before/after lookup. After resolvePosition we still need to
+            // compensate when the user asked to move *after self's current
+            // slot*: if targetIndex > currentIndex, the sibling-relative
+            // resolution computed against a list that still contains element,
+            // so the effective destination is targetIndex - 1.
+            int rawTarget = resolvePosition(
+                list,
+                positionIndex,
+                positionBefore,
+                positionAfter,
+                element
+            );
+            int targetIndex = rawTarget;
+            // No-op when target equals current.
+            if (targetIndex == currentIndex) {
+                return moveResult(element, fqn, currentIndex);
+            }
+
+            // Reuse path: chain moveUp / moveDown EOperation calls.
+            String opName = targetIndex > currentIndex ? "moveDown" : "moveUp";
+            Optional<EOperation> opOpt = lookupMoveOperation(
+                element.eClass(),
+                opName
+            );
+            int steps = Math.abs(targetIndex - currentIndex);
+            if (opOpt.isPresent()) {
+                int direction = targetIndex > currentIndex ? +1 : -1;
+                for (int i = 0; i < steps; i++) {
+                    int idxNow = list.indexOf(element);
+                    if (idxNow < 0) {
+                        // MenuItem cross-group jump may have relocated the
+                        // element. Stop chaining — single-step semantics.
+                        break;
+                    }
+                    boolean atBoundary = direction < 0
+                        ? idxNow <= 0
+                        : idxNow >= list.size() - 1;
+                    if (atBoundary) break;
+                    performStep(element, list, idxNow, direction, opName);
+                }
+            } else {
+                // Fallback: single EList.move call.
+                list.move(targetIndex, element);
+            }
+
+            // Recompute index after motion (handles MenuItem relocation).
+            EObject newParent = element.eContainer();
+            EReference newRef = element.eContainmentFeature();
+            Integer newIndex = null;
+            if (newParent != null && newRef != null && newRef.isMany()) {
+                Object v = newParent.eGet(newRef);
+                if (v instanceof List<?>) {
+                    int idx = ((List<?>) v).indexOf(element);
+                    if (idx >= 0) newIndex = idx;
+                }
+            }
+
+            runValidation();
+            markDirty();
+
+            String newFqn = esmSchema.getFqn(element).orElse(fqn);
+            return moveResult(element, newFqn, newIndex);
+        } catch (EsmMutationException ex) {
+            LOG.debug("move rejected: {}", ex.getMessage());
+            return createErrorResult(ex.getMessage());
+        } catch (Exception e) {
+            LOG.error("move mutation failed", e);
+            return createErrorResult("move failed: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Builds a successful move/moveUp/moveDown result.
+     */
+    private Map<String, Object> moveResult(
+        EObject element,
+        String fqn,
+        Integer index
+    ) {
+        Map<String, Object> result = new HashMap<>();
+        result.put("success", true);
+        result.put("fqn", fqn != null ? fqn : "");
+        result.put("type", element.eClass().getName());
+        result.put("message", "Moved successfully");
+        result.put("element", buildElementData(element));
+        result.put("index", index);
+        return result;
     }
 
     /**
@@ -1039,10 +1712,15 @@ public class EsmMutations {
             Object value = entry.getValue();
 
             // Skip special fields that are only used for create routing
+            // or positional placement (consumed by handleCreate before this
+            // method is invoked, and intentionally absent from UpdateInput).
             if (
                 "container".equals(attrName) ||
                 "containment".equals(attrName) ||
-                "namespace".equals(attrName)
+                "namespace".equals(attrName) ||
+                "index".equals(attrName) ||
+                "before".equals(attrName) ||
+                "after".equals(attrName)
             ) {
                 continue;
             }
@@ -1204,8 +1882,212 @@ public class EsmMutations {
         }
     }
 
+    // -----------------------------------------------------------------
+    // Positional-mutation error message constants.
+    //
+    // These are normative — the graphql-mutations capability spec quotes them
+    // verbatim. {0} placeholders are filled via {@link String#format} when
+    // constructing the exception message.
+    // -----------------------------------------------------------------
+
+    /** Error string when more than one of index/before/after is supplied. */
+    static final String ERR_AMBIGUOUS_POSITION =
+        "Container position is ambiguous: only one of index/before/after may be set";
+
+    /** Error string when before/after refers to a non-sibling FQN. */
+    static final String ERR_SIBLING_NOT_FOUND_FMT =
+        "Sibling not found in container: %s";
+
+    /** Error string when an explicit index is negative or > size. */
+    static final String ERR_INDEX_OUT_OF_BOUNDS_FMT =
+        "Index out of bounds: %d (size=%d)";
+
+    /** Error string when a positional input is applied to a single-valued ref. */
+    static final String ERR_POSITION_SINGLE_VALUED_FMT =
+        "Position not applicable for single-valued containment: %s";
+
     /**
-     * Adds an element to a container's reference.
+     * Cache mapping (EClass, opName) to the resolved no-arg EOperation, or
+     * {@link Optional#empty()} if the EClass doesn't declare one. Keyed on
+     * EClass identity + name to avoid repeated linear lookups via
+     * {@link EClass#getEAllOperations()}.
+     */
+    private static final Map<EClass, Map<String, Optional<EOperation>>>
+        MOVE_OP_CACHE = new ConcurrentHashMap<>();
+
+    /**
+     * Resolves an absolute insertion / target index from the three optional
+     * positional inputs accepted by {@code *CreateInput} and {@code MoveInput}:
+     * {@code index}, {@code before}, {@code after}. At most one may be set.
+     *
+     * <p>Behavior contract (mirrors the graphql-mutations capability spec):
+     * <ul>
+     *   <li>All three null → returns {@code list.size()} (append semantics).
+     *   <li>More than one non-null → throws with {@link #ERR_AMBIGUOUS_POSITION}.
+     *   <li>{@code index} negative or {@code > list.size()} → throws with
+     *       {@link #ERR_INDEX_OUT_OF_BOUNDS_FMT}.
+     *   <li>{@code before} / {@code after} not resolving to a sibling already
+     *       contained by {@code list} (and distinct from {@code self}) → throws
+     *       with {@link #ERR_SIBLING_NOT_FOUND_FMT}.
+     * </ul>
+     *
+     * <p>{@code self} is the element being moved (for {@code move} /
+     * {@code moveUp} / {@code moveDown}) and is excluded from the
+     * {@code before} / {@code after} lookup so users cannot place an element
+     * relative to itself. For {@code create}, {@code self} is {@code null}.
+     *
+     * @param list   the parent containment list the resolved index refers to
+     * @param index  optional explicit 0-based index
+     * @param before optional FQN of a sibling — resolved index is the sibling's
+     *               current position (caller decides whether to use this directly
+     *               or after compensating for a removed self)
+     * @param after  optional FQN of a sibling — resolved index is the sibling's
+     *               current position + 1
+     * @param self   the element being repositioned, or {@code null} for create
+     * @return the resolved 0-based target index in {@code list}
+     * @throws EsmMutationException on validation failure
+     */
+    int resolvePosition(
+        EList<? extends EObject> list,
+        Integer index,
+        String before,
+        String after,
+        EObject self
+    ) {
+        return resolvePosition(
+            list,
+            index,
+            before,
+            after,
+            self,
+            eo -> esmSchema.getFqn(eo)
+        );
+    }
+
+    /**
+     * Test-friendly overload of {@link #resolvePosition(EList, Integer, String, String, EObject)}
+     * that takes the FQN lookup as an explicit function, decoupling the
+     * helper from the {@code esmSchema} field. Production code calls the
+     * 5-arg overload; unit tests inject a fake fqn provider.
+     */
+    int resolvePosition(
+        EList<? extends EObject> list,
+        Integer index,
+        String before,
+        String after,
+        EObject self,
+        java.util.function.Function<EObject, Optional<String>> fqnLookup
+    ) {
+        int provided = 0;
+        if (index != null) provided++;
+        if (before != null && !before.isBlank()) provided++;
+        if (after != null && !after.isBlank()) provided++;
+
+        if (provided > 1) {
+            throw new EsmMutationException(ERR_AMBIGUOUS_POSITION);
+        }
+        if (provided == 0) {
+            return list.size();
+        }
+
+        if (index != null) {
+            if (index < 0 || index > list.size()) {
+                throw new EsmMutationException(
+                    String.format(
+                        ERR_INDEX_OUT_OF_BOUNDS_FMT,
+                        index,
+                        list.size()
+                    )
+                );
+            }
+            return index;
+        }
+
+        String siblingFqn = (before != null && !before.isBlank())
+            ? before
+            : after;
+        int siblingIndex = findSiblingIndex(list, siblingFqn, self, fqnLookup);
+        if (siblingIndex < 0) {
+            throw new EsmMutationException(
+                String.format(ERR_SIBLING_NOT_FOUND_FMT, siblingFqn)
+            );
+        }
+        return (before != null && !before.isBlank())
+            ? siblingIndex
+            : siblingIndex + 1;
+    }
+
+    /**
+     * Looks up a sibling's index in {@code list} by FQN, excluding {@code self}.
+     * Returns -1 if no sibling matches.
+     *
+     * <p>FQN comparison goes through the supplied {@code fqnLookup} so unit
+     * tests can drive the lookup from a fixture map; production callers pass
+     * {@code eo -> esmSchema.getFqn(eo)} which uses the same recursive
+     * {@code parent::name} semantics as the rest of the CLI.
+     */
+    private int findSiblingIndex(
+        EList<? extends EObject> list,
+        String fqn,
+        EObject self,
+        java.util.function.Function<EObject, Optional<String>> fqnLookup
+    ) {
+        for (int i = 0; i < list.size(); i++) {
+            EObject candidate = list.get(i);
+            if (candidate == self) {
+                continue;
+            }
+            String candidateFqn = fqnLookup.apply(candidate).orElse(null);
+            if (fqn.equals(candidateFqn)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Returns the no-arg EOperation named exactly {@code name} declared on
+     * {@code eClass} (or any of its supertypes), if one exists. The lookup is
+     * memoized in {@link #MOVE_OP_CACHE} so repeated mutations on the same
+     * EClass don't repeat the linear scan.
+     *
+     * <p>Used to detect whether the CLI's {@code move}, {@code moveUp},
+     * {@code moveDown} mutations should invoke the metamodel-native
+     * {@code moveUp()} / {@code moveDown()} EOperations (defined in
+     * {@code esm.genmodel} for Component, Column, Filter, MenuItem,
+     * DataFeature, RelationFeature, Operation) instead of touching the
+     * underlying {@link EList} directly. See the design decision D2 in the
+     * graphql-mutations-ordering change.
+     *
+     * <p>A returned EOperation is suitable for invocation via
+     * {@code element.eInvoke(op, ECollections.emptyEList())}.
+     *
+     * @param eClass the EClass to search
+     * @param name   the operation name (expected: {@code "moveUp"} or
+     *               {@code "moveDown"})
+     * @return the EOperation, or {@link Optional#empty()} if absent
+     */
+    Optional<EOperation> lookupMoveOperation(EClass eClass, String name) {
+        Map<String, Optional<EOperation>> perClass = MOVE_OP_CACHE
+            .computeIfAbsent(eClass, k -> new ConcurrentHashMap<>());
+        return perClass.computeIfAbsent(name, k -> findNoArgEOperation(eClass, k));
+    }
+
+    private static Optional<EOperation> findNoArgEOperation(
+        EClass eClass,
+        String name
+    ) {
+        for (EOperation op : eClass.getEAllOperations()) {
+            if (name.equals(op.getName()) && op.getEParameters().isEmpty()) {
+                return Optional.of(op);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Adds an element to a container's reference at the end of the list
+     * (or via {@link #addToContainerAt} for positional inserts).
      */
     @SuppressWarnings("unchecked")
     private void addToContainer(
@@ -1215,6 +2097,37 @@ public class EsmMutations {
     ) {
         if (ref.isMany()) {
             ((List<EObject>) container.eGet(ref)).add(element);
+        } else {
+            container.eSet(ref, element);
+        }
+    }
+
+    /**
+     * Adds an element to a container's reference at a specific index.
+     *
+     * <p>For many-valued containments, the element is inserted at
+     * {@code position} via {@code EList.add(int, E)}; existing siblings at
+     * {@code position} and beyond are shifted right by one. For single-valued
+     * containments, {@code position} is ignored and {@code eSet} is used.
+     *
+     * <p>Position pre-validation (mutual exclusion, single-valued guard,
+     * bounds checking) is the caller's responsibility — typically via
+     * {@link #resolvePosition}.
+     *
+     * @param container the parent EObject
+     * @param ref       the containment EReference
+     * @param element   the element to insert
+     * @param position  the 0-based insertion index for many-valued refs
+     */
+    @SuppressWarnings("unchecked")
+    private void addToContainerAt(
+        EObject container,
+        EReference ref,
+        EObject element,
+        int position
+    ) {
+        if (ref.isMany()) {
+            ((List<EObject>) container.eGet(ref)).add(position, element);
         } else {
             container.eSet(ref, element);
         }
