@@ -1,0 +1,5 @@
+# Derived artifact: regenerate with
+#   node extract-rules.js --esm-root <path-to-judo-meta-esm>
+# It is ~1.2M, depends on the judo-meta-esm checkout, and goes stale whenever that
+# repo changes. See README.md.
+rules.json

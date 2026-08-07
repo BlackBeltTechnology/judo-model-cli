@@ -417,6 +417,53 @@ heuristic that caught `[40]` would have missed these. Citation presence is not
 sufficient — the cited source must be read, and where a doc and an executable
 validator disagree, **the validator wins**.
 
+### [42] The rule layer is DERIVED from four sources, not hand-written
+
+**Trigger:** after `[40]`/`[41]` and a full Designer audit (~18 more wrong or
+unsupported rules), plus: *"the EVL would be good except EVL usually does not cover
+what the designer covers (non-existent button or options) — we need to collect both
+and take both findings without duplicates: what EVL gates and what designer allows."*
+
+**Problem:** every failure had the same shape — a claim checked against ONE source
+when the truth lived in another. Hand-curated prose cannot keep up: we documented
+~30 rules; the EVL alone has 240, and the Designer contributes hundreds more that
+EVL never expresses.
+
+**Decision:** generate the rule layer with `tools/extract-rules.js` from four
+sources, merged and deduped (full method in `tools/README.md`):
+
+| id | source | answers | catches |
+|---|---|---|---|
+| **A** | Designer (`esm.odesign` panels/options/pickers, New> menu) | *what can I even express?* | absent buttons/options/pickers |
+| **G** | EVL (`constraint`=ERROR/MUST, `critique`=WARNING/OPT) | *what fails validation?* | constructible but rejected |
+| **E** | ecore (`lowerBound`, `defaultValueLiteral`) | *what must be set?* | mandatory features |
+| **F** | EsmUtils factories | *what is already done?* | auto-created ⇒ suppress next-step |
+
+**The asymmetry that makes A mandatory:** the CLI **bypasses the Designer**, so an
+*A-only* rule (Designer won't offer it, EVL silent) is one where **the CLI is the
+only guardrail** — exactly the class that produced `[41]`. An EVL-only extraction
+would have missed it entirely.
+
+**Dedup:** rules key on `(type, subject)`, with the EVL subject recovered by parsing
+the `check` expression. A rule attested by both Designer and EVL is ONE rule with
+TWO citations. Classes: `A^G` (unafforded AND gated) · `A-only` (CLI sole guardrail)
+· `G-only` · `E` · `F`.
+
+**Validation:** the extractor reproduces all three known bugs — `[41]` falls out as
+RelationKind-per-panel (entity: ASSOCIATION/COMPOSITION; TO: AGGREGATION/ASSOCIATION)
+with no prose input; `[40]` appears under F; the `lower=0` rule emits as OPT/WARNING.
+Seven bring-up defects were found and fixed (see `tools/README.md`), including an
+`enumOption` undercount 18→147 that revealed conditional option sets such as
+`OperationType::ABSTRACT` being offered **only when `model.advanced`**.
+
+**Honesty note:** the `A-only` count (304) is mostly `panelField`/`candidateFilter`
+**inventory** (the `--schema`/`--candidates` surface), NOT prohibitions. Genuine
+"Designer refuses and EVL is silent" prohibitions are a few dozen. Do not quote 304
+as a guardrail count — an earlier draft of this analysis did, and it was wrong.
+
+**Status:** the tool and `rules.json` land now; regenerating the catalog's MUST/OPT
+layer from `rules.json` is the next step, not yet done.
+
 ---
 
 ### Supersession summary
@@ -433,4 +480,5 @@ validator disagree, **the validator wins**.
 | blunt “flatten everything / avoid nesting” `[34]` | case split: structural=flat; UI tree=shallow one-shot discriminated `[37]` | "can't show the full form upfront" |
 | one-shot nested `widgets:[…]` UI wizard `[37]` | **uniform flat-per-element + tree containment** (mirror the Designer); bulk via `fill`/`apply` `[38]` | "I don't understand why we'd need this" + Designer uses a flat panel, never nested editing |
 | EntityType MUST "create a mapped TO (entities not UI-exposed)" | **OPT scoped projection** — an entity is already a self-mapped default TO `[40]` | "create creates a default TO for an entity" + verified `EntityType:TransferObjectType` (esm.ecore:140) and `mapping.target=self` (EsmUtils:3328) |
+| hand-written prose rule layer (~30 rules, doc-sourced) | **derived** layer from Designer+EVL+ecore+factories, merged/deduped `[42]` | 3 rules proven wrong + ~18 more found by audit; "EVL does not cover what the designer covers — collect both without duplicates" |
 | "entity relation never ASSOCIATION" + "two-way asymmetric AGGREGATION/ASSOCIATION, ≥1 end lower=0 (MUST)" | **layer decides the kind** — entity: ASSOCIATION\|COMPOSITION, TO: ASSOCIATION\|AGGREGATION; two-way = **entity layer only**; `lower=0` is a **critique/OPT** `[41]` | "isn't it AGGREGATION? what does the designer say?" → "only Entity layer has two-way relation! TO has aggregation only! Take designer as authoritative" |
