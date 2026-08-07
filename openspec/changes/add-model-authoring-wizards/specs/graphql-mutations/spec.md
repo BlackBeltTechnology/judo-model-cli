@@ -1000,9 +1000,23 @@ Each rule below is grounded in `agent-docs`:
   input TO needs a `form` / output TO needs a `view` (MANDATORY) — *ui-authoring-guide §5, advanced-modeling-patterns §5*;
 - enumeration members SHALL have ordinals assigned before the first schema apply
   (MANDATORY) — *advanced-modeling-patterns §5*;
-- a two-way relation SHALL be asymmetric (owner-collection AGGREGATION, child
-  ASSOCIATION) with at least one end `lower=0`; entity relations SHALL NOT be
-  ASSOCIATION (MANDATORY) — *advanced-modeling-patterns §5*;
+- two-way relations SHALL exist on the **entity layer only**: a
+  `TransferObjectType` SHALL NOT hold a `TwoWayRelationMember` (TO relations are
+  always one-way). A two-way relation SHALL have `memberType=STORED`, SHALL NOT be
+  `COMPOSITION` on either end, and when one end is `AGGREGATION` its partner SHALL
+  be `ASSOCIATION` (MANDATORY) — *Designer entity panel; twoWayRelationMember.evl*;
+  having at least one end with `lower=0` is a **critique/warning**, therefore
+  OPTIONAL, and SHALL NOT gate completion — *twoWayRelationMember.evl (critique)*;
+- `relationKind` SHALL be determined by the **layer** (the Designer is
+  authoritative): an `EntityType` relation SHALL be `ASSOCIATION` or
+  `COMPOSITION`; a `TransferObjectType` relation SHALL be `ASSOCIATION` or
+  `AGGREGATION`. **`COMPOSITION` SHALL be entity-only and `AGGREGATION` SHALL be
+  TO-only** — they are the same owning role per layer, so binding a TO relation to
+  an entity relation SHALL project `COMPOSITION`→`AGGREGATION` and
+  `ASSOCIATION`→`ASSOCIATION` (MANDATORY) — *esm.odesign:17632, 18917, 3008-3023*.
+  A `TRANSIENT` TO relation SHALL be `AGGREGATION` — *oneWayRelationMember.evl*.
+  The system SHALL NOT emit a rule forbidding `ASSOCIATION` on an entity relation,
+  nor offer `AGGREGATION` for one;
 - a `RelationColumn` on a top-level `TransferObjectTable` SHALL be flagged
   FORBIDDEN (codegen defect) — *ui-authoring-guide §14*;
 - a `managed` ActorType SHALL require a mapped principal TO with ≥1 `Claim`
@@ -1029,6 +1043,25 @@ Each rule below is grounded in `agent-docs`:
 
 - **GIVEN** an Access with `upper=-1` to a TO whose table has no columns
 - **THEN** "add ≥1 column to the target table" is marked `mandatory` with the accesspoint citation
+
+#### Scenario: relationKind candidates are filtered by layer
+
+- **WHEN** the agent runs `--candidates relationKind` on an `EntityType` relation
+- **THEN** only `ASSOCIATION` and `COMPOSITION` are offered (never `AGGREGATION`)
+- **AND** on a `TransferObjectType` relation only `ASSOCIATION` and `AGGREGATION` are offered (never `COMPOSITION`)
+
+#### Scenario: A two-way relation is rejected on a TransferObjectType
+
+- **WHEN** the agent attempts to add a two-way relation to a `TransferObjectType`
+- **THEN** it fails with an actionable error stating two-way relations are entity-layer only
+- **AND** the fix suggests a one-way relation instead
+
+#### Scenario: lower=0 on a two-way relation is optional, not mandatory
+
+- **GIVEN** a two-way relation with no end at `lower=0`
+- **WHEN** the next-step block is emitted
+- **THEN** the `lower=0` hint is `optional` (it is an EVL critique), not `mandatory`
+- **AND** it does not gate completion
 
 #### Scenario: A fresh entity has no open mandatory steps
 

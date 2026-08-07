@@ -360,6 +360,63 @@ invariant + scenario.
 actor-facing pages (they isolate the domain entity from per-actor CRUD/filters) —
 but that is guidance, not a completion gate.
 
+### [41] relationKind is decided by the LAYER; two-way is entity-only (Designer authoritative)
+
+**Trigger:** "the OneWayRelation has a rule to never use ASSOCIATION, isn't it
+AGGREGATION? what does the designer say?"
+
+**The retired rules** (both cited *advanced-modeling-patterns §5*):
+- "entity relation never ASSOCIATION (AGGREGATION/COMPOSITION only)"
+- "two-way asymmetric (owner-collection AGGREGATION / child ASSOCIATION), ≥1 end `lower=0`"
+
+**Authority: the Designer** (user ruling: “only the Entity layer has two-way
+relations, TO has aggregation only, take Designer as authoritative”). EVL is kept
+as a cross-check; the agent-docs prose is superseded where it disagrees.
+
+**The model — the LAYER decides the kind:**
+
+| layer | plain reference | owning / containment | two-way |
+|---|---|---|---|
+| **EntityType** | `ASSOCIATION` (ecore default) | **`COMPOSITION`** | **yes — entity-only** |
+| **TransferObjectType** | `ASSOCIATION` | **`AGGREGATION`** | **never** |
+
+`COMPOSITION` is **entity-only**; `AGGREGATION` is **TO-only**. They are the same
+“owning” role on their respective layers, which is why binding projects
+`COMPOSITION`→`AGGREGATION` and `ASSOCIATION`→`ASSOCIATION`
+(`createRelationBinding`, esm.odesign:3008-3023).
+
+Designer controls confirm the split: entity relations get a **Composition**
+checkbox toggling `COMPOSITION⇄ASSOCIATION` (esm.odesign:17632); TO relations get
+an **Aggregation** checkbox toggling `AGGREGATION⇄ASSOCIATION` (esm.odesign:18917).
+AGGREGATION is never offered on an entity relation, COMPOSITION never on a TO one.
+
+**Two-way is entity-layer only** — a TO never holds a `TwoWayRelationMember`; TO
+relations are always one-way (`TwoWayRelationContainerIsEntityType`). Two-way must
+be `STORED`, never `COMPOSITION` either end, and `AGGREGATION` on one end forces
+`ASSOCIATION` on the partner. `createTwoWayRelation` (EsmUtils:3479) sets no kind,
+so both ends start at the ecore default `ASSOCIATION` (esm.ecore:271).
+
+**Two distinct errors were found:**
+1. **Layers inverted.** The retired rule put `AGGREGATION` on the entity layer and
+   banned `ASSOCIATION` there. In fact `AGGREGATION` is the **TO-layer** kind and is
+   never offered on an entity relation, while `ASSOCIATION` is the entity default.
+2. **Severity overstated.** “≥1 end `lower=0`” is an EVL **critique** (warning),
+   not a constraint — so it is OPT and must not gate completion. We had it as MUST.
+
+**Doc conflict (superseded).** `advanced-modeling-patterns.md:194-202` asserts both
+retired rules, including “on an entity every unidirectional relation must be
+`AGGREGATION` or `COMPOSITION`; `ASSOCIATION` is reserved for TO-to-TO relations.”
+That inverts the layer model and no EVL constraint implements it. The doc's quoted
+EVL messages are real but describe the *pairing* constraints
+(`AggregationOnBothSidesAreNotAllowed`, `TwoWayRelationIsNotComposition`) — they
+forbid AGGREGATION+AGGREGATION and COMPOSITION; they do **not** mandate an
+AGGREGATION owner. Designer authoritative; doc correction to be raised upstream.
+
+**Method note.** Both bad rules *had* citations, so the "empty source column"
+heuristic that caught `[40]` would have missed these. Citation presence is not
+sufficient — the cited source must be read, and where a doc and an executable
+validator disagree, **the validator wins**.
+
 ---
 
 ### Supersession summary
@@ -376,3 +433,4 @@ but that is guidance, not a completion gate.
 | blunt “flatten everything / avoid nesting” `[34]` | case split: structural=flat; UI tree=shallow one-shot discriminated `[37]` | "can't show the full form upfront" |
 | one-shot nested `widgets:[…]` UI wizard `[37]` | **uniform flat-per-element + tree containment** (mirror the Designer); bulk via `fill`/`apply` `[38]` | "I don't understand why we'd need this" + Designer uses a flat panel, never nested editing |
 | EntityType MUST "create a mapped TO (entities not UI-exposed)" | **OPT scoped projection** — an entity is already a self-mapped default TO `[40]` | "create creates a default TO for an entity" + verified `EntityType:TransferObjectType` (esm.ecore:140) and `mapping.target=self` (EsmUtils:3328) |
+| "entity relation never ASSOCIATION" + "two-way asymmetric AGGREGATION/ASSOCIATION, ≥1 end lower=0 (MUST)" | **layer decides the kind** — entity: ASSOCIATION\|COMPOSITION, TO: ASSOCIATION\|AGGREGATION; two-way = **entity layer only**; `lower=0` is a **critique/OPT** `[41]` | "isn't it AGGREGATION? what does the designer say?" → "only Entity layer has two-way relation! TO has aggregation only! Take designer as authoritative" |

@@ -126,7 +126,7 @@
 - [ ] Design ref: `mock/suggestions.html` (format candidates + recommendation).
 
 ## Slice 7b — semantic next-rules (domain conventions, grounded + cited)
-- [ ] Grounded catalog (each rule cites agent-docs): mapped-TO-via-Access needs view+form+table; Access upper=-1→table≥1col, upper=1→view/form; Access needs paired MenuItemAccess or API-only; mapped op binding=name + input TO→form/output TO→view; enum ordinals before apply; two-way asymmetric + one end lower=0; entity never ASSOCIATION; RelationColumn on top-level table FORBIDDEN; managed actor→mapped principal+≥1 Claim.
+- [ ] Grounded catalog (each rule cites agent-docs): mapped-TO-via-Access needs view+form+table; Access upper=-1→table≥1col, upper=1→view/form; Access needs paired MenuItemAccess or API-only; mapped op binding=name + input TO→form/output TO→view; enum ordinals before apply; two-way = ENTITY LAYER ONLY (never on a TO) + STORED, never COMPOSITION, AGGREGATION forces partner ASSOCIATION (one end lower=0 is a critique/warning only); relationKind by LAYER: entity->ASSOCIATION|COMPOSITION, TO->ASSOCIATION|AGGREGATION (COMPOSITION entity-only, AGGREGATION TO-only, binding projects COMPOSITION->AGGREGATION); RelationColumn on top-level table FORBIDDEN; managed actor→mapped principal+≥1 Claim.
 - [ ] Emit conditionally on element state (not blanket); mark distinct from structural verbs; carry cardinality + citation.
 - [ ] `WHEN predicate THEN advice (+WHY +source)` rule engine, separate from structural verbs, marked with SEM.
 - [ ] Seed catalog from design §2i (S1–S9), each with a doc citation.

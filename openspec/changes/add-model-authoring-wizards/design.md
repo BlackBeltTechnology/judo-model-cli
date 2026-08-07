@@ -905,8 +905,9 @@ deliverable. Rules are added ONLY with a doc citation.
 | Access (any) | MUST | pair a MenuItemAccess or it's API-only | accesspoint pairing |
 | mapped operation | MUST | binding = op name string; input TO→form, output TO→view | ui-authoring §5 |
 | enum members | MUST | assign ordinals before first schema apply | patterns §5 |
-| two-way relation | MUST | asymmetric (AGGREGATION owner / ASSOCIATION child), one end lower=0 | patterns §5 |
-| entity relation | MUST | never ASSOCIATION (AGGREGATION/COMPOSITION only) | patterns §5 |
+| two-way relation | MUST | **entity layer ONLY** (a TO never holds one); STORED; never COMPOSITION either end; AGGREGATION on one end forces ASSOCIATION on the partner | Designer entity panel; twoWayRelationMember.evl |
+| two-way relation | OPT | ≥1 end `lower=0` — a **critique** (warning), not an error | twoWayRelationMember.evl:critique |
+| relation kind | MUST | **layer decides**: entity → ASSOCIATION \| **COMPOSITION**; TO → ASSOCIATION \| **AGGREGATION**. COMPOSITION entity-only, AGGREGATION TO-only; binding projects COMPOSITION→AGGREGATION | esm.odesign:17632, 18917, 3008-3023 |
 | RelationColumn on top-level table | FORBIDDEN | FORBIDDEN (codegen defect) | ui-authoring §14 |
 
 ### Format rules (token-lean, never over-guide)

@@ -174,8 +174,8 @@ ESM ui:Group                        ──────────▶  judo-meta
 | [Mapping](#mapping) | — (auto/nested) | — | — |
 | [Generalization](#generalization) | **never** a `create -t` target — auto from the `superTypes` field | — | — |
 | [DataMember](#datamember) | if `DERIVED` → write `getterExpression` (§JQL) | place as `DataField`/`DataColumn`/`DataFilter` · if `MAPPED` → `required` must match source | — |
-| [OneWayRelationMember](#onewayrelationmember) | entity relation **never** `ASSOCIATION` (AGGREGATION/COMPOSITION only) · if `rangeType=ANY` → range interceptor `_getRangeReference*` | place as `TabularReferenceField` | — |
-| [TwoWayRelationMember](#twowayrelationmember) | asymmetric (owner-collection AGGREGATION / child ASSOCIATION), ≥1 end `lower=0` · unmapped TO may hold **OneWay only** | — | — |
+| [OneWayRelationMember](#onewayrelationmember) | **the LAYER determines the kind** — entity: `ASSOCIATION` or **`COMPOSITION`**; TO: `ASSOCIATION` or **`AGGREGATION`**. `COMPOSITION` is **entity-only**, `AGGREGATION` is **TO-only** · `TRANSIENT` (TO) must be `AGGREGATION` · if `rangeType=ANY` → range interceptor `_getRangeReference*` | place as `TabularReferenceField` | — |
+| [TwoWayRelationMember](#twowayrelationmember) | **entity layer ONLY** (a TO never holds a two-way relation — TO relations are one-way) · `memberType` must be `STORED` · **never `COMPOSITION`** on either end · if one end is `AGGREGATION` → partner must be `ASSOCIATION` · partner links reciprocal + type-aligned | ≥1 end `lower=0` (a **critique/warning**, not an error) | — |
 | [StaticData](#staticdata) · [StaticNavigation](#staticnavigation) | — *(gap)* | — *(gap)* | — |
 | [EntitySequence](#entitysequence) · [NamespaceSequence](#namespacesequence) | — *(gap)* | — *(gap)* | — |
 | [InvariantConstraint](#invariantconstraint) | — *(gap)* | — *(gap)* | — |
@@ -229,7 +229,8 @@ These fire conditionally on element state, independent of the per-type rows abov
 | 3 | Access without a paired MenuItemAccess | flagged **API-only** (invisible in the UI) | accesspoint pairing rule |
 | 4 | mapped operation | `binding` = op name string; input TO needs a **form**, output TO a **view** | ui-authoring-guide §5; patterns §5 |
 | 5 | enum members without ordinals | **assign before first schema apply** | advanced-modeling-patterns §5 |
-| 6 | two-way relation | asymmetric (owner AGGREGATION / child ASSOCIATION), ≥1 end `lower=0`; entity relations never ASSOCIATION | advanced-modeling-patterns §5 |
+| 6 | two-way relation | **entity layer only** (never on a TO), `STORED`; never `COMPOSITION`; `AGGREGATION` on one end forces `ASSOCIATION` on the partner. ≥1 end `lower=0` is a **critique/warning**, not an error | Designer entity panel; `twoWayRelationMember.evl` |
+| 6b | relation kind by layer | **entity** → `ASSOCIATION` \| `COMPOSITION` (Composition checkbox) · **TO** → `ASSOCIATION` \| `AGGREGATION` (Aggregation checkbox). `COMPOSITION` entity-only; `AGGREGATION` TO-only; binding projects entity `COMPOSITION` → TO `AGGREGATION` | esm.odesign:17632, 18917, 3008-3023 |
 | 7 | `RelationColumn` on a top-level table | **FORBIDDEN** (codegen defect) | ui-authoring-guide §14 |
 | 8 | `managed` ActorType | mapped principal TO with **≥1 Claim** | accesspoint.md |
 | 9 | **EntityType created** | **SHALL NOT** emit a mandatory "project a TO" step — it is already self-mapped | esm.ecore:140; EsmUtils:3328 |
@@ -430,13 +431,51 @@ never a `create -t` target (Designer shows entity `SuperTypes` as a read-only li
   ```
 - **Model source**: ecore OneWayRelationMember(target R, relationKind, getterExpression:ReferenceExpression, rangeExpression:ReferenceExpression, rangeType, partner R). Creators **`createOneWayRelation` EsmUtils:3420**, **`createComplexQuery` EsmUtils:3457** (DERIVED query), **`createRelationBinding` EsmUtils:4887** (MAPPED). Designer DESIGNER:1001, target-type filter DESIGNER:1110 (entity→entity, TO→TO).
 - **Prints/generates**: nested object/array in DTO; to-many → `judo-cli -m $M create -t TabularReferenceField …`/`judo-cli -m $M create -t RelationColumn …` candidate.
-- **Next**: MUST entity relation never ASSOCIATION (AGGREGATION/COMPOSITION only); MUST if `rangeType=ANY` → range interceptor `_getRangeReference*` (§JQL); OPT place as `judo-cli -m $M create -t TabularReferenceField …`.
+- **Next**: MUST — **the layer determines the relationKind** (Designer is authoritative):
+
+  | layer | plain reference | owning / containment | Designer control |
+  |---|---|---|---|
+  | **EntityType** | `ASSOCIATION` (default) | **`COMPOSITION`** | **Composition** checkbox, `COMPOSITION⇄ASSOCIATION` (esm.odesign:17632) |
+  | **TransferObjectType** | `ASSOCIATION` | **`AGGREGATION`** | **Aggregation** checkbox, `AGGREGATION⇄ASSOCIATION` (esm.odesign:18917) |
+
+  **`COMPOSITION` is entity-only; `AGGREGATION` is TO-only.** They are the same
+  “owning” role on their respective layers — which is why binding a TO relation to an
+  entity relation projects `COMPOSITION` → `AGGREGATION` and `ASSOCIATION` →
+  `ASSOCIATION` (`createRelationBinding`, esm.odesign:3008-3023). The Designer never
+  offers AGGREGATION on an entity relation, nor COMPOSITION on a TO relation.
+
+  Layer-consistent `memberType` rules (EVL cross-check, `oneWayRelationMember.evl`):
+  `STORED` → entity container, must self-bind · `TRANSIENT` → TO container, **must be
+  `AGGREGATION`** (`AggregationIfTransient`) · `MAPPED` → TO container, not
+  `COMPOSITION`, `binding` set, container+target mapped · `DERIVED` → not
+  `COMPOSITION`, `lower=0`, `upper∈{1,-1}`, target mapped, non-empty getter.
+
+  MUST if `rangeType=ANY` → range interceptor `_getRangeReference*` (§JQL); OPT place as `judo-cli -m $M create -t TabularReferenceField …`.
 - **rackinspect**: DERIVED `Address.container` = `self!container(entities::Partner)`; MAPPED `Partner.billingAddress` rangeExpression `self.addresses!filter(a | a.active)` (rangeType DERIVED).
 
 ### TwoWayRelationMember {#twowayrelationmember}
 〔nested〕 bidirectional. `create`/`update` on the source; the **reverse side is auto-created**.
 - **Model source**: ecore TwoWayRelationMember(partner R, primary). Creator **`createTwoWayRelation` EsmUtils:3479** — auto-creates the reverse `TwoWayRelationMember` on target + `setPartner` both ways + `InheritedRelationFeatureReference` x2; sets `primary=true`, reverse `upper=1`, CRUD=false. Designer DESIGNER:1033.
-- **Next**: MUST asymmetric (owner-collection AGGREGATION / child ASSOCIATION), ≥1 end `lower=0`; MUST unmapped TO may only hold OneWay (TwoWay forbidden in unmapped TO).
+- **Next**: MUST — **two-way relations exist on the ENTITY LAYER ONLY.** A
+  TransferObjectType never holds a `TwoWayRelationMember`; TO relations are always
+  one-way (`TwoWayRelationContainerIsEntityType`). Further:
+  `memberType` **must be `STORED`** (`TwoWayRelationIsStored`); **never
+  `COMPOSITION`** on either end (`TwoWayRelationIsNotComposition`); if one end
+  `isAggregation()` its partner **must be** `ASSOCIATION`
+  (`AggregationOnBothSidesAreNotAllowed`); partner links must be reciprocal
+  (`ValidPartnerRelations`) and type-aligned (`ValidPartnerType`).
+  `createTwoWayRelation` (EsmUtils:3479) sets no `relationKind`, so both ends start
+  at the ecore default `ASSOCIATION` (esm.ecore:271).
+  OPT — ≥1 end with `lower=0` is a **critique** (warning), not a constraint
+  (`AtLeastOneReferenceOfBidirectionalAssociationHasZeroLowerBound`).
+  > **Doc conflict (superseded by the Designer).**
+  > `agent-docs/model/advanced-modeling-patterns.md:194-202` claims the owner end
+  > “must” be `AGGREGATION` with an `ASSOCIATION` child, and that “on an entity every
+  > unidirectional relation must be `AGGREGATION` or `COMPOSITION`; `ASSOCIATION` is
+  > reserved for TO-to-TO relations.” That inverts the layer model: **`AGGREGATION`
+  > is the TO-layer kind and is never offered on an entity relation**, while
+  > `COMPOSITION` is entity-only. No EVL constraint implements the doc's claim
+  > either. Designer is authoritative; the doc needs correcting upstream.
 - **docs**: `advanced-modeling-patterns.md §5`.
 
 ### StaticData {#staticdata} · StaticNavigation {#staticnavigation}
