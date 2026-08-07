@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JUDO CLI — Guided-Flow Suggestion Formats (mock)</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --border:#30363d; --fg:#c9d1d9; --dim:#8b949e;
+    --green:#3fb950; --blue:#58a6ff; --yellow:#d29922; --pink:#db61a2; --purple:#bc8cff;
+    --mono:"SF Mono",ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.55 var(--mono);padding:32px;max-width:1100px;margin:0 auto}
+  h1{font-size:22px;color:#fff;margin:0 0 4px}
+  h2{font-size:16px;color:var(--blue);margin:34px 0 8px;border-bottom:1px solid var(--border);padding-bottom:6px}
+  h3{font-size:13px;color:var(--purple);margin:18px 0 6px;letter-spacing:.02em;text-transform:uppercase}
+  p{color:var(--dim);max-width:80ch}
+  .sub{color:var(--dim);margin:0 0 18px}
+  .term{background:#010409;border:1px solid var(--border);border-radius:8px;padding:14px 16px;white-space:pre-wrap;overflow:auto;margin:8px 0}
+  .term .ok{color:var(--green)} .term .b{color:var(--blue)} .term .y{color:var(--yellow)}
+  .term .d{color:var(--dim)} .term .p{color:var(--pink)} .term .u{color:var(--purple)} .term .w{color:#fff}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px 16px;margin:14px 0}
+  .tag{display:inline-block;font-size:11px;border:1px solid var(--border);border-radius:20px;padding:1px 9px;margin-right:6px;color:var(--dim)}
+  .good{color:var(--green);border-color:#1f6f33} .bad{color:#f85149;border-color:#6e2420}
+  table{border-collapse:collapse;width:100%;margin:10px 0;font-size:13px}
+  th,td{border:1px solid var(--border);padding:6px 10px;text-align:left} th{color:var(--blue);background:#11161d}
+  td.n{color:var(--yellow);text-align:right}
+  button{font:inherit;background:#21262d;color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:3px 10px;cursor:pointer}
+  button:hover{border-color:var(--blue);color:var(--blue)}
+  .pick{background:#0f2a16;border-color:#1f6f33;color:var(--green)}
+  .hidden{display:none}
+  .rec{background:#0f2a16;border:1px solid #1f6f33;border-radius:10px;padding:16px 18px;margin:16px 0}
+  .rec h2{color:var(--green);border:0;margin-top:0}
+  code{background:#010409;border:1px solid var(--border);border-radius:4px;padding:0 5px;color:var(--yellow)}
+  .legend{font-size:12px;color:var(--dim);margin:2px 0 16px}
+</style>
+</head>
+<body>
+
+<h1>JUDO CLI — Guided-Flow Suggestion Formats</h1>
+<p class="sub">Mock / design exploration. Every mutation returns a result PLUS deterministic “what next?” hints,
+so an agent never gets lost. Toggle the switch, compare formats, see token cost. Nothing here is implemented.</p>
+
+<div class="card">
+  <h3>The switch</h3>
+  <div class="legend">Suggestions are opt-in noise control. Default: ON for a TTY/agent, OFF when piped.</div>
+  <div class="term"><span class="d"># force on / off / expand a single next-step</span>
+judo-cli create transferObject ... <span class="y">--next</span>            <span class="d"># append suggestion block</span>
+judo-cli create transferObject ... <span class="y">--no-next</span>         <span class="d"># silent (scripts)</span>
+judo-cli <span class="b">next</span> view <span class="u">App::svc::Person</span>          <span class="d"># expand ONE next step to a full, runnable template</span></div>
+</div>
+
+<h2>The problem (why naïve enumeration fails)</h2>
+<p>A TO with 8 attributes x {view,form,table} x {field,column,filter} = dozens of lines that all repeat the same frame.
+The frame is the invariant; only the slot varies. Best practice = <b>factor the frame out</b> + <b>progressive disclosure</b>.</p>
+<div class="term"><span class="bad">no DON'T</span> <span class="d">(frame repeated per attribute — combinatorial spam)</span>
+create view App::svc::Person { components:[ dataField{feature: App::svc::Person::age} ] }
+create view App::svc::Person { components:[ dataField{feature: App::svc::Person::name} ] }
+create view App::svc::Person { components:[ dataField{feature: App::svc::Person::email} ] }
+create form App::svc::Person { components:[ dataField{feature: App::svc::Person::age} ] }
+<span class="d">... xNxMxK</span></div>
+
+<h2>Format candidates</h2>
+
+<!-- A -->
+<div class="card">
+  <h3>A · Verb menu (Tier-1, ultra-minimal)</h3>
+  <span class="tag good">cheapest</span><span class="tag">always shown</span><span class="tag">~2 lines</span>
+  <div class="term"><span class="ok">ok created</span> <span class="u">App::svc::Person</span>
+<span class="b">next ></span> view · form · table · +attr · +op · +relation        <span class="d">expand:</span> <span class="y">judo-cli next &lt;verb&gt; App::svc::Person</span></div>
+  <p>Just the affordances. Zero per-attribute repetition. Agent picks a verb, then expands.</p>
+</div>
+
+<!-- B -->
+<div class="card">
+  <h3>B · Slot-factored template (frame once, candidates as a set)</h3>
+  <span class="tag good">DRY</span><span class="tag">copy-paste-ready</span>
+  <div class="term"><span class="ok">ok created</span> <span class="u">App::svc::Person</span>  <span class="d">(age:Numeric, name:String, email:String)</span>
+<span class="b">next ></span> create view App::svc::Person { components:[ dataField{feature:<span class="p">$A</span>} ] }
+        <span class="p">$A</span> ∈ age · name · email          <span class="d"># one frame, slot enumerated</span></div>
+  <p>The <code>$A</code> placeholder is the “never repeat the frame” trick: template shown once, fill-values listed once.</p>
+</div>
+
+<!-- C -->
+<div class="card">
+  <h3>C · Capability map (per-member verbs) <button onclick="toggle('c2')">toggle full</button></h3>
+  <span class="tag">deterministic</span><span class="tag">type→verbs</span>
+  <div class="term"><span class="ok">ok created</span> <span class="u">App::svc::Person</span>
+<span class="d">member            verbs</span>
+age   <span class="d">Numeric</span>     → field · column · filter
+email <span class="d">String</span>      → field · column · filter
+photo <span class="d">Binary</span>      → field
+deactivate <span class="d">op</span>     → opForm · button · rowAction
+address <span class="d">rel</span>       → reference · column · <span class="b">relocate-target</span>
+<span class="b">container verbs:</span> view form table | +attr +op +rel | sort</div>
+  <div id="c2" class="term hidden"><span class="d"># the verb set per member type is fixed (generated from containment rules + feature type):</span>
+String/Numeric/Date/Bool attr → dataField · dataColumn · dataFilter
+Binary/Enum attr              → dataField (+ dataColumn for Enum)
+relation (to-one)             → dataField(ref) · relationColumn · reference
+relation (to-many)            → tabularReferenceField · relationColumn
+operation                     → operationForm · actionButton · row/table/bulk action</div>
+  <p>Answers “what can I do with each thing it has?” — exactly your ask. Frame never repeats; verbs are tags.</p>
+</div>
+
+<!-- D -->
+<div class="card">
+  <h3>D · Two-tier: names + expand command <button onclick="toggle('d2')">expand “view”</button></h3>
+  <span class="tag good">progressive disclosure</span><span class="tag">agent-friendly</span>
+  <div class="term"><span class="ok">ok created</span> <span class="u">App::svc::Person</span>
+<span class="b">next:</span>
+  view    <span class="y">judo-cli next view  App::svc::Person</span>
+  form    <span class="y">judo-cli next form  App::svc::Person</span>
+  table   <span class="y">judo-cli next table App::svc::Person</span>
+  +attr   <span class="y">judo-cli next attr  App::svc::Person</span></div>
+  <div id="d2" class="term hidden"><span class="d">$ judo-cli next view App::svc::Person</span>
+create view App::svc::Person {
+  components: [
+    dataField{ feature: age }     <span class="d"># Numeric  → INPUT, formatValue?</span>
+    dataField{ feature: email }   <span class="d"># String   → INPUT</span>
+    dataField{ feature: name }    <span class="d"># String   → INPUT</span>
+  ]
+}  <span class="d"># edit & run — fields pre-listed from the TO's mappable features</span></div>
+  <p>Tier-1 is tiny; Tier-2 (on demand) is the fully-slotted, runnable template with type hints.</p>
+</div>
+
+<!-- E -->
+<div class="card">
+  <h3>E · Grammar / BNF hint (max compression)</h3>
+  <span class="tag">whole space in 4 lines</span><span class="tag bad">abstract</span>
+  <div class="term"><span class="ok">ok created</span> <span class="u">App::svc::Person</span>
+<span class="b">next :=</span> create (view|form|table) App::svc::Person { components:[ W* ] }
+<span class="b">W    :=</span> dataField{feature:(age|name|email)}
+      | reference{relation:(address|orders)}
+      | actionGroup{actions:[ opForm{operation:(deactivate)} ]}</div>
+  <p>Most token-efficient possible; encodes every legal next move. Risk: agents must parse the grammar.</p>
+</div>
+
+<!-- F -->
+<div class="card">
+  <h3>F · Compact JSON (machine lane) <button onclick="toggle('f2')">show</button></h3>
+  <span class="tag">structured</span><span class="tag">for tool-calling agents</span>
+  <div id="f2" class="term hidden">{<span class="ok">"ok"</span>:true,<span class="ok">"fqn"</span>:<span class="y">"App::svc::Person"</span>,
+ <span class="ok">"next"</span>:{
+   <span class="ok">"containers"</span>:[<span class="y">"view"</span>,<span class="y">"form"</span>,<span class="y">"table"</span>],
+   <span class="ok">"add"</span>:[<span class="y">"attr"</span>,<span class="y">"op"</span>,<span class="y">"rel"</span>],
+   <span class="ok">"members"</span>:{<span class="y">"age"</span>:[<span class="y">"field"</span>,<span class="y">"column"</span>,<span class="y">"filter"</span>],
+              <span class="y">"address"</span>:[<span class="y">"reference"</span>,<span class="y">"column"</span>]},
+   <span class="ok">"expand"</span>:<span class="y">"judo-cli next {verb} App::svc::Person"</span>}}</div>
+  <p>One canonical structure agents can branch on; humans use A–D rendered from the same data.</p>
+</div>
+
+<h2>★ Cardinality — mandatory · optional · path (the most important layer)</h2>
+<p>Domain conventions are the point: the agent must never miss a required JUDO step. Each next-step is tagged.
+<b>Mandatory</b> steps form a completion checklist; <b>path</b> steps are decision points; <b>optional</b> never nags.</p>
+<div class="term"><span class="ok">ok created</span> <span class="u">App::svc::Order::applyDiscount</span>  <span class="d">(operation, input: DiscountInput)</span>
+<span class="p">MUST mandatory</span> : DiscountInput has 0 attributes → add fields    <span class="d"># else empty input dialog</span>
+<span class="b">PICK path</span> <span class="d">(k-of-N)</span> : surface this operation as a widget — pick placement(s):
+      operationForm    <span class="d">on a view/form/group   → button + input dialog</span>
+      rowAction        <span class="d">on a table row         → per-row operation</span>
+      tableAction      <span class="d">on a table toolbar     → whole-table operation</span>
+      bulkAction       <span class="d">table multi-select     → TableOperation.isBulk=true</span>
+      actionGroupItem  <span class="d">inside an ActionGroup  → grouped button</span>
+      menuItem         <span class="d">in the actor menu      → MenuItemOperation</span>
+<span class="y">+ optional</span>  : confirmationType · icon · postCallAccessNavigation
+
+<span class="d">definition-of-done:</span> <span class="p">1 mandatory open</span> → element NOT done until DiscountInput has fields</div>
+<table>
+  <tr><th>marker</th><th>meaning</th><th>agent behavior</th></tr>
+  <tr><td><span class="p">MUST mandatory</span></td><td>model invalid OR JUDO convention violated without it</td><td>MUST act — gates "done"</td></tr>
+  <tr><td><span class="b">PICK path</span></td><td>choose 1-of-N (exclusive) or k-of-N (multi) destinations</td><td>MUST choose; any valid pick ok</td></tr>
+  <tr><td><span class="y">+ optional</span></td><td>enhancement</td><td>MAY skip — no nag</td></tr>
+</table>
+
+<h2>★★ Drift guard — minimal always-on, full spine on-demand (evidence-tuned)</h2>
+<p>Research cuts both ways: goal drift is real (the upfront plan decays at long horizons — arXiv 2505.02709, 2604.11978),
+BUT instruction density degrades performance (IFScale 2507.11538) and guidance interferes with task-solving (2601.22047).
+So we do NOT re-inject the full spine every turn. Always-on = one cheap line; the heavy view is on-demand.</p>
+<div class="term"><span class="d"># ALWAYS-ON (≈one line, ~10 tokens) — the only anti-drift tokens paid every turn</span>
+<span class="ok">ok created</span> <span class="u">App::svc::T2::T2_Form::submit</span>
+<span class="y">goal:</span> "Order view with a refund button"  <span class="p">open-mandatory:3</span>  <span class="y">judo-cli status</span>
+
+<span class="d"># ON-DEMAND — judo-cli status (only when the agent notices it's lost)</span>
+<span class="b">> path</span>   : Order_View → button(refund) → RefundInput → form → T2 → form  <span class="d"><- here</span>
+<span class="p">open-mandatory</span> (global, 3):
+      T2_Form           needs ≥1 field             <span class="y">judo-cli next attr App::svc::T2</span>
+      RefundInput.form  needs a submit button      <span class="y">judo-cli next operationForm App::svc::RefundInput</span>
+      Order_View        button(refund) not placed  <span class="y">judo-cli next operationForm App::svc::Order</span>
+<span class="u">return: return</span> : finish T2_Form → RefundInput.form → Order_View's button   <span class="d">WARN depth 5</span></div>
+<table>
+  <tr><th>tier</th><th>cost</th><th>what</th><th>why (evidence)</th></tr>
+  <tr><td>always-on</td><td class="n">~10 tok</td><td>goal label + open-MUST count + status pointer</td><td>counters drift (2505.02709) cheaply</td></tr>
+  <tr><td>on-demand <code>status</code></td><td class="n">0 until called</td><td>breadcrumb + return + depth + open-MUST list</td><td>avoids density penalty (IFScale)</td></tr>
+</table>
+<p>All derived (open-MUST = stateless scan; breadcrumb/return = walk ref edges) so it can't drift; the only stored bit is
+the goal label. Mirrors externalized-state best practice (2604.08224) — environment owns the tree — but pays the full
+re-injection only on request, not every turn.</p>
+
+<h2>Token economy (rough, for one TO with 8 attrs / 3 ops / 2 rels)</h2>
+<table>
+  <tr><th>Format</th><th>What it shows</th><th class="n">~tokens</th><th>verdict</th></tr>
+  <tr><td>no naïve enumeration</td><td>every verbxmember line</td><td class="n">~900</td><td><span class="bad">spam</span></td></tr>
+  <tr><td>A verb menu</td><td>affordances only</td><td class="n">~25</td><td><span class="good">always-on default</span></td></tr>
+  <tr><td>B slot-factored</td><td>frame + slot set</td><td class="n">~60</td><td><span class="good">great inline</span></td></tr>
+  <tr><td>C capability map</td><td>per-member verbs</td><td class="n">~120</td><td><span class="good">“what can I do?”</span></td></tr>
+  <tr><td>D two-tier</td><td>names; full on demand</td><td class="n">~40 → ~120</td><td><span class="good">best for agents</span></td></tr>
+  <tr><td>E grammar</td><td>whole space</td><td class="n">~70</td><td>compact, abstract</td></tr>
+  <tr><td>F JSON</td><td>structured</td><td class="n">~90</td><td>machine lane</td></tr>
+</table>
+
+<div class="rec">
+  <h2>★ Recommendation — the hybrid</h2>
+  <p style="color:#aef0bf">Combine three of the candidates into one coherent system. They share ONE deterministic data source
+  (containment rules + feature types), rendered at three zoom levels:</p>
+  <div class="term"><span class="d"># DEFAULT after any mutation (Tier-1 = Format A): tiny verb menu</span>
+<span class="ok">ok created</span> <span class="u">App::svc::Person</span>  <span class="d">(8 attrs, 3 ops, 2 rels)</span>
+<span class="b">next ></span> view · form · table · +attr · +op · +rel   <span class="d">·</span>  <span class="y">judo-cli next &lt;verb&gt; App::svc::Person</span>
+
+<span class="d"># ON DEMAND (Tier-2 = Format D + B): slot-factored, runnable, type-annotated</span>
+<span class="d">$</span> judo-cli <span class="b">next</span> view <span class="u">App::svc::Person</span>
+create view App::svc::Person { components:[ dataField{feature:<span class="p">$A</span>} ] }
+  <span class="p">$A</span> ∈ age<span class="d">:Num</span> · name<span class="d">:Str</span> · email<span class="d">:Str</span> · photo<span class="d">:Bin</span> · …
+
+<span class="d"># “WHAT CAN I DO WITH EACH MEMBER?” (Format C) via a flag</span>
+<span class="d">$</span> judo-cli <span class="b">next</span> --members <span class="u">App::svc::Person</span>
+age:Num → field column filter   ·   address:rel → reference column   ·   deactivate:op → opForm button</div>
+  <p style="color:#aef0bf;margin-bottom:0">Principles: <b>factor the frame</b> (slots, never repeat) · <b>progressive disclosure</b> (menu → expand) ·
+  <b>deterministic</b> (same element → same hints, cacheable & testable) · <b>copy-paste-ready</b> (Tier-2 lines run as-is) ·
+  <b>one data source, many renderers</b> (A/B/C/D/F are views of the same <code>next</code> object).</p>
+</div>
+
+<h2>The deterministic source (what makes this cheap to build)</h2>
+<p>Every hint is computed from two fixed tables — no heuristics, no LLM:</p>
+<table>
+  <tr><th>Input</th><th>Rule</th><th>Output verbs</th></tr>
+  <tr><td>element is a TO/Entity</td><td>containment rules</td><td>view, form, table, +attr, +op, +rel, sort</td></tr>
+  <tr><td>attr : String/Numeric/Date/Bool</td><td>feature type → widget</td><td>dataField, dataColumn, dataFilter</td></tr>
+  <tr><td>attr : Enum</td><td>feature type</td><td>dataField(combo/radio), dataColumn</td></tr>
+  <tr><td>attr : Binary</td><td>feature type</td><td>dataField (no column/filter)</td></tr>
+  <tr><td>relation to-one</td><td>cardinality</td><td>dataField(ref), relationColumn, reference</td></tr>
+  <tr><td>relation to-many</td><td>cardinality</td><td>tabularReferenceField, relationColumn</td></tr>
+  <tr><td>operation</td><td>kind</td><td>operationForm, actionButton, row/table/bulk action</td></tr>
+  <tr><td>any ordered child</td><td>list.isMany</td><td>move (reorder), relocate (cut+paste), delete</td></tr>
+</table>
+<p style="margin-bottom:40px">Because it’s a pure function of (element type, child types), suggestions are <b>generated</b>, stable, and unit-testable —
+the same engine powers <code>--next</code>, <code>next &lt;verb&gt;</code>, and <code>--schema</code>.</p>
+
+<script>
+function toggle(id){var e=document.getElementById(id);e.classList.toggle('hidden');}
+</script>
+</body>
+</html>
