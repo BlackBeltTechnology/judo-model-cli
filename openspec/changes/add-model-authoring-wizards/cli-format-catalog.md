@@ -128,6 +128,138 @@ ESM ui:Group                        ──────────▶  judo-meta
 
 ---
 
+## §0b · Cardinality index — every type's MUST / OPT / PICK at a glance
+
+> **Derived index, not the source of truth.** Every cell is a condensed restatement
+> of that type's `- **Next**:` line below; the per-type entry keeps the citations
+> (ecore / EsmUtils:N / DESIGNER:N / docs) and wins on any conflict. Keep both in
+> sync when a rule changes.
+>
+> `MUST` = mandatory (model invalid or a JUDO convention violated; **gates "done"**
+> via `open-mandatory`) · `OPT` = enhancement (never gates) · `PICK` = path, choose
+> 1-of-N or k-of-N. `— *(gap)*` = **no next-step defined yet** (see §0c).
+
+### 1 · namespace
+| Type | MUST | OPT | PICK |
+|---|---|---|---|
+| [Model](#model) | `create -t Package` **or** directly `create -t EntityType` / `create -t ActorType` | — | — |
+| [Package](#package) | — | `create -t` EntityType · TransferObjectType · EnumType · ActorType | — |
+| [Annotation](#annotation) | — | — *(gap)* | — |
+| [MimeType](#mimetype) | — | — *(gap)* | — |
+
+### 2 · type
+| Type | MUST | OPT | PICK |
+|---|---|---|---|
+| [StringType](#stringtype) | used by `DataField`/`DataColumn` | add `regExp` validation | — |
+| [NumericType](#numerictype) | — *(gap)* | — *(gap)* | — |
+| [BooleanType](#booleantype) | — *(gap)* | — *(gap)* | — |
+| [DateType](#datetype) · [TimeType](#timetype) · [TimestampType](#timestamptype) | — *(gap)* | — *(gap)* | — |
+| [BinaryType](#binarytype) | `mimeTypes` **not null** (EMF validation) | — | — |
+| [PasswordType](#passwordtype) · [XMLType](#xmltype) · [CustomType](#customtype) | — *(gap)* | — *(gap)* | — |
+| [EnumerationType](#enumerationtype) | **assign ordinals before first schema apply** (auto via `getNextOrdinal` when omitted) | used by `DataField` | — |
+| [EnumerationMember](#enumerationmember) | `ordinal` is `[1..1]` with no ecore default → must be set | — | — |
+
+### 3 · measure
+| Type | MUST | OPT | PICK |
+|---|---|---|---|
+| [Measure](#measure) | ≥1 `create -t Unit` | used by `create -t MeasuredType` | — |
+| [Unit](#unit) · [DurationUnit](#durationunit) | — *(gap)* | — *(gap)* | — |
+| [MeasuredType](#measuredtype) | — *(gap)* | — *(gap)* | — |
+
+### 4 · structure
+| Type | MUST | OPT | PICK |
+|---|---|---|---|
+| [EntityType](#entitytype) | **none** — an entity is ALREADY a self-mapped default TO (`EntityType:TransferObjectType` esm.ecore:140; `mapping.target=self` EsmUtils:3328) | `--add attribute` · `--add relation` · `--add operation` · `--set superTypes=` (auto Generalization) · `fill <entityFqn>` (self-mapped) · **scoped projection** `create -t TransferObjectType --set mapping.target=` | — |
+| [TransferObjectType](#transferobjecttype) | if reachable via Access → needs the **view+form+table triplet** | `create -t DataMember`/binding · `create -t Operation` | surface via `Access` + `MenuItemAccess` |
+| [Mapping](#mapping) | — (auto/nested) | — | — |
+| [Generalization](#generalization) | **never** a `create -t` target — auto from the `superTypes` field | — | — |
+| [DataMember](#datamember) | if `DERIVED` → write `getterExpression` (§JQL) | place as `DataField`/`DataColumn`/`DataFilter` · if `MAPPED` → `required` must match source | — |
+| [OneWayRelationMember](#onewayrelationmember) | entity relation **never** `ASSOCIATION` (AGGREGATION/COMPOSITION only) · if `rangeType=ANY` → range interceptor `_getRangeReference*` | place as `TabularReferenceField` | — |
+| [TwoWayRelationMember](#twowayrelationmember) | asymmetric (owner-collection AGGREGATION / child ASSOCIATION), ≥1 end `lower=0` · unmapped TO may hold **OneWay only** | — | — |
+| [StaticData](#staticdata) · [StaticNavigation](#staticnavigation) | — *(gap)* | — *(gap)* | — |
+| [EntitySequence](#entitysequence) · [NamespaceSequence](#namespacesequence) | — *(gap)* | — *(gap)* | — |
+| [InvariantConstraint](#invariantconstraint) | — *(gap)* | — *(gap)* | — |
+| [Inherited\*FeatureReference](#inherited) | **never hand-authored** (auto; CLI hides them) | — | — |
+
+### 5 · operation
+| Type | MUST | OPT | PICK |
+|---|---|---|---|
+| [Operation](#operation) | if `input.target` → input TO needs a **Form** + its DataFields · if `MAPPED` → `binding` = entity op **name string** · **handle each `fault`** (interceptor) | if `output.target` → `postCallAccessNavigation` to show result | **k-of-N placement**: `OperationForm` \| `TableOperation` (row/table/bulk) \| in an `ActionGroup` \| `MenuItemOperation` |
+| [Parameter](#parameter) | authored via the operation's `input`/`output`/`faults`, **not standalone** | — | — |
+| [InheritedOperationReference](#inheritedoperationreference) | auto — never hand-authored | — | — |
+
+### 6 · accesspoint
+| Type | MUST | OPT | PICK |
+|---|---|---|---|
+| [ActorType](#actortype) | if `managed` → **mapped principal TO** + ≥1 `Claim` | `create -t Access` per page | organize with `MenuItemGroup` |
+| [Access](#access) | list (`upper=-1`) → target table needs **≥1 DataColumn** · **pair a `MenuItemAccess`** (else API-only) | — | — |
+| [Claim](#claim) | for a `managed` actor: ≥1 Claim, `attribute` is a **MAPPED DataMember on the principal TO** | — | — |
+
+### 7 · ui
+| Type | MUST | OPT | PICK |
+|---|---|---|---|
+| [TransferObjectView](#transferobjectview) · [Form](#transferobjectform) · [Table](#transferobjecttable) | `fill <toFqn>` **or** add `DataField`/`DataColumn` · table needs **≥1 column** if reached by a list Access | `Group`/`TabBar` layout · view-level `OperationForm` | — |
+| [fill](#fill) | — (a command, not an element) | — | — |
+| [Group](#group) | **12-col grid**: Σ sibling `col` ≤ 12 | — | — |
+| [TabBar](#tabbar) · [Stepper](#stepper) | only `Group` children allowed as tabs | — | — |
+| [DataField](#datafield) | — | variant switch (`textWidget`/`enumWidget`/`booleanWidget`) · `hiddenBy`/`enabledBy`/`requiredBy` → boolean DataMember on the same TO | — |
+| [TextField](#textfield) | — | — *(gap)* | — |
+| [DataColumn](#datacolumn) | — *(gap)* | — *(gap)* | — |
+| [RelationColumn](#relationcolumn) | **FORBIDDEN on a top-level `TransferObjectTable`** (codegen defect) — only inside a `TabularReferenceField` | — | — |
+| [DataFilter](#datafilter) | — *(gap)* | — *(gap)* | — |
+| [TabularReferenceField](#tabularreferencefield) | `rowOperations` bind to ops on the **relation's TARGET TO** (not the page TO) | — | — |
+| [OperationForm](#operationform) | `operation` is the **string name** resolved on the owning TO | — | with input → **dialog** (input TO's Form) · without input → **plain button** |
+| [TableOperation](#tableoperation) | — *(gap)* | — *(gap)* | role: `rowAction` \| `tableAction` \| `bulkAction` |
+| [ActionGroup](#actiongroup) · [ActionButton](#actionbutton) | ActionGroup accepts **only** `ActionButton`/`OperationForm` | — | — |
+| [Divider](#divider) · [Icon](#icon) · [Placeholder](#placeholder) | — | — | — |
+| [MenuItemGroup](#menuitemgroup) | — *(gap)* | — *(gap)* | — |
+| [MenuItemAccess](#menuitemaccess) | **the bridge** that makes an Access visible in the UI | — | — |
+| [MenuItemOperation](#menuitemoperation) | — *(gap)* | — *(gap)* | — |
+| [ColumnReference](#columnreference) · [FilterReference](#filterreference) | auto — never hand-authored | — | — |
+
+### Cross-cutting: the 8 grounded semantic invariants (all MANDATORY, all cited)
+
+These fire conditionally on element state, independent of the per-type rows above
+(spec: *Grounded semantic next-rule catalog*):
+
+| # | WHEN | THEN (mandatory) | source |
+|---|---|---|---|
+| 1 | mapped TO reachable via Access | needs the **view+form+table** triplet | ui-authoring-guide §1/§2 |
+| 2 | Access `upper=-1` (list) / `upper=1` | target needs a **table with ≥1 column** / a **view or form** | accesspoint.md |
+| 3 | Access without a paired MenuItemAccess | flagged **API-only** (invisible in the UI) | accesspoint pairing rule |
+| 4 | mapped operation | `binding` = op name string; input TO needs a **form**, output TO a **view** | ui-authoring-guide §5; patterns §5 |
+| 5 | enum members without ordinals | **assign before first schema apply** | advanced-modeling-patterns §5 |
+| 6 | two-way relation | asymmetric (owner AGGREGATION / child ASSOCIATION), ≥1 end `lower=0`; entity relations never ASSOCIATION | advanced-modeling-patterns §5 |
+| 7 | `RelationColumn` on a top-level table | **FORBIDDEN** (codegen defect) | ui-authoring-guide §14 |
+| 8 | `managed` ActorType | mapped principal TO with **≥1 Claim** | accesspoint.md |
+| 9 | **EntityType created** | **SHALL NOT** emit a mandatory "project a TO" step — it is already self-mapped | esm.ecore:140; EsmUtils:3328 |
+
+### §0c · Known coverage gaps (types with no next-step defined)
+
+**21 of 66 types carry neither a MUST nor an OPT.** Split honestly:
+
+- **Legitimately terminal** (auto-created or pure leaf, nothing to suggest):
+  `Annotation`, `MimeType`, `Mapping`, `Inherited*` ×3, `Parameter`,
+  `InheritedOperationReference`, `ColumnReference`, `FilterReference`,
+  `Divider`, `Icon`, `Placeholder`, `TextField`.
+- **Real gaps to fill** (each has a mandatory ecore feature already recorded in its
+  *Model source* line, so a MUST is derivable):
+  `NumericType` (precision/scale; asymmetric with StringType which has both cells),
+  `BooleanType`, `DateType`/`TimeType`/`TimestampType`,
+  `PasswordType`/`XMLType`/`CustomType` (should at least mirror StringType's
+  "used by DataField/DataColumn"), `MeasuredType` (MUST `measure`+`unit`),
+  `Unit`/`DurationUnit` (MUST `rateDividend`/`rateDivisor`),
+  `InvariantConstraint` (MUST boolean `expression` — exactly parallel to
+  DataMember's DERIVED→`getterExpression`), `StaticData`/`StaticNavigation`
+  (MUST `getterExpression`), `EntitySequence`/`NamespaceSequence`,
+  `DataColumn`, `DataFilter`, `TableOperation`, `MenuItemGroup`,
+  `MenuItemOperation` (MUST an `operation` ref).
+
+> Filling these is a **content change requiring its own verification pass** against
+> ecore lowerBounds + EsmUtils, not an index edit — tracked separately.
+
+---
+
 # 1 · namespace
 
 ### Model {#model}
