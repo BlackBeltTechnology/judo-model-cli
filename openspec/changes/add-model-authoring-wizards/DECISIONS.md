@@ -329,6 +329,37 @@ as the *what*, and several decisions superseded earlier ones.
   (no full FQN — cuts the FQN-retyping caveat); (d) placeable features come from
   `show <container> --candidates feature` + inline `next:` enumeration + invalid->error.
 
+### [40] An entity is ALREADY a default mapped TO -> "project a TO" is OPT, not MUST
+
+**Trigger:** "allegedly create creates a default TO for an entity, we don't need a
+MUST after create to create those; it is OPT if the user wants another scoped TO
+that provides data from that entity."
+
+**Verified in code (the earlier claim was unfounded — its design-table row had an
+empty source column):**
+- `esm.ecore:140` — `EClass name="EntityType" eSuperTypes="#//structure/TransferObjectType"`.
+  An EntityType **IS** a TransferObjectType; it inherits `attributes`, `relations`,
+  `operations`, `mapping`, and the `view`/`form`/`table` containments.
+- `EsmUtils.createEntity:3319-3332` — creates a `Mapping` with `target = entity`
+  (self-mapping) on every entity.
+
+**Therefore** a freshly created entity is a complete, mapped, directly usable TO:
+it can be `fill`ed, given pages, and targeted by an `Access`. The old next-step
+"MUST create a TransferObjectType (entities aren't UI-exposed)" was **false** on
+both halves and wrongly gated completion.
+
+**Decision:** an EntityType emits **no mandatory** TO-projection step
+(`open-mandatory: 0` on a fresh entity). A separate TO is **OPT**, for a *scoped
+projection*: a `mapping.filter`, a member subset, per-actor scoping, or a distinct
+payload shape. `fill <entityFqn>` is also offered as OPT (it is self-mapped).
+Applied in `cli-format-catalog.md` (EntityType), `design.md` (semantic-rule table),
+`flows/build-table-page.md` (Phase 1 + a Phase 2 rationale note), and a new spec
+invariant + scenario.
+
+**Convention nuance kept:** service-scoped TOs remain the *recommended* shape for
+actor-facing pages (they isolate the domain entity from per-actor CRUD/filters) —
+but that is guidance, not a completion gate.
+
 ---
 
 ### Supersession summary
@@ -344,3 +375,4 @@ as the *what*, and several decisions superseded earlier ones.
 | `connect`/`disconnect` verb; GraphQL as agent escape hatch `[35]` | connections are typed **fields** (no verb); GraphQL is **engine-only**; input = filled per-type wizard / JSON form `[36]` | "connect is weird; isn't a JSON form better; why is GraphQL not working" |
 | blunt “flatten everything / avoid nesting” `[34]` | case split: structural=flat; UI tree=shallow one-shot discriminated `[37]` | "can't show the full form upfront" |
 | one-shot nested `widgets:[…]` UI wizard `[37]` | **uniform flat-per-element + tree containment** (mirror the Designer); bulk via `fill`/`apply` `[38]` | "I don't understand why we'd need this" + Designer uses a flat panel, never nested editing |
+| EntityType MUST "create a mapped TO (entities not UI-exposed)" | **OPT scoped projection** — an entity is already a self-mapped default TO `[40]` | "create creates a default TO for an entity" + verified `EntityType:TransferObjectType` (esm.ecore:140) and `mapping.target=self` (EsmUtils:3328) |

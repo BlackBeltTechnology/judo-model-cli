@@ -1006,7 +1006,13 @@ Each rule below is grounded in `agent-docs`:
 - a `RelationColumn` on a top-level `TransferObjectTable` SHALL be flagged
   FORBIDDEN (codegen defect) — *ui-authoring-guide §14*;
 - a `managed` ActorType SHALL require a mapped principal TO with ≥1 `Claim`
-  (MANDATORY) — *accesspoint.md*.
+  (MANDATORY) — *accesspoint.md*;
+- an `EntityType` SHALL NOT emit a mandatory "create a TransferObjectType" step. An
+  entity is ALREADY a default mapped TO (`EntityType eSuperTypes TransferObjectType`,
+  *esm.ecore:140*; `createEntity` sets `mapping.target=self`, *EsmUtils:3328*), so it
+  inherits members plus view/form/table and is directly fillable and Access-targetable.
+  A separate TO SHALL be offered as OPTIONAL, for a *scoped* projection only (a
+  `mapping.filter`, a member subset, per-actor scoping, or a distinct payload shape).
 
 #### Scenario: Mapped TO missing the page triplet is flagged incomplete
 
@@ -1023,6 +1029,13 @@ Each rule below is grounded in `agent-docs`:
 
 - **GIVEN** an Access with `upper=-1` to a TO whose table has no columns
 - **THEN** "add ≥1 column to the target table" is marked `mandatory` with the accesspoint citation
+
+#### Scenario: A fresh entity has no open mandatory steps
+
+- **WHEN** an `EntityType` is created
+- **THEN** no `mandatory` "project a TransferObjectType" step is emitted (it is already self-mapped)
+- **AND** `fill <entityFqn>` and a scoped `TransferObjectType` are both offered as `optional`
+- **AND** the element is reported with zero open mandatory steps
 
 #### Scenario: Enum members without ordinals block schema apply
 

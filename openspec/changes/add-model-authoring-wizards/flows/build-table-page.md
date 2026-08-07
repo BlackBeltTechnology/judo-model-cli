@@ -53,11 +53,12 @@ ok  goal set                       goal:"Partner list page with row + table acti
 ### Phase 1 — domain entity (returns guide every step)
 ```
 $ judo-cli -m $M create -t EntityType --ns app::entities -n Partner --set createable=true --set updateable=true
-ok  created  app::entities::Partner   (self-Mapping auto-created)
+ok  created  app::entities::Partner   (self-Mapping auto-created -> already a default mapped TO)
 next:
-  MUST  entities aren't UI-exposed; project a TO   judo-cli -m $M create -t TransferObjectType --ns app::svc -n Partner --set mapping.target=app::entities::Partner
   OPT   add attributes                             judo-cli -m $M update app::entities::Partner --add attribute --set name=<id> --set dataType=<String|Boolean|Integer|Email>
-goal:"Partner list page…"  open-mandatory:1
+  OPT   expose the entity itself (self-mapped)     judo-cli -m $M fill app::entities::Partner
+  OPT   scoped projection (filter/subset/actor)    judo-cli -m $M create -t TransferObjectType --ns app::svc -n Partner --set mapping.target=app::entities::Partner
+goal:"Partner list page…"  open-mandatory:0
 ```
 The `OPT` line already lists the dataType options inline, so no `--schema` needed:
 ```
@@ -69,6 +70,13 @@ ok  4 changes applied to app::entities::Partner
 ```
 
 ### Phase 2 — service TO (mapped) + pages auto-filled
+
+> Optional, not mandatory: the entity is already a self-mapped TO and could be
+> filled + exposed directly. We add a separate `app::svc::Partner` here because a
+> *service-scoped* projection is the convention for an actor-facing page — it can
+> carry its own `mapping.filter`, a member subset, and per-actor CRUD flags without
+> touching the domain entity.
+
 ```
 $ judo-cli -m $M create -t TransferObjectType --ns app::svc -n Partner --set mapping.target=app::entities::Partner --set pages=ALL
 ok  created  app::svc::Partner   (TransferObjectType, mapped)

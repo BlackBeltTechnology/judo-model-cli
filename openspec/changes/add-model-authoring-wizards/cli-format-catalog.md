@@ -231,8 +231,13 @@ ESM ui:Group                        ──────────▶  judo-meta
   ```
 - **Model source**: ecore EntityType:TransferObjectType (abstract:EBool, constraints[*]C, sequences[*]C; inherits attributes/relations/operations/mapping). Creator **`EsmUtils.createEntity(ns)` EsmUtils:3319**; Designer `Services.createEntity` DESIGNER:893. **query** `entitytypes{items{fqn abstract attributes{items{fqn}} }}`.
 - **Auto-applies** yes: self-`Mapping`(target=self) EsmUtils:3328; CRUD flags=false.
-- **Prints/generates**: DB table + ASM/PSM + SDK entity; NOT UI-exposed directly.
-- **Next**: MUST `judo-cli -m $M create -t TransferObjectType …` (entities aren't UI-exposed) · OPT `judo-cli -m $M update <entity> --add attribute …` · OPT `… --add relation …` · OPT `… --add operation …` · OPT inherit via `update <entity> --set superTypes=<entity fqn>` (auto-creates the Generalization).
+  > **An entity IS already a default mapped TO.** `EntityType eSuperTypes=TransferObjectType`
+  > (esm.ecore:140), and `createEntity` sets `mapping.target=self` (EsmUtils:3328). So a
+  > fresh entity inherits `attributes`/`relations`/`operations`/`view`/`form`/`table` and is
+  > directly usable as a TO (Access target, `fill`-able pages). A SEPARATE TO is therefore
+  > **never mandatory** — it is how you add a *narrowed/scoped projection*.
+- **Prints/generates**: DB table + ASM/PSM + SDK entity; **also directly exposable** (self-mapped TO) — its own view/form/table can be created and filled.
+- **Next**: OPT `judo-cli -m $M update <entity> --add attribute …` · OPT `… --add relation …` · OPT `… --add operation …` · OPT inherit via `update <entity> --set superTypes=<entity fqn>` (auto-creates the Generalization) · OPT expose the entity itself: `judo-cli -m $M fill <entityFqn>` (it is self-mapped) · OPT **scoped projection** — `judo-cli -m $M create -t TransferObjectType --ns app::svc -n <Name> --set mapping.target=<entityFqn>` when you need a *narrowed* view: a `mapping.filter`, a member subset, per-actor scoping, or a differently-shaped payload.
 - **rackinspect**: `entities::Partner`, `entities::User`.
 
 ### TransferObjectType (TO) {#transferobjecttype}

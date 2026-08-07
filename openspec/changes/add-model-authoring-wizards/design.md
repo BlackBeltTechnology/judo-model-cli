@@ -893,7 +893,7 @@ deliverable. Rules are added ONLY with a doc citation.
 | op WITHOUT input | PICK | it's a button; add input→dialog, or + confirmation | widgets.md:150 |
 | op has output | + | postCallAccessNavigation / autoOpen to show result | widgets.md |
 | op has faults | MUST | handle the fault (interceptor) | patterns:189 |
-| EntityType | MUST | create a mapped TO (entities not UI-exposed) | — |
+| EntityType | OPT | entity is ALREADY a self-mapped default TO (`EntityType:TransferObjectType` esm.ecore:140; `createEntity` sets `mapping.target=self` EsmUtils:3328) — a separate TO is only for a *scoped* projection (filter / member subset / per-actor scope) | esm.ecore:140, EsmUtils:3328 |
 | TO entity-facing | MUST | create view/form/table (op-only TO: OPT optional) | README:19 |
 | relation rangeType=ANY | MUST | range interceptor for auto `_getRangeReference*` op | interceptors:644 |
 | ActorType | MUST | set principal + claims | §2a |
