@@ -118,6 +118,10 @@ public class QueryCommand implements Callable<Integer> {
     )
     private Integer offset;
 
+    /** Accepted on every command for a uniform surface (Slice 5e); this output is already JSON. */
+    @Option(names = { "--json" }, description = "Output is JSON already (accepted for uniformity)")
+    private boolean json;
+
     @Override
     public Integer call() {
         try {
@@ -159,6 +163,13 @@ public class QueryCommand implements Callable<Integer> {
                 return 1;
             }
 
+            // Unknown type / field / operator: error + valid, exit 2 — never a GraphQL dump or [] (Slice 5e)
+            String rejected = checkQuery(schema.getSchema(), modelType);
+            if (rejected != null) {
+                spec.commandLine().getErr().println(rejected);
+                return 2;
+            }
+
             // Build and execute GraphQL query
             String graphqlQuery = buildGraphQLQuery(modelType, typeName);
             String result = schema.execute(graphqlQuery);
@@ -185,6 +196,71 @@ public class QueryCommand implements Callable<Integer> {
             LOG.debug("Stack trace:", e);
             return 1;
         }
+    }
+
+    /** Validates type, --select fields and --where field/operator against the live GraphQL schema. */
+    private String checkQuery(graphql.schema.GraphQLSchema gql, String modelType) {
+        var root = gql.getQueryType().getFieldDefinition(modelType);
+        if (root == null || !(graphql.schema.GraphQLTypeUtil.unwrapAll(root.getType())
+                instanceof graphql.schema.GraphQLObjectType modelQuery)) {
+            return null;
+        }
+        String fieldName = pluralize(typeName.toLowerCase());
+        var listField = modelQuery.getFieldDefinition(fieldName);
+        if (listField == null) {
+            List<String> types = modelQuery.getFieldDefinitions().stream()
+                .map(f -> graphql.schema.GraphQLTypeUtil.unwrapAll(f.getType()))
+                .filter(t -> t instanceof graphql.schema.GraphQLObjectType o && o.getFieldDefinition("items") != null)
+                .map(t -> ((graphql.schema.GraphQLObjectType) t).getFieldDefinition("items").getType())
+                .map(t -> graphql.schema.GraphQLTypeUtil.unwrapAll(t).getName())
+                .map(n -> n.replaceFirst("^" + modelType.toUpperCase() + "_", ""))
+                .sorted().distinct().toList();
+            return "error " + modelType + " type '" + typeName + "' does not exist\nvalid " + capped(types, 40);
+        }
+        var page = (graphql.schema.GraphQLObjectType) graphql.schema.GraphQLTypeUtil.unwrapAll(listField.getType());
+        var item = (graphql.schema.GraphQLObjectType) graphql.schema.GraphQLTypeUtil.unwrapAll(
+            page.getFieldDefinition("items").getType());
+        List<String> fields = item.getFieldDefinitions().stream().map(f -> f.getName()).sorted().toList();
+        if (selectFields != null) {
+            for (String s : selectFields) {
+                if (item.getFieldDefinition(s) == null) {
+                    return "error --select " + s + ": not a field of " + typeName + "\nvalid " + capped(fields, 60);
+                }
+            }
+        }
+        var whereArg = listField.getArgument("where");
+        if (whereConditions != null && whereArg != null
+                && graphql.schema.GraphQLTypeUtil.unwrapAll(whereArg.getType()) instanceof graphql.schema.GraphQLInputObjectType where) {
+            List<String> filterable = where.getFieldDefinitions().stream().map(f -> f.getName()).sorted().toList();
+            for (String key : whereConditions.keySet()) {
+                String field = key;
+                int dot = key.lastIndexOf('.');
+                if (dot > 0) {
+                    String op = key.substring(dot + 1);
+                    if (!FILTER_OPERATORS.contains(op)) {
+                        return "error --where " + key + ": unknown operator '" + op + "'\nvalid "
+                            + String.join(" \u00b7 ", new java.util.TreeSet<>(FILTER_OPERATORS));
+                    }
+                    field = key.substring(0, dot);
+                }
+                if (where.getFieldDefinition(field) == null) {
+                    return "error --where " + field + ": not a filterable field of " + typeName + "\nvalid "
+                        + capped(filterable, 60);
+                }
+                var ops = graphql.schema.GraphQLTypeUtil.unwrapAll(where.getFieldDefinition(field).getType());
+                String op = dot > 0 ? key.substring(dot + 1) : "eq";
+                if (ops instanceof graphql.schema.GraphQLInputObjectType opType && opType.getFieldDefinition(op) == null) {
+                    return "error --where " + key + ": operator '" + op + "' does not apply to " + field + "\nvalid "
+                        + capped(opType.getFieldDefinitions().stream().map(f -> f.getName()).sorted().toList(), 20);
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String capped(List<String> values, int cap) {
+        String head = String.join(" \u00b7 ", values.subList(0, Math.min(cap, values.size())));
+        return values.size() > cap ? head + " \u00b7 +" + (values.size() - cap) + " more" : head;
     }
 
     /**

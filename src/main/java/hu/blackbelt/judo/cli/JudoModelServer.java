@@ -12,6 +12,7 @@ import hu.blackbelt.judo.cli.graphql.ModelSchemaRegistry;
 import hu.blackbelt.judo.cli.graphql.ModelTransformationTracer;
 import hu.blackbelt.judo.cli.server.DerivedModelWatcher;
 import hu.blackbelt.judo.cli.server.FileWatcher;
+import hu.blackbelt.judo.cli.mutation.EsmTransaction;
 import hu.blackbelt.judo.cli.server.PersistenceThread;
 import hu.blackbelt.judo.cli.server.ServerManager;
 import hu.blackbelt.judo.cli.util.SessionMetadata;
@@ -89,7 +90,7 @@ import picocli.CommandLine.ScopeType;
 @Command(
     name = "judo",
     mixinStandardHelpOptions = true,
-    version = "1.1.0",
+    versionProvider = hu.blackbelt.judo.cli.util.ManifestVersion.class,
     description = "JUDO Model CLI - unified interface for model operations",
     subcommands = {
         QueryCommand.class,
@@ -98,8 +99,10 @@ import picocli.CommandLine.ScopeType;
         UpdateCommand.class,
         DeleteCommand.class,
         MoveCommand.class,
-        MoveUpCommand.class,
-        MoveDownCommand.class,
+        RelocateCommand.class,
+        FillCommand.class,
+        hu.blackbelt.judo.cli.commands.SplitCommand.class,
+        hu.blackbelt.judo.cli.commands.StatusCommand.class,
         SaveCommand.class,
         DiscardCommand.class,
         ValidateCommand.class,
@@ -224,6 +227,7 @@ public class JudoModelServer implements Callable<Integer> {
         new ModelSchemaRegistry();
     private final ReentrantLock modelLock = new ReentrantLock();
     private EsmModel loadedEsmModel;
+    private EsmTransaction esmTransaction;
     private ResourceSet resourceSet;
     private CrossModelSchema crossModelSchema;
     private final AtomicBoolean schemaExported = new AtomicBoolean(false);
@@ -349,6 +353,32 @@ public class JudoModelServer implements Callable<Integer> {
         }
 
         return 0;
+    }
+
+    /** Thrown when the .dirty overlay was made on a different model file (field report 0001). */
+    public static final class StaleOverlayException extends RuntimeException {
+        final Path modelPath;
+
+        StaleOverlayException(String message, Path modelPath) {
+            super(message);
+            this.modelPath = modelPath;
+        }
+    }
+
+    private static StaleOverlayException staleOverlay(Throwable t) {
+        for (Throwable c = t; c != null; c = c.getCause() == c ? null : c.getCause()) {
+            if (c instanceof StaleOverlayException s) return s;
+        }
+        return null;
+    }
+
+    /** discard and server management stay usable so the user can recover. */
+    private static boolean allowedOnStaleOverlay(String[] args) {
+        for (String a : args) {
+            if (a.startsWith("-")) continue;
+            return "discard".equals(a) || "server".equals(a);
+        }
+        return false;
     }
 
     /**
@@ -480,7 +510,14 @@ public class JudoModelServer implements Callable<Integer> {
                 }
 
                 // Check if model loading failed
-                if (modelLoadError != null) {
+                StaleOverlayException stale = staleOverlay(modelLoadError);
+                if (stale != null && !allowedOnStaleOverlay(args)) {
+                    writer.println("error " + stale.getMessage());
+                    writer.println("fix judo-cli -m " + stale.modelPath + " discard --force   # drop the unsaved edits");
+                    writer.println("fix restore the model file the edits were made on, then save (save-and-rebase)");
+                    return 2;
+                }
+                if (stale == null && modelLoadError != null) {
                     LOG.error("Models failed to load: {}", modelLoadError.getMessage());
                     return 1;
                 }
@@ -670,6 +707,11 @@ public class JudoModelServer implements Callable<Integer> {
         Path dirtyPath = PersistenceThread.computeDirtyFilePath(modelPath);
         Path loadPath = modelPath;
         if (Files.exists(dirtyPath)) {
+            String stale = PersistenceThread.checkOverlayBase(modelPath);
+            if (stale != null) {
+                // Never apply edits to a different base (field report 0001).
+                throw new StaleOverlayException(stale, modelPath);
+            }
             LOG.info("Found dirty file - recovering from: {}", dirtyPath);
             loadPath = dirtyPath;
         }
@@ -682,6 +724,10 @@ public class JudoModelServer implements Callable<Integer> {
 
         // Create GraphQL schema
         crossModelSchema = new CrossModelSchema(modelSchemaRegistry);
+        crossModelSchema.setTransactionSupport(this::getEsmTransaction, () -> {
+            markDirty();
+            hu.blackbelt.judo.meta.esm.cli.EsmFqnResolverImpl.invalidateCurrentCache();
+        });
 
         // Set up transformation tracer
         setupTracer();
@@ -844,6 +890,23 @@ public class JudoModelServer implements Callable<Integer> {
             resourceSet = loadedEsmModel.getResourceSet();
             esmSchema.setSharedModel(loadedEsmModel);
             modelSchemaRegistry.bind("esm", resourceSet);
+            // Every ESM mutation runs as an EsmEditingSession step (DECISIONS [51]).
+            if (esmTransaction != null) {
+                esmTransaction.dispose();
+            }
+            esmTransaction = EsmTransaction.open(loadedEsmModel);
+            esmTransaction.setFqn(o -> esmSchema.getFqn(o).orElseGet(() -> "id:" + o.eResource().getURIFragment(o)));
+            // Intent of edits recovered from an overlay goes into the next commit message.
+            if (path.getFileName().toString().endsWith(PersistenceThread.DIRTY_FILE_SUFFIX)) {
+                esmTransaction.recoverComments(PersistenceThread.readIntent(modelPath));
+            }
+            // The persistence thread must track the current ResourceSet (field report #2).
+            if (persistenceThread != null) {
+                persistenceThread.stop();
+                persistenceThread = new PersistenceThread(resourceSet, modelPath, modelLock);
+                persistenceThread.setIntentSupplier(() -> esmTransaction.allComments());
+                persistenceThread.start();
+            }
         } catch (Exception e) {
             LOG.error("Failed to load ESM model: {}", e.getMessage());
             throw new RuntimeException("Failed to load ESM model", e);
@@ -1111,6 +1174,7 @@ public class JudoModelServer implements Callable<Integer> {
             .port(actualPort)
             .pid(pid)
             .timestamp(System.currentTimeMillis())
+            .jar(hu.blackbelt.judo.cli.util.ManifestVersion.jarIdentity())
             .build();
 
         ServerManager.writeSession(modelPath, metadata);
@@ -1161,6 +1225,7 @@ public class JudoModelServer implements Callable<Integer> {
                 modelPath,
                 modelLock
             );
+            persistenceThread.setIntentSupplier(() -> esmTransaction == null ? List.of() : esmTransaction.allComments());
             persistenceThread.start();
         }
     }
@@ -1230,6 +1295,11 @@ public class JudoModelServer implements Callable<Integer> {
 
     public EsmModel getLoadedEsmModel() {
         return loadedEsmModel;
+    }
+
+    /** The editing session of the loaded ESM model; every mutation step runs through it. */
+    public EsmTransaction getEsmTransaction() {
+        return esmTransaction;
     }
 
     public CrossModelSchema getCrossModelSchema() {
@@ -1320,6 +1390,21 @@ public class JudoModelServer implements Callable<Integer> {
      */
     public Throwable getModelLoadError() {
         return modelLoadError;
+    }
+
+    /**
+     * {@code discard --force} on a stale overlay: delete the overlay and its base record,
+     * then load the model file and start the daemon components as a normal start would.
+     */
+    public synchronized void recoverFromStaleOverlay() throws Exception {
+        if (staleOverlay(modelLoadError) == null) {
+            throw new IllegalStateException("no stale overlay");
+        }
+        Files.deleteIfExists(PersistenceThread.computeBaseHashPath(modelPath));
+        Files.deleteIfExists(PersistenceThread.computeDirtyFilePath(modelPath));
+        loadModels();
+        startDaemonComponents();
+        modelLoadError = null;
     }
 
     /**

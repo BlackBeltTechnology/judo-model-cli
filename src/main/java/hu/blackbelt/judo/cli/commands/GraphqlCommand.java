@@ -103,6 +103,10 @@ public class GraphqlCommand implements Callable<Integer> {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+    /** Accepted on every command for a uniform surface (Slice 5e); this output is already JSON. */
+    @Option(names = { "--json" }, description = "Output is JSON already (accepted for uniformity)")
+    private boolean json;
+
     @Override
     public Integer call() {
         try {
@@ -165,6 +169,20 @@ public class GraphqlCommand implements Callable<Integer> {
                 spec.commandLine().getOut().println(result);
             }
 
+            // Honest exit code: GraphQL errors or any failed mutation payload → 2.
+            var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(result);
+            if (json.has("errors") && json.get("errors").size() > 0) {
+                for (var e : json.get("errors")) {
+                    String hint = validHint(schema.getSchema(), e.path("message").asText());
+                    if (hint != null) spec.commandLine().getErr().println(hint);
+                }
+                return 2;
+            }
+            for (var payload : json.path("data")) {
+                if (payload.isObject() && payload.has("success") && !payload.get("success").asBoolean()) {
+                    return 2;
+                }
+            }
             return 0;
         } catch (Exception e) {
             LOG.error("GraphQL execution error: {}", e.getMessage());
@@ -172,6 +190,30 @@ public class GraphqlCommand implements Callable<Integer> {
             return 1;
         }
     }
+
+    private static final java.util.regex.Pattern UNDEFINED_FIELD = java.util.regex.Pattern.compile(
+        "Field '(\\w+)' in type '(\\w+)' is undefined");
+    private static final java.util.regex.Pattern NOT_IN_INPUT = java.util.regex.Pattern.compile(
+        "contains a field not in '(\\w+)': '(\\w+)'");
+
+    /** {@code valid ...} for an undefined field or unknown input field, from the schema itself. */
+    static String validHint(graphql.schema.GraphQLSchema gql, String message) {
+        var m = UNDEFINED_FIELD.matcher(message);
+        if (m.find() && gql.getType(m.group(2)) instanceof graphql.schema.GraphQLObjectType t) {
+            return "valid " + join(t.getFieldDefinitions().stream().map(f -> f.getName()).sorted().toList());
+        }
+        m = NOT_IN_INPUT.matcher(message);
+        if (m.find() && gql.getType(m.group(1)) instanceof graphql.schema.GraphQLInputObjectType t) {
+            return "valid " + join(t.getFieldDefinitions().stream().map(f -> f.getName()).sorted().toList());
+        }
+        return null;
+    }
+
+    private static String join(java.util.List<String> names) {
+        String head = String.join(" \u00b7 ", names.subList(0, Math.min(60, names.size())));
+        return names.size() > 60 ? head + " \u00b7 +" + (names.size() - 60) + " more" : head;
+    }
+
 
     /**
      * Resolves the GraphQL query from various sources.

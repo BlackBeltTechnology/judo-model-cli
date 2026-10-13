@@ -2,157 +2,69 @@
 
 **Navigation**: [Documentation Hub](../index.md) > [Commands](index.md) > delete
 
-Delete ESM elements.
+Delete an ESM element, reference-aware.
 
 ## Synopsis
 
 ```bash
-judo-cli -m <model-path> delete -f <FQN> [OPTIONS]
+judo-cli -m <model> delete <fqn> [--cascade] [--dry-run]
+judo-cli -m <model> delete <fqn> --empty-pages
 ```
 
 ## Description
 
-The `delete` command removes elements from the ESM model. Deletion is in memory and must be saved with the `save` command to persist.
+Without `--cascade`, a referenced element is **not** deleted; the referrers are listed with a fix:
 
-## Required Options
+```
+$ judo-cli -m model.model delete rackinspect::entities::City
+error rackinspect::entities::City is referenced by: rackinspect::entities::PostalCode.cities.target, ...
+fix delete --cascade rackinspect::entities::City (removes the inbound references), or --unset the listed fields first
+```
+
+`--cascade` runs the Designer's typed delete (`EsmUtils.deleteAndCleanUp`) and removes every
+inbound reference, so the model stays savable. Required references left unset show up as
+validation `warn` lines.
+
+`--empty-pages` is the Designer's *Remove empty pages*: it drops the empty view/form/table of a
+transfer object, or of every TO in a package or the model. The element itself is kept.
+
+## Options
 
 | Option | Description |
 |--------|-------------|
-| `-f, --fqn <FQN>` | Fully Qualified Name of the element to delete (e.g., demo::types::Person) |
+| `<fqn>` | FQN, `id:<xmi:id>` or unique short name |
+| `--cascade` | Delete even when referenced; remove inbound references (`--force` is a deprecated alias) |
+| `--empty-pages` | Remove empty pages of a TO / package / model |
+| `--dry-run` | Delete, report, undo |
+| `--json` / `--brief` | Output format |
 
-## Optional Options
-
-| Option | Description |
-|--------|-------------|
-| `-y, --yes` | Skip confirmation prompt |
-| `--force` | Force deletion even if the element is referenced by other elements |
-| `--dry-run` | Validate the operation without actually deleting the element |
-| `--brief` | Only output success/failure (no details) |
-| `-q, --quiet` | Suppress log output (for piping) |
-| `-v, --verbose` | Enable verbose (DEBUG) logging |
-| `-V, --version` | Print version information and exit |
-| `-h, --help` | Show help message |
+`--yes` is accepted but no longer needed (there is no prompt; use `--dry-run` to preview).
 
 ## Examples
 
-### Basic Delete
-
 ```bash
-judo-cli -m model.model delete -f demo::entities::Customer
+judo-cli -m model.model delete demo::entities::Draft --dry-run
+judo-cli -m model.model delete demo::entities::Draft
+judo-cli -m model.model delete demo::entities::Customer --cascade
+judo-cli -m model.model delete demo::services --empty-pages
 ```
 
-This prompts for confirmation:
 ```
-Delete demo::entities::Customer (EntityType)? [y/N]
-```
-
-### Skip Confirmation
-
-```bash
-judo-cli -m model.model delete \
-  -f demo::entities::Customer \
-  --yes
-```
-
-### Force Delete
-
-Delete even if element is referenced by other elements:
-
-```bash
-judo-cli -m model.model delete \
-  -f demo::entities::Customer \
-  --force
-```
-
-### Dry-Run Mode
-
-Check what would be deleted:
-
-```bash
-judo-cli -m model.model delete \
-  -f demo::entities::Customer \
-  --dry-run
-```
-
-Output:
-```
-Dry-run: Would delete demo::entities::Customer (EntityType)
-References: 3 elements reference this element
-Validation: PASSED (use --force to delete with references)
-```
-
-### Quiet Mode
-
-For scripting:
-
-```bash
-if judo-cli -m model.model delete -f demo::entities::Customer --yes --quiet; then
-  echo "Deleted successfully"
-else
-  echo "Deletion failed"
-fi
-```
-
-## Reference Handling
-
-When an element is referenced by other elements:
-
-### Without --force
-
-```bash
-judo-cli -m model.model delete -f demo::entities::Customer
-```
-
-Output:
-```
-Cannot delete: demo::entities::Customer is referenced by:
-  - demo::entities::Order::customer (Relation)
-  - demo::services::CustomerService::target (Reference)
-
-Use --force to delete anyway, or remove references first.
-```
-
-### With --force
-
-```bash
-judo-cli -m model.model delete -f demo::entities::Customer --force
-```
-
-References are also removed or set to null.
-
-## Workflow
-
-```bash
-# Check references first
-judo-cli -m model.model delete -f demo::entities::Customer --dry-run
-
-# Delete (if no references, or use --force)
-judo-cli -m model.model delete -f demo::entities::Customer --yes
-
-# Verify deletion
-judo-cli -m model.model graphql '{
-  esm { list(type: "EntityType", filter: "name=Customer") { fqn } }
-}'
-
-# Save
-judo-cli -m model.model save
+dry-run removed EntityType rackinspect::entities::Lonely (+2 contained)
 ```
 
 ## Exit Codes
 
 | Code | Description |
 |------|-------------|
-| 0 | Success |
-| 1 | Element not found or has references |
-| 2 | User cancelled |
+| 0 | Deleted |
+| 2 | Refused (referenced, not found, wrong type for `--empty-pages`); nothing written |
+| 1 | Other failure |
 
 ## See Also
 
-- [create](create.md) - Create elements
-- [update](update.md) - Update elements
-- [save](save.md) - Save changes
-- [Model Mutations](../user-guide/model-mutations.md) - User guide
+- [update](update.md), [relocate](relocate.md), [status](status.md), [save](save.md)
 
 ---
 
-**Previous**: [update](update.md) | **Next**: [save](save.md)
+**Previous**: [update](update.md) | **Next**: [move](move.md)

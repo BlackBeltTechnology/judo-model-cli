@@ -12,7 +12,11 @@ judo-cli -m <model-path> transform [OPTIONS]
 
 ## Description
 
-The `transform` command runs the JUDO model transformation pipeline, converting ESM through PSM, ASM, RDBMS, and other derived models.
+The `transform` command runs the JUDO model transformation pipeline, converting ESM through PSM, ASM, RDBMS, and other derived models, plus esm2ui for the UI model.
+
+It transforms the **in-memory model, including unsaved edits** (a snapshot, so the editing
+session is untouched). A failure names the stage: `error transform esm2psm: <message>`.
+Transforms are expensive (minutes on large models); edit commands never run them.
 
 ## Options
 
@@ -41,6 +45,7 @@ The `transform` command runs the JUDO model transformation pipeline, converting 
 | `rdbms` | Skip ASM to RDBMS transformation |
 | `keycloak` | Skip ASM to Keycloak transformation |
 | `liquibase` | Skip RDBMS to Liquibase transformation |
+| `esm2ui` | Skip ESM to UI transformation (`<name>-ui.model`; with `--validate` also UI EVL) |
 
 ## Examples
 

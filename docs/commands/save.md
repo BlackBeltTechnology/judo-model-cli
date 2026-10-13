@@ -2,132 +2,78 @@
 
 **Navigation**: [Documentation Hub](../index.md) > [Commands](index.md) > save
 
-Save in-memory model changes to file.
+Write the in-memory model to its file and record it as a git version.
 
 ## Synopsis
 
 ```bash
-judo-cli -m <model-path> save [OPTIONS]
+judo-cli -m <model> save [-m <message>] [--no-commit]
 ```
 
 ## Description
 
-The `save` command persists in-memory ESM model changes to the original file. After saving, the dirty state is cleared.
+`save` runs in phases. A failure names the phase and exits with a matching code, so you
+always know what reached disk:
+
+| Phase | On failure | Exit |
+|-------|-----------|------|
+| serialize | nothing written | 2 |
+| write (temp file + atomic move) | model file unchanged, edits kept in memory | 3 |
+| commit (when the model is in a git work tree) | file written, **session stays dirty** — rerun `save` | 4 |
+
+The session is marked clean and the `.dirty` overlay removed **only after both write and
+commit succeed**.
+
+The commit contains only the model file. Its message is generated:
+
+```
+create container=rackinspect::entities name=Pending
+
+Intent:
+- create container=rackinspect::entities name=Pending
+
+Changes:
+- created EntityType rackinspect::entities::Pending (+2 contained)
+```
+
+- **Intent** — the edit commands since the last save (they survive a daemon restart); `-m`
+  adds a line on top.
+- **Changes** — `EsmModelCompare` summary of the model against its last committed version:
+  `created` / `deleted` subtrees folded into one line, `changed <fqn>.<feature>`,
+  `reordered`, `moved`.
+
+Outside a git work tree, or with `--no-commit`, only the file is written.
 
 ## Options
 
 | Option | Description |
 |--------|-------------|
-| `-q, --quiet` | Suppress log output (for piping) |
-| `-v, --verbose` | Enable debug logging |
-| `-h, --help` | Show help message |
+| `-m, --message <text>` | Extra intent line (becomes the commit subject) |
+| `--no-commit` | Write the file, skip the commit |
 
-## Examples
+## Git merge driver
 
-### Basic Save
-
-```bash
-judo-cli -m model.model save
-```
-
-Output:
-```
-Saved model to /home/user/myproject/model/myproject.model
-Dirty state cleared.
-```
-
-### Verbose Mode
+Two branches that edited the same model can be merged semantically (by xmi:id) instead of
+as XML text. Register the driver once per repository:
 
 ```bash
-judo-cli -m model.model -v save
+git config merge.judo-esm.name "JUDO ESM model merge"
+git config merge.judo-esm.driver "judo-cli merge-driver %O %A %B"
+echo '*.model merge=judo-esm' >> .gitattributes
 ```
 
-Shows detailed logging of the save operation.
-
-## What Save Does
-
-1. Writes the in-memory model to the original file path
-2. Clears the dirty state flag
-3. Removes the `.model.dirty` marker file
-
-## Dirty State
-
-### Check Before Save
-
-```bash
-judo-cli -m model.model -v server status
-```
-
-Output:
-```
-Server Status
-=============
-
-Running:      true
-...
-Unsaved Changes: YES
-```
-
-### After Save
-
-```bash
-judo-cli -m model.model -v server status
-```
-
-Output:
-```
-Server Status
-=============
-
-Running:      true
-...
-Unsaved Changes: no
-```
-
-## Workflow
-
-```bash
-# 1. Make changes
-judo-cli -m model.model create -t EntityType --ns demo -n Customer
-judo-cli -m model.model update -f demo::Customer --set createable=true
-
-# 2. Verify changes
-judo-cli -m model.model server status
-
-# 3. Save
-judo-cli -m model.model save
-
-# 4. Confirm saved
-judo-cli -m model.model server status
-```
-
-## No Changes
-
-If there are no pending changes:
-
-```bash
-judo-cli -m model.model save
-```
-
-Output:
-```
-No changes to save.
-```
+`merge-driver <base> <ours> <theirs>` runs without the daemon. It applies every
+non-conflicting change, writes the result to `<ours>`, and when two sides changed the same
+thing it keeps *ours*, prints each `conflict ...` line and exits 1 so git stops the merge.
 
 ## Exit Codes
 
-| Code | Description |
-|------|-------------|
-| 0 | Success (or no changes) |
-| 1 | Save failed (permission, disk full, etc.) |
+See the phase table above; `0` means written and (if applicable) committed.
 
 ## See Also
 
-- [discard](discard.md) - Discard changes
-- [create](create.md) - Create elements
-- [update](update.md) - Update elements
-- [Model Mutations](../user-guide/model-mutations.md) - User guide
+- [status](status.md), [discard](discard.md)
 
 ---
 
-**Previous**: [delete](delete.md) | **Next**: [discard](discard.md)
+**Previous**: [status](status.md) | **Next**: [discard](discard.md)

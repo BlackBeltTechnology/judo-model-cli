@@ -22,6 +22,8 @@ With the `--derived` flag, it reloads only derived models (PSM, ASM, RDBMS, UI) 
 |--------|-------------|
 | `-f, --force` | Skip confirmation prompt |
 | `-d, --derived` | Reset derived models to official Maven build output (`generated-resources/model/`) |
+| `--from <dir>` | With `--derived`: reload derived models from this directory instead (e.g. `transform` output) |
+| `-a, --all` | Drop unsaved ESM edits **and** reset derived models (needs `--force`) |
 | `-q, --quiet` | Suppress log output (for piping) |
 | `-v, --verbose` | Enable debug logging |
 | `-h, --help` | Show help message |
@@ -40,6 +42,25 @@ Output:
 ```
 Changes discarded, model reloaded from: /path/to/model.model
 ```
+
+### Discard Everything
+
+```bash
+judo-cli -m model.model discard --all --force
+```
+
+### Unsaved edits made on another model file
+
+If the model file changed on disk after the unsaved edits were made (for example a `git
+pull`), every command is refused instead of applying the edits to a different base:
+
+```
+error rackinspect.model changed on disk since the unsaved edits were made
+fix judo-cli -m model/rackinspect.model discard --force   # drop the unsaved edits
+fix restore the model file the edits were made on, then save (save-and-rebase)
+```
+
+`discard --force` is allowed in this state and loads the current file.
 
 ### Reset Derived Models to Official Build
 
@@ -105,7 +126,7 @@ judo-cli -m model.model discard --derived --force
 
 ```bash
 # Made a mistake
-judo-cli -m model.model delete -f demo::ImportantEntity --yes
+judo-cli -m model.model delete demo::ImportantEntity
 
 # Undo
 judo-cli -m model.model discard --force

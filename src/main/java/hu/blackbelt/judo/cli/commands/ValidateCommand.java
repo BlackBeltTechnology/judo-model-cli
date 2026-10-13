@@ -3,9 +3,11 @@ package hu.blackbelt.judo.cli.commands;
 import hu.blackbelt.judo.cli.JudoModelServer;
 import hu.blackbelt.judo.cli.api.CliValidationException;
 import hu.blackbelt.judo.cli.graphql.ModelSchemaRegistry;
+import hu.blackbelt.judo.cli.mutation.UiCheck;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -49,8 +51,15 @@ public class ValidateCommand implements Callable<Integer> {
     // private String validationTypeStr;
 
     @Option(
+        names = { "--skip" },
+        description = "Skip expensive steps: esm2ui (esm2ui + UI EVL), transform (in-memory ESM->PSM->ASM->RDBMS dry-run)",
+        split = ","
+    )
+    private List<String> skip;
+
+    @Option(
         names = { "--strict" },
-        description = "Fail on any validation issues"
+        description = "Deprecated: validation errors always give a non-zero exit (field report 0004)"
     )
     private boolean strict;
 
@@ -75,7 +84,8 @@ public class ValidateCommand implements Callable<Integer> {
                 .getRegisteredModelTypes()
                 .toArray(new String[0]);
         } else if (models == null || models.length == 0) {
-            modelsToValidate = new String[] { "esm" };
+            // Default: ESM EVL + esm2ui/UI EVL, both on the in-memory (dirty) model.
+            modelsToValidate = new String[] { "esm", "ui" };
         } else {
             modelsToValidate = models;
         }
@@ -86,6 +96,18 @@ public class ValidateCommand implements Callable<Integer> {
 
         for (String modelType : modelsToValidate) {
             String normalized = modelType.toLowerCase(Locale.ROOT);
+
+            if ("ui".equals(normalized)) {
+                if (skip != null && skip.contains("esm2ui")) {
+                    continue;
+                }
+                int errors = validateUiInMemory(server);
+                if (errors > 0) {
+                    totalIssues += errors;
+                    failedModels.add("UI");
+                }
+                continue;
+            }
 
             if (!registry.hasSchema(normalized)) {
                 LOG.error(
@@ -129,23 +151,58 @@ public class ValidateCommand implements Callable<Integer> {
             }
         }
 
-        // Return result
+        // validate = EVL + in-memory transform dry-run (DECISIONS [44]): nothing is saved; the
+        // failing stage is named. Runs only for the default/--all set, never per mutation.
+        boolean defaultSet = all || models == null || models.length == 0;
+        if (defaultSet && (skip == null || !skip.contains("transform")) && server.getLoadedEsmModel() != null) {
+            LOG.info("Transform dry-run (ESM -> PSM -> ASM -> RDBMS) on the in-memory model...");
+            try {
+                TransformCommand.runPipeline(server.getLoadedEsmModel(), server.getModelPath(),
+                    server.getDbProvider(), Set.of("keycloak", "liquibase"), true, false);
+                LOG.info("Transform dry-run passed");
+            } catch (TransformCommand.PipelineFailure f) {
+                LOG.error("  error {}", f.getMessage());
+                totalIssues++;
+                failedModels.add("TRANSFORM");
+            }
+        }
+
+        // Honest exit code: any validation error is a failure, strict or not.
         if (failedModels.isEmpty()) {
             return 0;
-        } else if (strict) {
-            LOG.error(
-                "{} model(s) failed: {}",
-                failedModels.size(),
-                failedModels
-            );
-            return 1;
-        } else {
-            LOG.warn(
-                "{} model(s) have issues: {}",
-                failedModels.size(),
-                failedModels
-            );
+        }
+        LOG.error(
+            "{} model(s) failed with {} issue(s): {}",
+            failedModels.size(),
+            totalIssues,
+            failedModels
+        );
+        return 1;
+    }
+
+    /**
+     * esm2ui + UI EVL on the in-memory ESM model (not the generated -ui.model on disk).
+     * Prints one line per finding naming stage, constraint and element; returns the error count.
+     */
+    private int validateUiInMemory(JudoModelServer server) {
+        if (server.getLoadedEsmModel() == null) {
+            LOG.warn("ESM model not loaded; UI check skipped");
             return 0;
         }
+        LOG.info("Validating UI: esm2ui + UI EVL on the in-memory ESM model...");
+        List<UiCheck.Finding> findings = UiCheck.run(server.getLoadedEsmModel().getResource());
+        int errors = 0;
+        for (UiCheck.Finding f : findings) {
+            if ("error".equals(f.severity())) {
+                errors++;
+                LOG.error("  {}", f.line());
+            } else {
+                LOG.warn("  {}", f.line());
+            }
+        }
+        if (errors == 0) {
+            LOG.info("UI validation passed ({} warning(s))", findings.size());
+        }
+        return errors;
     }
 }

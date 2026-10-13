@@ -1,6 +1,11 @@
 package hu.blackbelt.judo.cli.commands;
 
 import hu.blackbelt.judo.cli.JudoModelServer;
+import hu.blackbelt.judo.cli.mutation.ModelSnapshots;
+import hu.blackbelt.judo.cli.mutation.UiCheck;
+import hu.blackbelt.judo.meta.esm.runtime.EsmModel;
+import hu.blackbelt.judo.meta.ui.runtime.UiModel;
+import org.eclipse.emf.ecore.resource.Resource;
 import hu.blackbelt.judo.tatami.core.workflow.work.WorkReport;
 import hu.blackbelt.judo.tatami.core.workflow.work.WorkStatus;
 import hu.blackbelt.judo.tatami.workflow.DefaultWorkflowSave;
@@ -133,7 +138,8 @@ public class TransformCommand implements Callable<Integer> {
             "script2operation",
             "rdbms",
             "keycloak",
-            "liquibase"
+            "liquibase",
+            "esm2ui"
         );
 
         @Override
@@ -190,47 +196,17 @@ public class TransformCommand implements Callable<Integer> {
             LOG.info("  Database dialect: {}", dbProvider);
             LOG.info("  Parallel execution: {}", !sequential);
 
-            // Build workflow parameters
-            DefaultWorkflowSetupParameters params =
-                DefaultWorkflowSetupParameters.defaultWorkflowSetupParameters()
-                    .esmModelSourceURI(modelPath.toUri())
-                    .dialectList(List.of(dbProvider))
-                    .runInParallel(!sequential)
-                    .validateModels(validate)
-                    .ignoreEsm2Psm(skipped.contains("esm2psm"))
-                    .ignorePsm2Asm(skipped.contains("psm2asm"))
-                    .ignorePsm2Measure(skipped.contains("psm2measure"))
-                    .ignoreAsm2Expression(skipped.contains("asm2expression"))
-                    .ignoreAsm2Script(skipped.contains("asm2script"))
-                    .ignoreScript2Operation(
-                        skipped.contains("script2operation")
-                    )
-                    .ignoreAsm2Rdbms(skipped.contains("rdbms"))
-                    .ignoreAsm2Keycloak(skipped.contains("keycloak"))
-                    .ignoreRdbms2Liquibase(skipped.contains("liquibase"))
-                    .generateSdk(false) // Don't generate SDK in CLI mode
-                    .compileSdk(false)
-                    .createSdkJar(false)
-                    .build();
-
-            // Execute workflow
+            EsmModel live = server.getLoadedEsmModel();
             long startTime = System.currentTimeMillis();
-            EsmDefaultWorkflow workflow = new EsmDefaultWorkflow(params);
-            WorkReport report = workflow.startDefaultWorkflow();
-            long duration = System.currentTimeMillis() - startTime;
-
-            if (report.getStatus() == WorkStatus.FAILED) {
-                LOG.error(
-                    "Transformation failed: {}",
-                    report.getError() != null
-                        ? report.getError().getMessage()
-                        : "Unknown error"
-                );
-                if (report.getError() != null) {
-                    LOG.debug("Stack trace:", report.getError());
-                }
+            EsmDefaultWorkflow workflow;
+            try {
+                workflow = runPipeline(live, modelPath, dbProvider, skipped, validate, sequential);
+            } catch (PipelineFailure f) {
+                LOG.error("error {}", f.getMessage());
+                LOG.debug("Stack trace:", f.getCause());
                 return 1;
             }
+            long duration = System.currentTimeMillis() - startTime;
 
             // Save models to output directory
             LOG.info("Saving generated models...");
@@ -239,6 +215,14 @@ public class TransformCommand implements Callable<Integer> {
                 dest,
                 List.of(dbProvider)
             );
+
+            // esm2ui (+ UI EVL with --validate) on the same in-memory state.
+            if (!skipped.contains("esm2ui")) {
+                int uiErrors = runEsm2Ui(live, dest);
+                if (uiErrors > 0) {
+                    return 1;
+                }
+            }
 
             LOG.info(
                 "Transformation completed successfully in {} ms",
@@ -262,6 +246,116 @@ public class TransformCommand implements Callable<Integer> {
             LOG.debug("Stack trace:", e);
             return 1;
         }
+    }
+
+    /** The tatami pipeline failed; the message names the stage and, when known, the element. */
+    public static final class PipelineFailure extends Exception {
+        PipelineFailure(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
+    /**
+     * Runs the ESM -> PSM -> ASM -> RDBMS pipeline on a snapshot of the in-memory (dirty)
+     * ESM state, never the file on disk (field report 0002). Shared by {@code transform} and
+     * {@code validate} (dry-run: nothing saved). Expensive: never called by mutations.
+     */
+    public static EsmDefaultWorkflow runPipeline(EsmModel live, Path modelPath, String dbProvider,
+            Set<String> skipped, boolean validate, boolean sequential) throws PipelineFailure {
+        Resource snapshot = ModelSnapshots.copy(live.getResource());
+        EsmModel esmState = EsmModel.buildEsmModel()
+            .resourceSet(snapshot.getResourceSet())
+            .uri(snapshot.getURI())
+            .build();
+        DefaultWorkflowSetupParameters params =
+            DefaultWorkflowSetupParameters.defaultWorkflowSetupParameters()
+                .esmModel(esmState)
+                .esmModelSourceURI(modelPath.toUri())
+                .dialectList(List.of(dbProvider))
+                .runInParallel(!sequential)
+                .validateModels(validate)
+                .ignoreEsm2Psm(skipped.contains("esm2psm"))
+                .ignorePsm2Asm(skipped.contains("psm2asm"))
+                .ignorePsm2Measure(skipped.contains("psm2measure"))
+                .ignoreAsm2Expression(skipped.contains("asm2expression"))
+                .ignoreAsm2Script(skipped.contains("asm2script"))
+                .ignoreScript2Operation(skipped.contains("script2operation"))
+                .ignoreAsm2Rdbms(skipped.contains("rdbms"))
+                .ignoreAsm2Keycloak(skipped.contains("keycloak"))
+                .ignoreRdbms2Liquibase(skipped.contains("liquibase"))
+                .generateSdk(false) // Don't generate SDK in CLI mode
+                .compileSdk(false)
+                .createSdkJar(false)
+                .build();
+        EsmDefaultWorkflow workflow = new EsmDefaultWorkflow(params);
+        WorkReport report;
+        try {
+            report = workflow.startDefaultWorkflow();
+        } catch (Exception e) {
+            throw new PipelineFailure(stageMessage(e), e);
+        }
+        if (report.getStatus() == WorkStatus.FAILED) {
+            Throwable e = report.getError();
+            throw new PipelineFailure(e == null ? "transform failed" : stageMessage(e), e);
+        }
+        return workflow;
+    }
+
+    /**
+     * "transform <stage>: <message>" — the stage is the tatami Work class closest to the
+     * failure (e.g. Esm2PsmWork -> esm2psm), the message the root cause's first line.
+     */
+    static String stageMessage(Throwable e) {
+        String stage = "pipeline";
+        Throwable root = e;
+        for (Throwable c = e; c != null; c = c.getCause() == c ? null : c.getCause()) {
+            root = c;
+            for (StackTraceElement st : c.getStackTrace()) {
+                String cls = st.getClassName();
+                int i = cls.lastIndexOf('.');
+                String simple = cls.substring(i + 1);
+                if (cls.startsWith("hu.blackbelt.judo.tatami.") && simple.endsWith("Work")
+                        && !simple.startsWith("Abstract")) {
+                    stage = simple.substring(0, simple.length() - 4).toLowerCase(java.util.Locale.ROOT);
+                    break;
+                }
+            }
+        }
+        String msg = root.getMessage() == null ? root.getClass().getSimpleName() : root.getMessage();
+        return "transform " + stage + ": " + msg.lines().findFirst().orElse(msg);
+    }
+
+    /** Runs esm2ui, saves {@code <name>-ui.model}, validates with --validate; returns the error count. */
+    private int runEsm2Ui(EsmModel live, File dest) {
+        String name = live.getName();
+        UiModel ui;
+        try {
+            ui = UiCheck.transform(live.getResource(), name);
+        } catch (Exception e) {
+            LOG.error("error esm2ui transformation: {}", UiCheck.describe(e));
+            return 1;
+        }
+        try {
+            ui.saveUiModel(UiModel.SaveArguments.uiSaveArgumentsBuilder()
+                .file(new File(dest, name + "-ui.model"))
+                .validateModel(false));
+        } catch (Exception e) {
+            LOG.error("error esm2ui save: {}", UiCheck.describe(e));
+            return 1;
+        }
+        if (!validate) {
+            return 0;
+        }
+        int errors = 0;
+        for (UiCheck.Finding f : UiCheck.validateUi(ui)) {
+            if ("error".equals(f.severity())) {
+                errors++;
+                LOG.error("  {}", f.line());
+            } else {
+                LOG.warn("  {}", f.line());
+            }
+        }
+        return errors;
     }
 
     /**

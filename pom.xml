@@ -50,6 +50,8 @@
         <!-- JUDO dependencies -->
         <judo-cli-api-version>1.0.0.20260311_102700_de7f8e2a_develop</judo-cli-api-version>
         <judo-tatami-version>1.1.0.20260511_090024_efcd03f5_develop</judo-tatami-version>
+        <!-- esm2ui + UI EVL; same meta-esm/meta-ui/tatami-core/epsilon pins as judo-tatami -->
+        <judo-tatami-client-version>1.1.0.20260511_084509_f2af5314_develop</judo-tatami-client-version>
 
         <!-- Model versions -->
         <judo-meta-esm-version>1.2.0.20260511_080739_35082541_develop</judo-meta-esm-version>
@@ -123,6 +125,11 @@
                 <artifactId>judo-tatami-workflow</artifactId>
                 <version>${judo-tatami-version}</version>
             </dependency>
+            <dependency>
+                <groupId>hu.blackbelt.judo.tatami</groupId>
+                <artifactId>judo-tatami-client-workflow</artifactId>
+                <version>${judo-tatami-client-version}</version>
+            </dependency>
 
             <!-- JUDO Models -->
             <dependency>
@@ -164,6 +171,12 @@
         <dependency>
             <groupId>hu.blackbelt.judo.tatami</groupId>
             <artifactId>judo-tatami-workflow</artifactId>
+        </dependency>
+
+        <!-- Tatami client: esm2ui + UI validation on the in-memory ESM model -->
+        <dependency>
+            <groupId>hu.blackbelt.judo.tatami</groupId>
+            <artifactId>judo-tatami-client-workflow</artifactId>
         </dependency>
 
         <!-- Picocli for CLI framework -->
@@ -215,6 +228,28 @@
         <dependency>
             <groupId>org.eclipse.emf</groupId>
             <artifactId>org.eclipse.emf.ecore.xmi</artifactId>
+        </dependency>
+
+        <!-- EMF Transaction + Compare, required by EsmEditingSession / EsmModelCompare (p2 bundles) -->
+        <dependency>
+            <groupId>p2.osgi.bundle</groupId>
+            <artifactId>org.eclipse.emf.transaction</artifactId>
+            <version>1.10.0.202409160716</version>
+        </dependency>
+        <dependency>
+            <groupId>p2.osgi.bundle</groupId>
+            <artifactId>org.eclipse.emf.compare</artifactId>
+            <version>3.5.3.202406060900</version>
+        </dependency>
+        <dependency>
+            <groupId>p2.osgi.bundle</groupId>
+            <artifactId>org.eclipse.emf.validation</artifactId>
+            <version>1.9.0.202408231629</version>
+        </dependency>
+        <dependency>
+            <groupId>p2.osgi.bundle</groupId>
+            <artifactId>org.eclipse.emf.edit</artifactId>
+            <version>2.22.0.v20240604-0832</version>
         </dependency>
 
         <!-- GraphQL Java -->
@@ -346,8 +381,16 @@
                             <transformers>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
                                     <mainClass>hu.blackbelt.judo.cli.JudoModelClient</mainClass>
+                                    <manifestEntries>
+                                        <Implementation-Version>${project.version}</Implementation-Version>
+                                    </manifestEntries>
                                 </transformer>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer" />
+                                <!-- Every EMF bundle ships a root plugin.properties; merge them so EMF
+                                     (ecore, edit, transaction, validation) finds its message keys. -->
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
+                                    <resource>plugin.properties</resource>
+                                </transformer>
                             </transformers>
                             <filters>
                                 <filter>

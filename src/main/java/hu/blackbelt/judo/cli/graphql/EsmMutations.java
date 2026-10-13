@@ -13,6 +13,8 @@ import graphql.schema.*;
 import hu.blackbelt.judo.cli.GenericModelSchema;
 import hu.blackbelt.judo.cli.JudoModelServer;
 import hu.blackbelt.judo.cli.api.CliValidationException;
+import hu.blackbelt.judo.cli.mutation.EsmMutator;
+import hu.blackbelt.judo.cli.mutation.ValidSets;
 import hu.blackbelt.judo.cli.util.DerivedAttributes;
 import hu.blackbelt.judo.meta.esm.cli.EsmFqnResolverImpl;
 import java.util.*;
@@ -67,6 +69,7 @@ public class EsmMutations {
     private final GenericModelSchema esmSchema;
     private final ObjectMapper objectMapper;
     private final Supplier<Logger> validationLoggerSupplier;
+    private final EsmMutator mutator;
 
     /**
      * Maps slot names (camelCase type names) to their corresponding EClass.
@@ -106,6 +109,7 @@ public class EsmMutations {
             "esmSchema must not be null"
         );
         this.objectMapper = new ObjectMapper();
+        this.mutator = new EsmMutator(esmSchema::getFqn);
         this.validationLoggerSupplier =
             validationLoggerSupplier != null
                 ? validationLoggerSupplier
@@ -395,7 +399,24 @@ public class EsmMutations {
                             .name("force")
                             .type(GraphQLBoolean)
                             .defaultValueProgrammatic(false)
-                            .description("Force deletion even if referenced")
+                            .description("Deprecated alias of cascade")
+                            .build()
+                    )
+                    .argument(
+                        newArgument()
+                            .name("cascade")
+                            .type(GraphQLBoolean)
+                            .defaultValueProgrammatic(false)
+                            .description("Delete even if referenced; inbound references are removed")
+                            .build()
+                    )
+                    .argument(
+                        newArgument()
+                            .name("emptyPages")
+                            .type(GraphQLBoolean)
+                            .defaultValueProgrammatic(false)
+                            .description("Designer 'Remove empty pages': drop the empty view/form/table of the "
+                                + "transfer object (or of every TO in the package/model); fqn itself is kept")
                             .build()
                     )
                     .build()
@@ -436,6 +457,18 @@ public class EsmMutations {
             )
             .build();
 
+        GraphQLInputObjectType relocateInput = newInputObject()
+            .name("RelocateInput")
+            .description("Target parent and position for the relocate mutation.")
+            .field(newInputObjectField().name("parent").type(GraphQLNonNull.nonNull(GraphQLString))
+                .description("FQN (or id:<xmi:id>) of the new parent").build())
+            .field(newInputObjectField().name("containment").type(GraphQLString)
+                .description("Containment reference of the new parent (if several fit)").build())
+            .field(newInputObjectField().name("index").type(GraphQLInt).build())
+            .field(newInputObjectField().name("before").type(GraphQLString).build())
+            .field(newInputObjectField().name("after").type(GraphQLString).build())
+            .build();
+
         mutationTypeBuilder
             .field(
                 newFieldDefinition()
@@ -464,32 +497,66 @@ public class EsmMutations {
             )
             .field(
                 newFieldDefinition()
-                    .name("moveUp")
+                    .name("fill")
                     .description(
-                        "Move an element one position toward index 0. No-op at index 0."
+                        "Create a transfer object's view/form/table and populate them from its members (idempotent)."
                     )
                     .type(mutationResultType)
-                    .argument(
-                        newArgument()
-                            .name("fqn")
-                            .type(GraphQLNonNull.nonNull(GraphQLString))
-                            .description("FQN of the element to move up")
-                            .build()
-                    )
+                    .argument(newArgument().name("fqn").type(GraphQLNonNull.nonNull(GraphQLString))
+                        .description("FQN of the transfer object").build())
+                    .argument(newArgument().name("pages").type(GraphQLList.list(GraphQLString))
+                        .description("Subset of view, form, table (default: all)").build())
                     .build()
             )
             .field(
                 newFieldDefinition()
-                    .name("moveDown")
+                    .name("place")
                     .description(
-                        "Move an element one position toward the end. No-op at last index."
+                        "Place features (attribute / relation / operation of the container's TO) into a "
+                            + "container; the widget EClass is chosen like the Designer's 'Feature from transfer object'."
+                    )
+                    .type(mutationResultType)
+                    .argument(newArgument().name("fqn").type(GraphQLNonNull.nonNull(GraphQLString))
+                        .description("FQN of the container (view, form, table, Group, ActionGroup, TabularReferenceField)").build())
+                    .argument(newArgument().name("features").type(GraphQLNonNull.nonNull(GraphQLList.list(GraphQLString)))
+                        .description("Feature short names (or FQNs) of the container's TO").build())
+                    .argument(newArgument().name("as").type(GraphQLString)
+                        .description("column|filter for a table attribute; rowAction|tableAction|bulkAction for a table operation").build())
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("split")
+                    .description(
+                        "Split a container in two Groups (EsmUtils.splitContainer): VERTICAL gives Top/Bottom, "
+                            + "HORIZONTAL gives Left/Right; existing components move into the first."
+                    )
+                    .type(mutationResultType)
+                    .argument(newArgument().name("fqn").type(GraphQLNonNull.nonNull(GraphQLString))
+                        .description("FQN of the container").build())
+                    .argument(newArgument().name("layout").type(GraphQLNonNull.nonNull(GraphQLString))
+                        .description("VERTICAL or HORIZONTAL").build())
+                    .build()
+            )
+            .field(
+                newFieldDefinition()
+                    .name("relocate")
+                    .description(
+                        "Move an element to a different parent (cut + paste; keeps xmi:id and inbound references)."
                     )
                     .type(mutationResultType)
                     .argument(
                         newArgument()
                             .name("fqn")
                             .type(GraphQLNonNull.nonNull(GraphQLString))
-                            .description("FQN of the element to move down")
+                            .description("FQN of the element to relocate")
+                            .build()
+                    )
+                    .argument(
+                        newArgument()
+                            .name("input")
+                            .type(GraphQLNonNull.nonNull(relocateInput))
+                            .description("New parent, optional containment and position")
                             .build()
                     )
                     .build()
@@ -513,12 +580,20 @@ public class EsmMutations {
             this::handleMove
         );
         codeRegistryBuilder.dataFetcher(
-            coordinates("Mutation", "moveUp"),
-            this::handleMoveUp
+            coordinates("Mutation", "relocate"),
+            this::handleRelocate
         );
         codeRegistryBuilder.dataFetcher(
-            coordinates("Mutation", "moveDown"),
-            this::handleMoveDown
+            coordinates("Mutation", "fill"),
+            this::handleFill
+        );
+        codeRegistryBuilder.dataFetcher(
+            coordinates("Mutation", "split"),
+            this::handleSplit
+        );
+        codeRegistryBuilder.dataFetcher(
+            coordinates("Mutation", "place"),
+            this::handlePlace
         );
 
         return mutationTypeBuilder.build();
@@ -754,6 +829,19 @@ public class EsmMutations {
             );
         }
 
+        if (forUpdate) {
+            // Field ops (DECISIONS [44] issues 4/5): unset = eUnset, clear empties a list,
+            // add/remove edit lists ({ field: [values] }).
+            builder.field(newInputObjectField().name(OP_UNSET).type(GraphQLList.list(GraphQLString))
+                .description("Fields to unset (EMF eUnset). null is never a value.").build());
+            builder.field(newInputObjectField().name(OP_CLEAR).type(GraphQLList.list(GraphQLString))
+                .description("List fields to empty.").build());
+            builder.field(newInputObjectField().name(OP_ADD).type(GraphQLTypeReference.typeRef("JSON"))
+                .description("Values to append to list fields: { field: [value, ...] }").build());
+            builder.field(newInputObjectField().name(OP_REMOVE).type(GraphQLTypeReference.typeRef("JSON"))
+                .description("Values to remove from list fields: { field: [value, ...] }").build());
+        }
+
         // Add all non-derived, non-transient attributes. Attributes that are
         // shadowed by a no-arg getter EOperation (the genmodel-derived getter
         // pattern, e.g. DataColumn.getName() returning dataFeature.member.name)
@@ -764,7 +852,9 @@ public class EsmMutations {
             if (attr.isDerived() || attr.isTransient()) {
                 continue;
             }
-            if (DerivedAttributes.findGetterOverride(eClass, attr).isPresent()) {
+            // Computed-name attributes stay in UpdateInput so setFeature can answer with
+            // error + fix (field report 0008) instead of a bare GraphQL schema error.
+            if (!forUpdate && DerivedAttributes.findGetterOverride(eClass, attr).isPresent() && !isFallbackName(eClass, attr)) {
                 LOG.debug(
                     "Skipping derived-name attribute {}.{} from {} {}",
                     eClass.getName(),
@@ -778,10 +868,10 @@ public class EsmMutations {
             GraphQLInputType inputType = mapEAttributeToInputType(attr);
             // UpdateInput never marks attributes required — partial updates
             // are normal. CreateInput preserves the existing required marker.
-            boolean isRequired =
-                !forUpdate &&
-                attr.getLowerBound() >= 1 &&
-                attr.getDefaultValue() == null;
+            // No input field is schema-required: EsmUtils fills Designer defaults
+            // (unique name, binding, ordinal, …) and the server rejects what is still
+            // missing with an error + valid line, inside the rolled-back step.
+            boolean isRequired = false;
 
             builder.field(
                 newInputObjectField()
@@ -796,8 +886,31 @@ public class EsmMutations {
             );
         }
 
+        // Connector fields: one field on the owner creates/wires the auto-created
+        // connector element through EsmUtils (Mapping, Generalization, Parameter).
+        var structure = hu.blackbelt.judo.meta.esm.structure.StructurePackage.eINSTANCE;
+        var operation = hu.blackbelt.judo.meta.esm.operation.OperationPackage.eINSTANCE;
+        Map<String, GraphQLInputType> connectors = new LinkedHashMap<>();
+        if (structure.getClass_().isSuperTypeOf(eClass)) {
+            connectors.put("superTypes", GraphQLList.list(GraphQLString));
+        }
+        if (structure.getTransferObjectType().isSuperTypeOf(eClass)
+            && !structure.getEntityType().isSuperTypeOf(eClass)) {
+            connectors.put("mapping", GraphQLString);
+        }
+        if (operation.getOperation().isSuperTypeOf(eClass)) {
+            connectors.put("input", GraphQLString);
+            connectors.put("output", GraphQLString);
+            connectors.put("faults", GraphQLList.list(GraphQLString));
+        }
+        connectors.forEach((name, type) -> builder.field(newInputObjectField().name(name).type(type)
+            .description("Connector: FQN of the target (the CLI wires it like the Designer)").build()));
+
         // Add non-containment references as FQN strings
         for (EReference ref : eClass.getEAllReferences()) {
+            if (connectors.containsKey(ref.getName())) {
+                continue;
+            }
             if (ref.isContainment() || ref.isDerived() || ref.isTransient()) {
                 continue;
             }
@@ -934,6 +1047,13 @@ public class EsmMutations {
 
             String typeName = eClass.getName();
 
+            // Auto types come from a field on their owner, never from create -t
+            Optional<String> autoFix = EsmMutator.autoTypeFix(eClass);
+            if (autoFix.isPresent()) {
+                return createErrorResult("error " + typeName + " is created automatically, not with create -t"
+                    + "\nfix " + autoFix.get());
+            }
+
             // Get the container to create in
             String containerFqn = (String) typeInput.get("container");
             if (containerFqn == null || containerFqn.isBlank()) {
@@ -945,8 +1065,8 @@ public class EsmMutations {
             // Get optional containment name (for elements with multiple possible containments)
             String containmentName = (String) typeInput.get("containment");
 
-            // Resolve the container
-            Optional<EObject> containerOpt = esmSchema.resolve(containerFqn);
+            // Resolve the container (FQN, id:<xmi:id> or unique short name)
+            Optional<EObject> containerOpt = resolveElement(containerFqn, EcorePackage.Literals.EOBJECT);
             if (containerOpt.isEmpty()) {
                 return createErrorResult(
                     "Container not found: " + containerFqn
@@ -983,14 +1103,6 @@ public class EsmMutations {
                 );
             }
 
-            // Pre-validate required attributes before creating element
-            String validationError = validateRequiredAttributes(
-                eClass,
-                typeInput
-            );
-            if (validationError != null) {
-                return createErrorResult(validationError);
-            }
 
             // Extract optional positional inputs. These are mutually-exclusive
             // and pre-validated via resolvePosition below.
@@ -1037,40 +1149,67 @@ public class EsmMutations {
                 return createErrorResult(ex.getMessage());
             }
 
-            // Create the new element
-            EObject newElement = eClass
-                .getEPackage()
-                .getEFactoryInstance()
-                .create(eClass);
+            // Create through the Designer's EsmUtils pipeline when one exists
+            // (self-Mapping, output Parameter, Inherited*Reference, ordinal,
+            // unique name, widget defaults). Classes no Designer path creates
+            // use factory + attach + getUniqueName (extend-esm-utils decision).
+            EObject newElement;
+            Optional<EObject> viaEsmUtils = Optional.empty();
+            boolean noContainment = containmentName == null || containmentName.isEmpty();
+            Optional<String> targetField = EsmMutator.targetField(eClass);
+            if (noContainment && targetField.isPresent() && typeInput.get(targetField.get()) != null) {
+                // Creators that take their target up front (relation, access, mapped TO, function)
+                var structure = hu.blackbelt.judo.meta.esm.structure.StructurePackage.eINSTANCE;
+                EClass targetType = switch (targetField.get()) {
+                    case "mapping" -> structure.getEntityType();
+                    case "output" -> structure.getClass_();
+                    default -> ((EReference) eClass.getEStructuralFeature("target")).getEReferenceType();
+                };
+                String targetValue = String.valueOf(typeInput.get(targetField.get()));
+                EObject target = resolveElement(targetValue, targetType)
+                    .filter(targetType::isInstance)
+                    .orElseThrow(() -> new MutationInputException("error " + targetField.get() + ": '" + targetValue
+                        + "' does not resolve to a " + targetType.getName() + "\nvalid " + validTargets(targetType)));
+                viaEsmUtils = mutator.createWithTarget(eClass, container, target);
+                if (viaEsmUtils.isPresent()) {
+                    typeInput = new HashMap<>(typeInput);
+                    typeInput.remove(targetField.get());
+                }
+            }
+            if (viaEsmUtils.isEmpty() && noContainment) {
+                viaEsmUtils = mutator.createWithEsmUtils(eClass, container);
+            }
+            if (viaEsmUtils.isPresent() && viaEsmUtils.get().eContainmentFeature() == containmentRef) {
+                newElement = viaEsmUtils.get();
+                if (hasPositionInput) {
+                    mutator.move(newElement, Math.min(insertIndex, targetList.size() - 1));
+                }
+            } else {
+                if (viaEsmUtils.isPresent()) {
+                    // Wrong containment for the request: undo by deleting, use the generic path.
+                    org.eclipse.emf.ecore.util.EcoreUtil.delete(viaEsmUtils.get(), true);
+                }
+                newElement = mutator.createWithFactory(eClass, container, containmentRef, insertIndex);
+                setDefaultsForTransferObjectType(newElement, container, typeInput);
+                setSelfBindingIfNeeded(newElement, container);
+            }
 
-            // Set attributes from input
+            // Apply the requested fields (name, attributes, references)
             setAttributes(newElement, typeInput);
 
-            // Add to container at the resolved index
-            addToContainerAt(
-                container,
-                containmentRef,
-                newElement,
-                insertIndex
-            );
-
-            // Set context-specific defaults for TransferObjectType containers
-            // EMF defaults (STORED, ASSOCIATION, INSTANCE) are designed for EntityType
-            // TransferObjectType requires different defaults (TRANSIENT, AGGREGATION, STATIC)
-            setDefaultsForTransferObjectType(newElement, container, typeInput);
-
-            // Set self-binding for STORED members on EntityTypes
-            // This is required by ESM validation rules
-            setSelfBindingIfNeeded(newElement, container);
+            // Required fields still unset after EsmUtils defaults + input → reject
+            String missing = missingRequired(newElement);
+            if (missing != null) {
+                throw new MutationInputException(missing);
+            }
 
             // Run validation
             runValidation();
 
             // Get the FQN of the new element
+            EsmFqnResolverImpl.invalidateCurrentCache();
             String fqn = esmSchema.getFqn(newElement).orElse(null);
-
-            // Mark model as dirty
-            markDirty();
+            insertIndex = currentIndexOrNull(newElement) != null ? currentIndexOrNull(newElement) : insertIndex;
 
             LOG.info("Created {} at FQN: {} (index={})", typeName, fqn, insertIndex);
 
@@ -1145,14 +1284,22 @@ public class EsmMutations {
                 slotName
             );
 
-            // Resolve the element
-            Optional<EObject> elementOpt = esmSchema.resolve(fqn);
+            // Resolve the element (FQN, id:<xmi:id> or unique short name)
+            Optional<EObject> elementOpt = resolveElement(fqn, EcorePackage.Literals.EOBJECT);
             if (elementOpt.isEmpty()) {
                 return createErrorResult("Element not found: " + fqn);
             }
 
             EObject element = elementOpt.get();
             String typeName = element.eClass().getName();
+            fqn = esmSchema.getFqn(element).orElse(fqn);
+
+            // Relation retarget needs the Designer's adapter follow-up (purify, partner move);
+            // not supported until EsmUtils provides it.
+            if (input.containsKey("target") && (element instanceof hu.blackbelt.judo.meta.esm.structure.RelationFeature)) {
+                return createErrorResult("error target: changing a relation target is not supported yet"
+                    + "\nfix delete the relation and create a new one with the new target");
+            }
 
             // Verify the slot's EClass is compatible with the resolved element
             EClass slotEClass = updateSlotNameToEClass.get(slotName);
@@ -1184,10 +1331,8 @@ public class EsmMutations {
             runValidation();
 
             // Get potentially updated FQN
+            EsmFqnResolverImpl.invalidateCurrentCache();
             String newFqn = esmSchema.getFqn(element).orElse(fqn);
-
-            // Mark model as dirty
-            markDirty();
 
             LOG.info(
                 "Updated {} ({} attributes modified)",
@@ -1237,12 +1382,30 @@ public class EsmMutations {
         return null;
     }
 
+    /** {@code delete --empty-pages <fqn>}: EsmUtils.removeEmptyPages on a TO, package or model. */
+    private Map<String, Object> removeEmptyPages(EObject element, String fqn) {
+        if (element instanceof hu.blackbelt.judo.meta.esm.structure.TransferObjectType to) {
+            hu.blackbelt.judo.meta.esm.runtime.EsmUtils.removeEmptyPages(to);
+        } else if (element instanceof hu.blackbelt.judo.meta.esm.namespace.Package pkg) {
+            hu.blackbelt.judo.meta.esm.runtime.EsmUtils.removeEmptyPages(pkg);
+        } else if (element instanceof hu.blackbelt.judo.meta.esm.namespace.Model model) {
+            hu.blackbelt.judo.meta.esm.runtime.EsmUtils.removeEmptyPages(model);
+        } else {
+            return createDeleteErrorResult("error --empty-pages: " + fqn + " is a " + element.eClass().getName()
+                + "\nvalid a TransferObjectType, Package or Model");
+        }
+        runValidation();
+        EsmFqnResolverImpl.invalidateCurrentCache();
+        return Map.of("success", true, "deletedFqn", fqn, "message", "Removed empty pages");
+    }
+
     /**
      * Handles the delete mutation.
      */
     private Map<String, Object> handleDelete(DataFetchingEnvironment env) {
         String fqn = env.getArgument("fqn");
-        Boolean force = env.getArgumentOrDefault("force", false);
+        Boolean force = Boolean.TRUE.equals(env.getArgument("force"))
+            || Boolean.TRUE.equals(env.getArgument("cascade"));
 
         LOG.debug("Delete mutation: fqn={}, force={}", fqn, force);
 
@@ -1253,45 +1416,37 @@ public class EsmMutations {
             }
 
             // Resolve the element
-            Optional<EObject> elementOpt = esmSchema.resolve(fqn);
+            Optional<EObject> elementOpt = resolveElement(fqn, EcorePackage.Literals.EOBJECT);
             if (elementOpt.isEmpty()) {
                 return createDeleteErrorResult("Element not found: " + fqn);
             }
 
             EObject element = elementOpt.get();
+            String resolvedFqn = esmSchema.getFqn(element).orElse(fqn);
 
-            // Check for references if not forcing
+            if (Boolean.TRUE.equals(env.getArgument("emptyPages"))) {
+                return removeEmptyPages(element, resolvedFqn);
+            }
+
+            // Refuse when referenced from outside the element's own subtree
             if (!force) {
-                List<String> references = findReferences(element);
+                List<String> references = mutator.outsideReferrers(element);
                 if (!references.isEmpty()) {
                     return createDeleteErrorResult(
-                        "Element is referenced by: " +
+                        "error " + resolvedFqn + " is referenced by: " +
                             String.join(", ", references) +
-                            ". Use force=true to delete anyway."
+                            "\nfix delete --cascade " + resolvedFqn +
+                            " (removes the inbound references), or --unset the listed fields first"
                     );
                 }
             }
 
-            // Remove from container
-            EObject container = element.eContainer();
-            if (container != null) {
-                EReference containmentRef = element.eContainmentFeature();
-                if (containmentRef != null) {
-                    removeFromContainer(container, containmentRef, element);
-                }
-            } else {
-                // Root element - remove from resource
-                Resource resource = element.eResource();
-                if (resource != null) {
-                    resource.getContents().remove(element);
-                }
-            }
+            // Typed delete + removal of every leftover reference (savable model)
+            mutator.deleteCascade(element);
 
             // Run validation
             runValidation();
-
-            // Mark model as dirty
-            markDirty();
+            fqn = resolvedFqn;
 
             LOG.info("Deleted element: {}", fqn);
 
@@ -1310,158 +1465,8 @@ public class EsmMutations {
     }
 
     /**
-     * Handles the {@code moveUp(fqn)} mutation.
-     *
-     * <p>Decrement the element's position in its parent's containment list by
-     * one. At index 0, returns {@code success: true} as a no-op with the
-     * unchanged index — the metamodel-native EOperations do not guard against
-     * this and would otherwise throw {@link ArrayIndexOutOfBoundsException}
-     * via {@code BasicEList.move(-1, e)}.
-     *
-     * <p>When the element's EClass declares a no-arg {@code moveUp}
-     * EOperation (Component, Column, Filter, MenuItem, DataFeature,
-     * RelationFeature, Operation — see esm.genmodel), it is invoked via
-     * {@link EObject#eInvoke}; otherwise the CLI falls back to
-     * {@code EList.move(currentIndex - 1, element)} directly. The reuse path
-     * preserves the {@code MenuItem} cross-group-jump behavior documented at
-     * {@code esm.genmodel:1080-1081}, which the fallback would silently break.
-     */
-    private Map<String, Object> handleMoveUp(DataFetchingEnvironment env) {
-        return handleRelativeMove(env, /* direction = */ -1, "moveUp");
-    }
-
-    /**
-     * Handles the {@code moveDown(fqn)} mutation.
-     *
-     * <p>Symmetric to {@link #handleMoveUp}: increment position by one, no-op
-     * at {@code currentIndex == size - 1}.
-     */
-    private Map<String, Object> handleMoveDown(DataFetchingEnvironment env) {
-        return handleRelativeMove(env, /* direction = */ +1, "moveDown");
-    }
-
-    /**
-     * Shared implementation for {@link #handleMoveUp} / {@link #handleMoveDown}.
-     *
-     * @param env       the GraphQL data fetching environment carrying {@code fqn}
-     * @param direction {@code -1} for moveUp, {@code +1} for moveDown
-     * @param opName    name of the metamodel EOperation to look up for the
-     *                  reuse path ({@code "moveUp"} or {@code "moveDown"})
-     */
-    private Map<String, Object> handleRelativeMove(
-        DataFetchingEnvironment env,
-        int direction,
-        String opName
-    ) {
-        String fqn = env.getArgument("fqn");
-        LOG.debug("{} mutation: fqn={}", opName, fqn);
-
-        try {
-            if (!esmSchema.isBound()) {
-                return createErrorResult("ESM model is not loaded");
-            }
-            Optional<EObject> elementOpt = esmSchema.resolve(fqn);
-            if (elementOpt.isEmpty()) {
-                return createErrorResult("Element not found: " + fqn);
-            }
-            EObject element = elementOpt.get();
-            EObject parent = element.eContainer();
-            EReference ref = element.eContainmentFeature();
-            if (parent == null || ref == null || !ref.isMany()) {
-                // Single-valued or root — nothing to move. No-op success.
-                return moveResult(element, fqn, currentIndexOrNull(element));
-            }
-            @SuppressWarnings("unchecked")
-            EList<EObject> list = (EList<EObject>) parent.eGet(ref);
-            int currentIndex = list.indexOf(element);
-
-            // Boundary no-op: moveUp at index 0, moveDown at last index.
-            boolean atBoundary = direction < 0
-                ? currentIndex <= 0
-                : currentIndex >= list.size() - 1;
-            if (atBoundary) {
-                return moveResult(element, fqn, currentIndex);
-            }
-
-            performStep(element, list, currentIndex, direction, opName);
-
-            // Re-resolve element location: a reuse-path moveUp on a MenuItem at
-            // the top of a MenuItemGroup can relocate the element to a
-            // *different* containment list (esm.genmodel:1080-1081). Read
-            // eContainer()/eContainmentFeature() again to get the truth.
-            EObject newParent = element.eContainer();
-            EReference newRef = element.eContainmentFeature();
-            Integer newIndex = null;
-            if (newParent != null && newRef != null && newRef.isMany()) {
-                Object v = newParent.eGet(newRef);
-                if (v instanceof List<?>) {
-                    int idx = ((List<?>) v).indexOf(element);
-                    if (idx >= 0) newIndex = idx;
-                }
-            }
-
-            runValidation();
-            markDirty();
-
-            String newFqn = esmSchema.getFqn(element).orElse(fqn);
-            return moveResult(element, newFqn, newIndex);
-        } catch (EsmMutationException ex) {
-            LOG.debug("{} rejected: {}", opName, ex.getMessage());
-            return createErrorResult(ex.getMessage());
-        } catch (Exception e) {
-            LOG.error("{} mutation failed", opName, e);
-            return createErrorResult(opName + " failed: " + e.getMessage());
-        }
-    }
-
-    /**
-     * Performs a single positional step — either via the EClass's native
-     * {@code moveUp}/{@code moveDown} EOperation (reuse path) or via direct
-     * {@code EList.move} (fallback path).
-     */
-    private void performStep(
-        EObject element,
-        EList<EObject> list,
-        int currentIndex,
-        int direction,
-        String opName
-    ) {
-        Optional<EOperation> opOpt = lookupMoveOperation(
-            element.eClass(),
-            opName
-        );
-        if (opOpt.isPresent()) {
-            try {
-                element.eInvoke(
-                    opOpt.get(),
-                    org.eclipse.emf.common.util.ECollections.emptyEList()
-                );
-                return;
-            } catch (java.lang.reflect.InvocationTargetException ite) {
-                throw new EsmMutationException(
-                    opName + " failed: " + ite.getTargetException().getMessage(),
-                    ite.getTargetException()
-                );
-            } catch (Exception ex) {
-                throw new EsmMutationException(
-                    opName + " failed: " + ex.getMessage(),
-                    ex
-                );
-            }
-        }
-        // Fallback: direct EList.move. Bounds already enforced by the caller's
-        // atBoundary check (currentIndex ± 1 is guaranteed in range).
-        list.move(currentIndex + direction, element);
-    }
-
-    /**
-     * Handles the {@code move(fqn, input: { index | before | after })}
-     * mutation — absolute repositioning within the element's current parent.
-     *
-     * <p>Same-parent only. Decomposes into a sequence of
-     * {@code moveUp}/{@code moveDown} EOperation invocations when the EClass
-     * is reuse-eligible; otherwise calls {@code EList.move(targetIndex, element)}
-     * once.
+     * Handles {@code move(fqn, input: { index | before | after })}: absolute reorder
+     * within the element's current containment list, through {@code EsmUtils.move}.
      */
     private Map<String, Object> handleMove(DataFetchingEnvironment env) {
         String fqn = env.getArgument("fqn");
@@ -1472,7 +1477,7 @@ public class EsmMutations {
             if (!esmSchema.isBound()) {
                 return createErrorResult("ESM model is not loaded");
             }
-            Optional<EObject> elementOpt = esmSchema.resolve(fqn);
+            Optional<EObject> elementOpt = resolveElement(fqn, EcorePackage.Literals.EOBJECT);
             if (elementOpt.isEmpty()) {
                 return createErrorResult("Element not found: " + fqn);
             }
@@ -1490,86 +1495,202 @@ public class EsmMutations {
             @SuppressWarnings("unchecked")
             EList<EObject> list = (EList<EObject>) parent.eGet(ref);
             int currentIndex = list.indexOf(element);
-
-            Integer positionIndex = input == null ? null
-                : input.get("index") instanceof Number
-                    ? ((Number) input.get("index")).intValue()
-                    : null;
-            String positionBefore = input == null ? null
-                : (String) input.get("before");
-            String positionAfter = input == null ? null
-                : (String) input.get("after");
-
-            // Compute target index. `self == element` so it's excluded from
-            // before/after lookup. After resolvePosition we still need to
-            // compensate when the user asked to move *after self's current
-            // slot*: if targetIndex > currentIndex, the sibling-relative
-            // resolution computed against a list that still contains element,
-            // so the effective destination is targetIndex - 1.
-            int rawTarget = resolvePosition(
-                list,
-                positionIndex,
-                positionBefore,
-                positionAfter,
-                element
-            );
-            int targetIndex = rawTarget;
-            // No-op when target equals current.
-            if (targetIndex == currentIndex) {
-                return moveResult(element, fqn, currentIndex);
+            int targetIndex = targetIndex(list, input, element);
+            if (targetIndex > currentIndex) {
+                targetIndex--; // the list still contains the element at currentIndex
             }
-
-            // Reuse path: chain moveUp / moveDown EOperation calls.
-            String opName = targetIndex > currentIndex ? "moveDown" : "moveUp";
-            Optional<EOperation> opOpt = lookupMoveOperation(
-                element.eClass(),
-                opName
-            );
-            int steps = Math.abs(targetIndex - currentIndex);
-            if (opOpt.isPresent()) {
-                int direction = targetIndex > currentIndex ? +1 : -1;
-                for (int i = 0; i < steps; i++) {
-                    int idxNow = list.indexOf(element);
-                    if (idxNow < 0) {
-                        // MenuItem cross-group jump may have relocated the
-                        // element. Stop chaining — single-step semantics.
-                        break;
-                    }
-                    boolean atBoundary = direction < 0
-                        ? idxNow <= 0
-                        : idxNow >= list.size() - 1;
-                    if (atBoundary) break;
-                    performStep(element, list, idxNow, direction, opName);
-                }
-            } else {
-                // Fallback: single EList.move call.
-                list.move(targetIndex, element);
+            targetIndex = Math.max(0, Math.min(targetIndex, list.size() - 1));
+            if (targetIndex != currentIndex) {
+                mutator.move(element, targetIndex);
+                runValidation();
             }
-
-            // Recompute index after motion (handles MenuItem relocation).
-            EObject newParent = element.eContainer();
-            EReference newRef = element.eContainmentFeature();
-            Integer newIndex = null;
-            if (newParent != null && newRef != null && newRef.isMany()) {
-                Object v = newParent.eGet(newRef);
-                if (v instanceof List<?>) {
-                    int idx = ((List<?>) v).indexOf(element);
-                    if (idx >= 0) newIndex = idx;
-                }
-            }
-
-            runValidation();
-            markDirty();
-
+            EsmFqnResolverImpl.invalidateCurrentCache();
             String newFqn = esmSchema.getFqn(element).orElse(fqn);
-            return moveResult(element, newFqn, newIndex);
-        } catch (EsmMutationException ex) {
+            return moveResult(element, newFqn, list.indexOf(element));
+        } catch (EsmMutationException | MutationInputException ex) {
             LOG.debug("move rejected: {}", ex.getMessage());
             return createErrorResult(ex.getMessage());
         } catch (Exception e) {
             LOG.error("move mutation failed", e);
             return createErrorResult("move failed: " + e.getMessage());
         }
+    }
+
+    /**
+     * Handles {@code relocate(fqn, input: { parent, containment?, index|before|after })}:
+     * moves an element to a different parent (cut + paste, keeps xmi:id and inbound
+     * references) through {@code EsmUtils.relocate}.
+     */
+    private Map<String, Object> handleRelocate(DataFetchingEnvironment env) {
+        String fqn = env.getArgument("fqn");
+        Map<String, Object> input = env.getArgument("input");
+        LOG.debug("relocate mutation: fqn={}, input={}", fqn, input);
+        try {
+            if (!esmSchema.isBound()) {
+                return createErrorResult("ESM model is not loaded");
+            }
+            EObject element = resolveElement(fqn, EcorePackage.Literals.EOBJECT)
+                .orElseThrow(() -> new MutationInputException("Element not found: " + fqn));
+            String parentFqn = (String) input.get("parent");
+            EObject newParent = resolveElement(parentFqn, EcorePackage.Literals.EOBJECT)
+                .orElseThrow(() -> new MutationInputException("Parent not found: " + parentFqn));
+            String containmentName = (String) input.get("containment");
+            EReference feature = findContainmentReference(newParent.eClass(), element.eClass(), containmentName);
+            if (feature == null) {
+                throw new MutationInputException("error " + newParent.eClass().getName() + " cannot contain "
+                    + element.eClass().getName() + "\nvalid " + getAvailableContainments(newParent.eClass(), element.eClass()));
+            }
+            int index = -1;
+            if (feature.isMany()) {
+                @SuppressWarnings("unchecked")
+                EList<EObject> list = (EList<EObject>) newParent.eGet(feature);
+                index = targetIndex(list, input, element);
+                if (index >= list.size()) index = -1;
+            }
+            String fromFqn = esmSchema.getFqn(element).orElse(fqn);
+            mutator.relocate(element, newParent, feature, index);
+            runValidation();
+            EsmFqnResolverImpl.invalidateCurrentCache();
+            String toFqn = esmSchema.getFqn(element).orElse(fqn);
+            Map<String, Object> result = moveResult(element, toFqn, currentIndexOrNull(element));
+            result.put("message", "Relocated from " + fromFqn);
+            return result;
+        } catch (MutationInputException | EsmMutationException | IllegalArgumentException ex) {
+            return createErrorResult(ex.getMessage());
+        } catch (Exception e) {
+            LOG.error("relocate mutation failed", e);
+            return createErrorResult("relocate failed: " + e.getMessage());
+        }
+    }
+
+    /** Handles {@code fill(fqn, pages)} through {@link EsmMutator#fill}. */
+    private Map<String, Object> handleFill(DataFetchingEnvironment env) {
+        String fqn = env.getArgument("fqn");
+        List<String> pages = env.getArgument("pages");
+        try {
+            EObject element = resolveElement(fqn, EcorePackage.Literals.EOBJECT)
+                .orElseThrow(() -> new MutationInputException("Element not found: " + fqn));
+            if (!(element instanceof hu.blackbelt.judo.meta.esm.structure.TransferObjectType to)) {
+                throw new MutationInputException("error " + fqn + " is a " + element.eClass().getName()
+                    + ", not a TransferObjectType");
+            }
+            Set<String> wanted = pages == null || pages.isEmpty()
+                ? Set.of("view", "form", "table") : new HashSet<>(pages);
+            Set<String> unknown = new HashSet<>(wanted);
+            unknown.removeAll(Set.of("view", "form", "table"));
+            if (!unknown.isEmpty()) {
+                throw new MutationInputException("error pages: unknown " + unknown + "\nvalid view · form · table");
+            }
+            mutator.fill(to, wanted);
+            runValidation();
+            EsmFqnResolverImpl.invalidateCurrentCache();
+            return moveResult(to, esmSchema.getFqn(to).orElse(fqn), currentIndexOrNull(to));
+        } catch (MutationInputException | IllegalArgumentException ex) {
+            return createErrorResult(ex.getMessage());
+        } catch (Exception e) {
+            LOG.error("fill mutation failed", e);
+            return createErrorResult("fill failed: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Handles {@code place(fqn, features, as)}: resolves each feature by short name against the
+     * container's feature-source TO, then {@link EsmMutator#placeFeature}. Any failure rolls the
+     * whole call back (one session step).
+     */
+    private Map<String, Object> handlePlace(DataFetchingEnvironment env) {
+        String fqn = env.getArgument("fqn");
+        List<String> features = env.getArgument("features");
+        String as = env.getArgument("as");
+        try {
+            EObject container = resolveElement(fqn, EcorePackage.Literals.EOBJECT)
+                .orElseThrow(() -> new MutationInputException("Container not found: " + fqn));
+            var source = EsmMutator.featureSource(container);
+            if (source == null) {
+                throw new MutationInputException("error " + fqn + " is a " + container.eClass().getName()
+                    + ", not a UI container of a transfer object");
+            }
+            if (features == null || features.isEmpty()) {
+                throw new MutationInputException("error --feature is required\nvalid "
+                    + ValidSets.inline(placeable(source), 20));
+            }
+            for (String name : features) {
+                EObject feature = placeableFeature(source, name);
+                try {
+                    mutator.placeFeature(container, feature, as);
+                } catch (IllegalArgumentException e) {
+                    throw new MutationInputException("error " + e.getMessage());
+                }
+            }
+            runValidation();
+            EsmFqnResolverImpl.invalidateCurrentCache();
+            return moveResult(container, esmSchema.getFqn(container).orElse(fqn), currentIndexOrNull(container));
+        } catch (MutationInputException | IllegalArgumentException ex) {
+            return createErrorResult(ex.getMessage());
+        } catch (Exception e) {
+            LOG.error("place mutation failed", e);
+            return createErrorResult("place failed: " + e.getMessage());
+        }
+    }
+
+    /** Short names of every attribute, relation and operation the TO can place. */
+    private static List<String> placeable(hu.blackbelt.judo.meta.esm.structure.TransferObjectType to) {
+        List<String> names = new ArrayList<>();
+        to.getAllFeatures().forEach(n -> names.add(n.getName()));
+        hu.blackbelt.judo.meta.esm.runtime.EsmUtils.getAllOperations(to).forEach(op -> names.add(op.getName()));
+        return names.stream().distinct().toList();
+    }
+
+    private EObject placeableFeature(hu.blackbelt.judo.meta.esm.structure.TransferObjectType to, String value) {
+        String simple = value.substring(Math.max(value.lastIndexOf('.'), value.lastIndexOf(':')) + 1);
+        for (var f : to.getAllFeatures()) {
+            if (simple.equals(f.getName()) && (f instanceof hu.blackbelt.judo.meta.esm.structure.DataFeatureReference
+                    || f instanceof hu.blackbelt.judo.meta.esm.structure.RelationFeatureReference)) {
+                return f;
+            }
+        }
+        for (var op : hu.blackbelt.judo.meta.esm.runtime.EsmUtils.getAllOperations(to)) {
+            if (simple.equals(op.getName())) return op;
+        }
+        throw new MutationInputException("error feature: '" + value + "' is not a feature of " + to.getName()
+            + "\nvalid " + ValidSets.inline(placeable(to), 20));
+    }
+
+    /** Handles {@code split(fqn, layout)} through {@code EsmUtils.splitContainer}. */
+    private Map<String, Object> handleSplit(DataFetchingEnvironment env) {
+        String fqn = env.getArgument("fqn");
+        String layoutName = env.getArgument("layout");
+        try {
+            EObject element = resolveElement(fqn, EcorePackage.Literals.EOBJECT)
+                .orElseThrow(() -> new MutationInputException("Element not found: " + fqn));
+            if (!(element instanceof hu.blackbelt.judo.meta.esm.ui.Container container)) {
+                throw new MutationInputException("error " + fqn + " is a " + element.eClass().getName()
+                    + ", not a container\nvalid any Group, view, form or table page");
+            }
+            hu.blackbelt.judo.meta.esm.ui.Layout layout = layoutName == null ? null
+                : hu.blackbelt.judo.meta.esm.ui.Layout.get(layoutName.toUpperCase(java.util.Locale.ROOT));
+            if (layout == null) {
+                throw new MutationInputException("error layout: '" + layoutName + "' is not valid\nvalid VERTICAL · HORIZONTAL");
+            }
+            hu.blackbelt.judo.meta.esm.runtime.EsmUtils.splitContainer(container, layout);
+            runValidation();
+            EsmFqnResolverImpl.invalidateCurrentCache();
+            return moveResult(container, esmSchema.getFqn(container).orElse(fqn), currentIndexOrNull(container));
+        } catch (MutationInputException | IllegalArgumentException ex) {
+            return createErrorResult(ex.getMessage());
+        } catch (Exception e) {
+            LOG.error("split mutation failed", e);
+            return createErrorResult("split failed: " + e.getMessage());
+        }
+    }
+
+    /** Resolves the index/before/after position input against {@code list}. */
+    private int targetIndex(EList<EObject> list, Map<String, Object> input, EObject self) {
+        Integer index = input == null ? null
+            : input.get("index") instanceof Number n ? n.intValue() : null;
+        String before = input == null ? null : (String) input.get("before");
+        String after = input == null ? null : (String) input.get("after");
+        return resolvePosition(list, index, before, after, self);
     }
 
     /**
@@ -1649,52 +1770,21 @@ public class EsmMutations {
         return String.join(", ", names);
     }
 
-    /**
-     * Validates that all required attributes are present in the input.
-     * Uses EMF metadata (lowerBound) to determine required attributes.
-     * Skips attributes that have default values defined in the metamodel.
-     *
-     * @return error message if validation fails, null if valid
-     */
-    private String validateRequiredAttributes(
-        EClass eClass,
-        Map<String, Object> input
-    ) {
-        for (EAttribute attr : eClass.getEAllAttributes()) {
-            // Check if attribute is required (lowerBound >= 1) and not derived/transient
-            if (
-                attr.getLowerBound() >= 1 &&
-                !attr.isDerived() &&
-                !attr.isTransient()
-            ) {
-                // Skip if attribute has a default value
-                if (attr.getDefaultValue() != null) {
-                    continue;
-                }
-                // Skip attributes shadowed by a derived getter EOperation. Their
-                // effective value is computed from a bound reference (e.g.
-                // DataColumn.dataFeature.member.name), so the EAttribute is
-                // already omitted from <Kind>CreateInput by buildTypeSpecificInput
-                // and silently no-op'd by setAttributes. Treating it as
-                // "required" here would reject inputs the schema explicitly
-                // accepts, contradicting the contract documented in the
-                // graphql-mutations capability spec.
-                if (DerivedAttributes.findGetterOverride(eClass, attr).isPresent()) {
-                    LOG.debug(
-                        "Skipping required-check for derived-name attribute {}.{}: value is computed from a binding reference",
-                        eClass.getName(), attr.getName()
-                    );
-                    continue;
-                }
-                Object value = input.get(attr.getName());
-                // Only check for null - empty strings are valid for String attributes
-                // EMF requires the attribute to be SET, not that it has content
-                if (value == null) {
-                    return "Required field '" + attr.getName() + "' is missing";
-                }
+
+    /** Required, non-derived attributes with no value after create; null when complete. */
+    private String missingRequired(EObject element) {
+        List<String> missing = new ArrayList<>();
+        for (EAttribute attr : element.eClass().getEAllAttributes()) {
+            if (attr.getLowerBound() >= 1 && !attr.isDerived() && !attr.isTransient()
+                && attr.getDefaultValue() == null
+                && DerivedAttributes.findGetterOverride(element.eClass(), attr).isEmpty()
+                && element.eGet(attr) == null) {
+                missing.add(attr.getName());
             }
         }
-        return null;
+        return missing.isEmpty() ? null
+            : "error required field(s) missing on " + element.eClass().getName() + ": "
+                + String.join(", ", missing) + "\nfix --set " + missing.get(0) + "=<value>";
     }
 
     /**
@@ -1702,100 +1792,369 @@ public class EsmMutations {
      *
      * @return the number of attributes that were updated
      */
+    private static final Set<String> ROUTING_FIELDS = Set.of(
+        "container", "containment", "namespace", "index", "before", "after"
+    );
+
+    /** Field ops that do not map 1:1 to a feature value: {@code unset}, {@code add}, {@code remove}, {@code clear}. */
+    static final String OP_UNSET = "_unset";
+    static final String OP_ADD = "_add";
+    static final String OP_REMOVE = "_remove";
+    static final String OP_CLEAR = "_clear";
+
+    /**
+     * Applies field values and field ops to an element. Every rejected field is
+     * collected; if any field is rejected a {@link MutationInputException} lists
+     * all of them and the surrounding transaction rolls back (field report 0003/0012).
+     *
+     * <p>Semantics (DECISIONS [44] issues 4/5): {@code null} is an error (use unset),
+     * {@code ""} is a real empty string (string attributes only), unset is eUnset,
+     * a list value replaces the whole list, add/remove/clear edit lists.
+     *
+     * @return the number of features changed
+     */
     @SuppressWarnings("unchecked")
     private int setAttributes(EObject element, Map<String, Object> input) {
         int count = 0;
         EClass eClass = element.eClass();
+        List<String> rejected = new ArrayList<>();
 
         for (Map.Entry<String, Object> entry : input.entrySet()) {
             String attrName = entry.getKey();
             Object value = entry.getValue();
-
-            // Skip special fields that are only used for create routing
-            // or positional placement (consumed by handleCreate before this
-            // method is invoked, and intentionally absent from UpdateInput).
-            if (
-                "container".equals(attrName) ||
-                "containment".equals(attrName) ||
-                "namespace".equals(attrName) ||
-                "index".equals(attrName) ||
-                "before".equals(attrName) ||
-                "after".equals(attrName)
-            ) {
+            if (ROUTING_FIELDS.contains(attrName)) {
                 continue;
             }
-
-            // Skip null values
-            if (value == null) {
-                continue;
-            }
-
-            EStructuralFeature feature = eClass.getEStructuralFeature(attrName);
-            if (feature instanceof EAttribute) {
-                EAttribute attr = (EAttribute) feature;
-
-                // Silently skip writes to attributes shadowed by a derived
-                // getter EOperation. Their effective value is computed from
-                // a bound feature (e.g. DataColumn.dataFeature.member.name),
-                // so writing the raw EAttribute would be a no-op visible to
-                // the user as a misleading success.
-                if (DerivedAttributes.findGetterOverride(eClass, attr).isPresent()) {
-                    LOG.debug(
-                        "Ignoring write to derived-name attribute {}.{}: value is computed from a binding reference",
-                        eClass.getName(), attr.getName()
-                    );
-                    continue;
+            try {
+                switch (attrName) {
+                    case OP_UNSET -> { for (String f : asStringList(value)) { unsetFeature(element, f); count++; } }
+                    case OP_CLEAR -> { for (String f : asStringList(value)) { clearFeature(element, f); count++; } }
+                    case OP_ADD -> count += listOp(element, (Map<String, Object>) value, true);
+                    case OP_REMOVE -> count += listOp(element, (Map<String, Object>) value, false);
+                    default -> { setFeature(element, attrName, value); count++; }
                 }
-
-                // Convert value to appropriate type
-                Object convertedValue = convertValue(
-                    value,
-                    attr.getEAttributeType()
-                );
-                if (convertedValue != null) {
-                    element.eSet(attr, convertedValue);
-                    count++;
-                }
-            } else if (feature instanceof EReference) {
-                EReference ref = (EReference) feature;
-
-                // Don't set containment references - those are managed by parent/child relationships
-                if (ref.isContainment()) {
-                    LOG.debug("Skipping containment reference: {}", attrName);
-                    continue;
-                }
-                String targetFqn = value.toString();
-                Optional<EObject> targetOpt = esmSchema.resolve(targetFqn);
-                if (targetOpt.isEmpty()) {
-                    throw new MutationInputException(
-                        "Could not resolve reference target '" + targetFqn +
-                        "' for attribute '" + attrName +
-                        "' on " + eClass.getName() +
-                        ". Check the FQN format — expected forms: namespace separator '::', " +
-                        "DataMember separator '.', InheritedDataFeatureReference suffix '.inherited'. " +
-                        "Use `{ esm { resolve(fqn: \"...\") { fqn _type } } }` to verify a reachable FQN before retrying."
-                    );
-                }
-                EObject target = targetOpt.get();
-                if (!ref.getEReferenceType().isInstance(target)) {
-                    throw new MutationInputException(
-                        "Reference target '" + targetFqn +
-                        "' for attribute '" + attrName +
-                        "' on " + eClass.getName() +
-                        " resolves to " + target.eClass().getName() +
-                        ", which is not assignable to the declared reference type " +
-                        ref.getEReferenceType().getName() + ". " +
-                        "Provide an FQN whose target is a subtype of " +
-                        ref.getEReferenceType().getName() + "."
-                    );
-                }
-                element.eSet(ref, target);
-                count++;
-                LOG.debug("Set reference {} to {}", attrName, targetFqn);
+            } catch (MutationInputException | IllegalArgumentException ex) {
+                rejected.add(ex.getMessage());
             }
         }
-
+        if (!rejected.isEmpty()) {
+            throw new MutationInputException(String.join("\n", rejected));
+        }
         return count;
+    }
+
+    private EStructuralFeature requireFeature(EObject element, String name) {
+        if ("superTypes".equals(name) && EsmMutator.isConnectorField(element, name)) {
+            // virtual list connector over Class.generalizations
+            return hu.blackbelt.judo.meta.esm.structure.StructurePackage.eINSTANCE.getClass_Generalizations();
+        }
+        EStructuralFeature feature = element.eClass().getEStructuralFeature(name);
+        if (feature == null) {
+            String valid = element.eClass().getEAllStructuralFeatures().stream()
+                .filter(f -> f.isChangeable() && !f.isDerived() && !f.isTransient()
+                    && !(f instanceof EReference r && r.isContainment()))
+                .map(EStructuralFeature::getName).sorted().collect(Collectors.joining(" · "));
+            throw new MutationInputException("error " + name + ": not a field of " + element.eClass().getName()
+                + "\nvalid " + valid);
+        }
+        if (feature instanceof EReference r && r.isContainment() && !EsmMutator.isConnectorField(element, name)) {
+            throw new MutationInputException("error " + name + ": containment; create children with create -t <Type> --ns <parent>");
+        }
+        return feature;
+    }
+
+    @SuppressWarnings("unchecked")
+    private void setFeature(EObject element, String name, Object value) {
+        EClass eClass = element.eClass();
+        if (value == null) {
+            throw new MutationInputException("error " + name + ": null is not a value; use --unset " + name);
+        }
+        EStructuralFeature feature = requireFeature(element, name);
+        if (feature instanceof EAttribute attr) {
+            // Fallback-name widgets (DataField, ReferenceField, OperationForm) store a name and only
+            // fall back to the bound feature when it is blank: --set name= is allowed. Computed-name
+            // widgets (DataColumn, RelationColumn, DataFilter) never read the stored name (0008).
+            if (DerivedAttributes.findGetterOverride(eClass, attr).isPresent() && !isFallbackName(eClass, attr)) {
+                throw new MutationInputException("error " + name + ": computed on " + eClass.getName()
+                    + " from its bound feature; rename the bound member instead"
+                    + "\nfix update <boundMember> --set name=<newName>");
+            }
+            if ("".equals(value) && attr.getEAttributeType().getInstanceClass() != String.class) {
+                throw new MutationInputException("error " + name + ": empty value is only allowed for string fields; use --unset " + name);
+            }
+            if (attr.isMany()) {
+                List<Object> converted = new ArrayList<>();
+                for (Object v : asList(value)) converted.add(convertOrFail(attr, v));
+                ((List<Object>) element.eGet(attr)).clear();
+                ((List<Object>) element.eGet(attr)).addAll(converted);
+            } else if (element instanceof hu.blackbelt.judo.meta.esm.ui.OperationForm form
+                && "operation".equals(name)) {
+                setOperationFormOperation(form, value.toString());
+            } else {
+                element.eSet(attr, convertOrFail(attr, value));
+            }
+            return;
+        }
+        EReference ref = (EReference) feature;
+        if (EsmMutator.isConnectorField(element, name) && ref.isMany()) {
+            List<EObject> targets = resolveAll(element, virtualRef(name), asList(value));
+            for (EObject old : mutator.connectorTargets(element, name)) mutator.removeConnector(element, name, old);
+            for (EObject t : targets) mutator.addConnector(element, name, t);
+            return;
+        }
+        if (ref.isMany()) {
+            List<EObject> targets = resolveAll(element, ref, asList(value));
+            List<EObject> list = (List<EObject>) element.eGet(ref);
+            list.clear();
+            list.addAll(targets);
+            return;
+        }
+        EObject target = resolveTarget(element, ref, value.toString());
+        if (!mutator.setReferenceWithEsmUtils(element, ref, target)) {
+            element.eSet(ref, target);
+        }
+    }
+
+    /**
+     * {@code OperationForm.operation} is a string resolved by simple name against the form's root
+     * TO (field report 0005). Accept a short name or an FQN ({@code a::B.op} / {@code a::B::op}),
+     * store the simple name, and verify the binding resolves; otherwise list the valid names.
+     */
+    private void setOperationFormOperation(hu.blackbelt.judo.meta.esm.ui.OperationForm form, String value) {
+        // last segment after '.' or '::' ("a::B.op" and "a::B::op" both give "op")
+        String simple = value.substring(Math.max(value.lastIndexOf('.'), value.lastIndexOf(':')) + 1);
+        String previous = form.getOperation();
+        form.setOperation(simple);
+        if (form.getOperationReference() != null) {
+            return;
+        }
+        form.setOperation(previous);
+        List<String> valid = new ArrayList<>();
+        for (EObject o = form.eContainer(); o != null; o = o.eContainer()) {
+            if (o instanceof hu.blackbelt.judo.meta.esm.structure.TransferObjectType to) {
+                to.getOperations().forEach(op -> valid.add(op.getName()));
+                if (to instanceof hu.blackbelt.judo.meta.esm.structure.Class cls) {
+                    cls.getAllSuperClasses().forEach(st -> {
+                        if (st instanceof hu.blackbelt.judo.meta.esm.structure.TransferObjectType sto) {
+                            sto.getOperations().forEach(op -> valid.add(op.getName()));
+                        }
+                    });
+                }
+                break;
+            }
+        }
+        throw new MutationInputException("error operation: '" + value + "' is not an operation of the form's root type"
+            + "\nvalid " + (valid.isEmpty() ? "(none)" : String.join(" \u00b7 ", valid.stream().distinct().toList())));
+    }
+
+    private static boolean isFallbackName(EClass eClass, EAttribute attr) {
+        return "name".equals(attr.getName())
+            && (hu.blackbelt.judo.meta.esm.ui.UiPackage.Literals.DATA_FIELD.isSuperTypeOf(eClass)
+                || hu.blackbelt.judo.meta.esm.ui.UiPackage.Literals.REFERENCE_FIELD.isSuperTypeOf(eClass)
+                || hu.blackbelt.judo.meta.esm.ui.UiPackage.Literals.OPERATION_FORM.isSuperTypeOf(eClass));
+    }
+
+    private void unsetFeature(EObject element, String name) {
+        EStructuralFeature feature = requireFeature(element, name);
+        if (feature instanceof EReference ref && EsmMutator.isConnectorField(element, name)) {
+            if (ref.isMany()) {
+                for (EObject old : mutator.connectorTargets(element, name)) mutator.removeConnector(element, name, old);
+            } else {
+                mutator.setReferenceWithEsmUtils(element, ref, null);
+            }
+            return;
+        }
+        element.eUnset(feature);
+    }
+
+    @SuppressWarnings("unchecked")
+    private void clearFeature(EObject element, String name) {
+        EStructuralFeature feature = requireFeature(element, name);
+        if (!feature.isMany()) {
+            throw new MutationInputException("error " + name + ": not a list; use --unset " + name);
+        }
+        unsetFeature(element, name);
+    }
+
+    @SuppressWarnings("unchecked")
+    private int listOp(EObject element, Map<String, Object> ops, boolean add) {
+        int count = 0;
+        for (Map.Entry<String, Object> op : ops.entrySet()) {
+            String name = op.getKey();
+            EStructuralFeature feature = requireFeature(element, name);
+            if (!feature.isMany()) {
+                throw new MutationInputException("error " + name + ": not a list; use --set " + name + "=<value>");
+            }
+            if (feature instanceof EAttribute attr) {
+                List<Object> list = (List<Object>) element.eGet(attr);
+                for (Object v : asList(op.getValue())) {
+                    Object c = convertOrFail(attr, v);
+                    if (add) list.add(c); else if (!list.remove(c)) throw new MutationInputException("error " + name + ": '" + v + "' is not in the list");
+                    count++;
+                }
+                continue;
+            }
+            EReference ref = (EReference) feature;
+            EReference resolveAs = EsmMutator.isConnectorField(element, name)
+                ? virtualRef(name) : ref;
+            for (EObject target : resolveAll(element, resolveAs, asList(op.getValue()))) {
+                if (EsmMutator.isConnectorField(element, name)) {
+                    if (add) mutator.addConnector(element, name, target); else mutator.removeConnector(element, name, target);
+                } else {
+                    List<EObject> list = (List<EObject>) element.eGet(ref);
+                    if (add) list.add(target);
+                    else if (!list.remove(target)) throw new MutationInputException("error " + name + ": " + esmSchema.getFqn(target).orElse("?") + " is not in the list");
+                }
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private Object convertOrFail(EAttribute attr, Object value) {
+        Object converted = convertValue(value, attr.getEAttributeType());
+        if (converted == null) {
+            String valid = attr.getEAttributeType() instanceof EEnum en
+                ? en.getELiterals().stream().map(EEnumLiteral::getName).collect(Collectors.joining("|"))
+                : attr.getEAttributeType().getName();
+            throw new MutationInputException("error " + attr.getName() + ": '" + value + "' is not valid\nvalid " + valid);
+        }
+        return converted;
+    }
+
+    private List<EObject> resolveAll(EObject element, EReference ref, List<Object> values) {
+        List<EObject> result = new ArrayList<>();
+        for (Object v : values) result.add(resolveTarget(element, ref, String.valueOf(v)));
+        return result;
+    }
+
+    /** Fields whose valid set is scoped to the owning TO (ValidSets context scope table). */
+    private static final Set<String> SCOPED = Set.of("dataFeature", "relationFeature", "operation",
+        "hiddenBy", "enabledBy", "requiredBy");
+
+    /** Resolves a reference value by FQN, {@code id:<xmi:id>} or unique short name. */
+    private EObject resolveTarget(EObject element, EReference ref, String value) {
+        if (SCOPED.contains(ref.getName()) && element instanceof hu.blackbelt.judo.meta.esm.namespace.Element) {
+            return resolveScoped(element, ref.getName(), value);
+        }
+        EClass type = connectorTargetType(element, ref);
+        Optional<EObject> target = resolveElement(value, type);
+        if (target.isEmpty()) {
+            throw new MutationInputException("error " + ref.getName() + ": '" + value + "' does not resolve to a "
+                + type.getName() + "\nvalid " + validTargets(type));
+        }
+        if (!type.isInstance(target.get())) {
+            throw new MutationInputException("error " + ref.getName() + ": '" + value + "' is a "
+                + target.get().eClass().getName() + ", not a " + type.getName() + "\nvalid " + validTargets(type));
+        }
+        return target.get();
+    }
+
+    /**
+     * Owner-scoped fields resolve against {@link ValidSets} only: simple name, FQN or
+     * {@code id:}. Anything outside the set is rejected with the set as {@code valid}.
+     */
+    private EObject resolveScoped(EObject element, String field, String value) {
+        var set = ValidSets.of(element, null, element.eClass(), field, o -> esmSchema.getFqn(o).orElse("?"))
+            .orElseThrow(() -> new MutationInputException("error " + field + ": " + element.eClass().getName()
+                + " is not inside a transfer object, so '" + value + "' cannot be checked"));
+        String simple = value.substring(Math.max(value.lastIndexOf('.'), value.lastIndexOf(':')) + 1);
+        for (EObject candidate : set.elements()) {
+            if (value.equals("id:" + candidate.eResource().getURIFragment(candidate))
+                    || value.equals(esmSchema.getFqn(candidate).orElse(null))
+                    || simple.equals(memberName(candidate))) {
+                return candidate;
+            }
+        }
+        throw new MutationInputException("error " + field + ": '" + value + "' is not a " + set.kind()
+            + "\nvalid " + ValidSets.inline(set.display(), 20));
+    }
+
+    private static String memberName(EObject o) {
+        if (o instanceof hu.blackbelt.judo.meta.esm.structure.DataFeatureReference d) return d.getMember().getName();
+        if (o instanceof hu.blackbelt.judo.meta.esm.structure.RelationFeatureReference r) return r.getMember().getName();
+        if (o instanceof hu.blackbelt.judo.meta.esm.operation.OperationReference op) return op.getMember().getName();
+        var f = o.eClass().getEStructuralFeature("name");
+        return f == null ? null : String.valueOf(o.eGet(f));
+    }
+
+    /** A detached EReference named like the connector field, typed by its target class. */
+    private static EReference virtualRef(String name) {
+        EReference r = EcoreFactory.eINSTANCE.createEReference();
+        r.setName(name);
+        var structure = hu.blackbelt.judo.meta.esm.structure.StructurePackage.eINSTANCE;
+        r.setEType("superTypes".equals(name) ? structure.getClass_() : structure.getTransferObjectType());
+        return r;
+    }
+
+    /** Connector fields take the *target* type (an entity/TO), not the auto-created connector. */
+    private static EClass connectorTargetType(EObject element, EReference ref) {
+        String name = ref.getName();
+        var structure = hu.blackbelt.judo.meta.esm.structure.StructurePackage.eINSTANCE;
+        if (ref.eContainer() == null) {
+            return ref.getEReferenceType(); // virtualRef: already the target type
+        }
+        if (EsmMutator.isConnectorField(element, name)) {
+            return switch (name) {
+                case "mapping" -> structure.getEntityType();
+                case "superTypes" -> structure.getClass_();
+                default -> structure.getTransferObjectType();
+            };
+        }
+        return ref.getEReferenceType();
+    }
+
+    /**
+     * Resolves {@code value} as an FQN, then {@code id:<xmi:id>}, then a unique simple
+     * name of the given type. An ambiguous short name fails listing the candidates.
+     */
+    Optional<EObject> resolveElement(String value, EClass type) {
+        if (value == null || value.isBlank()) return Optional.empty();
+        if (value.startsWith("id:")) {
+            return Optional.ofNullable(esmSchema.getResource())
+                .map(r -> r.getEObject(value.substring(3)));
+        }
+        Optional<EObject> byFqn = esmSchema.resolve(value);
+        if (byFqn.isPresent()) return byFqn;
+        if (type == null) return Optional.empty();
+        if (!value.contains("::") && value.contains(".")) {
+            // Short owner + member path, e.g. Order.total: resolve the owner, then its FQN path.
+            int dot = value.indexOf('.');
+            Optional<EObject> owner = resolveElement(value.substring(0, dot), EcorePackage.Literals.EOBJECT);
+            return owner.flatMap(o -> esmSchema.getFqn(o)).flatMap(f -> esmSchema.resolve(f + value.substring(dot)));
+        }
+        if (value.contains("::")) return Optional.empty();
+        List<EObject> matches = esmSchema.resolveAll(value).stream().filter(type::isInstance)
+            .collect(Collectors.toList());
+        if (matches.size() > 1) {
+            throw new MutationInputException("error '" + value + "' is ambiguous\nvalid "
+                + matches.stream().map(m -> esmSchema.getFqn(m).orElse("?")).collect(Collectors.joining(" · ")));
+        }
+        return matches.stream().findFirst();
+    }
+
+    private String validTargets(EClass type) {
+        List<String> fqns = esmSchema.streamInstances(type)
+            .map(o -> esmSchema.getFqn(o).orElse(null)).filter(Objects::nonNull).sorted().collect(Collectors.toList());
+        String shown = fqns.stream().limit(10).collect(Collectors.joining(" · "));
+        return fqns.size() > 10 ? shown + " (+" + (fqns.size() - 10) + " more)" : shown;
+    }
+
+    /** List values: collections flatten, and comma-separated strings split (list fields only). */
+    private static List<Object> asList(Object value) {
+        List<Object> result = new ArrayList<>();
+        for (Object v : value instanceof Collection<?> c ? c : List.of(value)) {
+            if (v instanceof String s && s.contains(",")) {
+                Arrays.stream(s.split(",")).map(String::trim).filter(x -> !x.isEmpty()).forEach(result::add);
+            } else {
+                result.add(v);
+            }
+        }
+        return result;
+    }
+
+    private static List<String> asStringList(Object value) {
+        return asList(value).stream().map(String::valueOf).collect(Collectors.toList());
     }
 
     /**
@@ -1906,14 +2265,6 @@ public class EsmMutations {
     static final String ERR_POSITION_SINGLE_VALUED_FMT =
         "Position not applicable for single-valued containment: %s";
 
-    /**
-     * Cache mapping (EClass, opName) to the resolved no-arg EOperation, or
-     * {@link Optional#empty()} if the EClass doesn't declare one. Keyed on
-     * EClass identity + name to avoid repeated linear lookups via
-     * {@link EClass#getEAllOperations()}.
-     */
-    private static final Map<EClass, Map<String, Optional<EOperation>>>
-        MOVE_OP_CACHE = new ConcurrentHashMap<>();
 
     /**
      * Resolves an absolute insertion / target index from the three optional
@@ -2045,188 +2396,34 @@ public class EsmMutations {
         return -1;
     }
 
+
+
+
+
+
+
     /**
-     * Returns the no-arg EOperation named exactly {@code name} declared on
-     * {@code eClass} (or any of its supertypes), if one exists. The lookup is
-     * memoized in {@link #MOVE_OP_CACHE} so repeated mutations on the same
-     * EClass don't repeat the linear scan.
-     *
-     * <p>Used to detect whether the CLI's {@code move}, {@code moveUp},
-     * {@code moveDown} mutations should invoke the metamodel-native
-     * {@code moveUp()} / {@code moveDown()} EOperations (defined in
-     * {@code esm.genmodel} for Component, Column, Filter, MenuItem,
-     * DataFeature, RelationFeature, Operation) instead of touching the
-     * underlying {@link EList} directly. See the design decision D2 in the
-     * graphql-mutations-ordering change.
-     *
-     * <p>A returned EOperation is suitable for invocation via
-     * {@code element.eInvoke(op, ECollections.emptyEList())}.
-     *
-     * @param eClass the EClass to search
-     * @param name   the operation name (expected: {@code "moveUp"} or
-     *               {@code "moveDown"})
-     * @return the EOperation, or {@link Optional#empty()} if absent
+     * Post-mutation validation findings of the current request thread; printed as
+     * {@code warn} lines by the command instead of only being logged (field report 0003).
      */
-    Optional<EOperation> lookupMoveOperation(EClass eClass, String name) {
-        Map<String, Optional<EOperation>> perClass = MOVE_OP_CACHE
-            .computeIfAbsent(eClass, k -> new ConcurrentHashMap<>());
-        return perClass.computeIfAbsent(name, k -> findNoArgEOperation(eClass, k));
-    }
-
-    private static Optional<EOperation> findNoArgEOperation(
-        EClass eClass,
-        String name
-    ) {
-        for (EOperation op : eClass.getEAllOperations()) {
-            if (name.equals(op.getName()) && op.getEParameters().isEmpty()) {
-                return Optional.of(op);
-            }
-        }
-        return Optional.empty();
-    }
+    public static final ThreadLocal<List<String>> VALIDATION = ThreadLocal.withInitial(ArrayList::new);
 
     /**
-     * Adds an element to a container's reference at the end of the list
-     * (or via {@link #addToContainerAt} for positional inserts).
-     */
-    @SuppressWarnings("unchecked")
-    private void addToContainer(
-        EObject container,
-        EReference ref,
-        EObject element
-    ) {
-        if (ref.isMany()) {
-            ((List<EObject>) container.eGet(ref)).add(element);
-        } else {
-            container.eSet(ref, element);
-        }
-    }
-
-    /**
-     * Adds an element to a container's reference at a specific index.
-     *
-     * <p>For many-valued containments, the element is inserted at
-     * {@code position} via {@code EList.add(int, E)}; existing siblings at
-     * {@code position} and beyond are shifted right by one. For single-valued
-     * containments, {@code position} is ignored and {@code eSet} is used.
-     *
-     * <p>Position pre-validation (mutual exclusion, single-valued guard,
-     * bounds checking) is the caller's responsibility — typically via
-     * {@link #resolvePosition}.
-     *
-     * @param container the parent EObject
-     * @param ref       the containment EReference
-     * @param element   the element to insert
-     * @param position  the 0-based insertion index for many-valued refs
-     */
-    @SuppressWarnings("unchecked")
-    private void addToContainerAt(
-        EObject container,
-        EReference ref,
-        EObject element,
-        int position
-    ) {
-        if (ref.isMany()) {
-            ((List<EObject>) container.eGet(ref)).add(position, element);
-        } else {
-            container.eSet(ref, element);
-        }
-    }
-
-    /**
-     * Removes an element from a container's reference.
-     */
-    @SuppressWarnings("unchecked")
-    private void removeFromContainer(
-        EObject container,
-        EReference ref,
-        EObject element
-    ) {
-        if (ref.isMany()) {
-            ((List<EObject>) container.eGet(ref)).remove(element);
-        } else {
-            container.eUnset(ref);
-        }
-    }
-
-    /**
-     * Finds references to an element from other elements.
-     */
-    private List<String> findReferences(EObject element) {
-        List<String> references = new ArrayList<>();
-
-        // This is a simplified implementation
-        // A full implementation would use ECrossReferenceAdapter
-
-        Resource resource = element.eResource();
-        if (resource != null) {
-            for (EObject root : resource.getContents()) {
-                findReferencesRecursive(root, element, references);
-            }
-        }
-
-        return references;
-    }
-
-    /**
-     * Recursively finds references to an element.
-     */
-    private void findReferencesRecursive(
-        EObject current,
-        EObject target,
-        List<String> references
-    ) {
-        if (current == target) {
-            return;
-        }
-
-        for (EReference ref : current.eClass().getEAllReferences()) {
-            if (!ref.isContainment()) {
-                Object value = current.eGet(ref);
-                if (value == target) {
-                    esmSchema.getFqn(current).ifPresent(references::add);
-                } else if (value instanceof Collection<?>) {
-                    if (((Collection<?>) value).contains(target)) {
-                        esmSchema.getFqn(current).ifPresent(references::add);
-                    }
-                }
-            }
-        }
-
-        // Recurse into contained elements
-        for (EObject child : current.eContents()) {
-            findReferencesRecursive(child, target, references);
-        }
-    }
-
-    /**
-     * Runs validation using the GenericModelSchema.
+     * Runs validation using the GenericModelSchema and records the findings.
      */
     private void runValidation() {
         try {
             Logger validationLogger = validationLoggerSupplier.get();
             esmSchema.validate(validationLogger);
         } catch (CliValidationException e) {
-            LOG.warn(
-                "ESM validation errors: {}",
-                String.join(", ", e.getErrors())
-            );
+            VALIDATION.get().addAll(e.getErrors());
+            LOG.debug("ESM validation errors: {}", String.join(", ", e.getErrors()));
         } catch (Exception e) {
-            LOG.warn("ESM validation failed: {}", e.getMessage());
+            VALIDATION.get().add("validation could not run: " + e.getMessage());
+            LOG.debug("ESM validation failed: {}", e.getMessage());
         }
     }
 
-    /**
-     * Marks the model as dirty (unsaved changes) and invalidates the FQN cache.
-     */
-    private void markDirty() {
-        JudoModelServer server = JudoModelServer.getInstance();
-        if (server != null) {
-            server.markDirty();
-        }
-        // Invalidate FQN cache so subsequent queries see the new elements
-        EsmFqnResolverImpl.invalidateCurrentCache();
-    }
 
     /**
      * Creates an error result for create/update mutations (backward compatible).

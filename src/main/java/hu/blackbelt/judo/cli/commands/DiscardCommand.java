@@ -34,6 +34,13 @@ public class DiscardCommand implements Callable<Integer> {
     )
     private boolean derived;
 
+    @Option(names = { "--from" }, paramLabel = "<dir>",
+        description = "With --derived: reload derived models from this directory (e.g. transform output)")
+    private java.nio.file.Path from;
+
+    @Option(names = { "-a", "--all" }, description = "Discard unsaved ESM edits AND reset derived models")
+    private boolean all;
+
     @Override
     public Integer call() {
         JudoModelServer server = JudoModelServer.getInstance();
@@ -42,13 +49,55 @@ public class DiscardCommand implements Callable<Integer> {
             return 1;
         }
 
+        // Stale overlay (model load refused): drop the overlay and load the model file.
+        if (server.getModelLoadError() != null) {
+            if (!force) {
+                LOG.warn("Unsaved edits were made on a different model file. Use --force to discard them.");
+                return 1;
+            }
+            try {
+                server.recoverFromStaleOverlay();
+                LOG.info("Stale unsaved edits discarded, model loaded from: {}", server.getModelPath());
+                return 0;
+            } catch (Exception e) {
+                LOG.error("Failed to discard stale edits: {}", e.getMessage());
+                return 1;
+            }
+        }
+
         PersistenceThread persistence = server.getPersistenceThread();
         if (persistence == null) {
             LOG.error("Persistence not available");
             return 1;
         }
 
-        // --derived flag: reset derived models to official Maven build output
+        if (from != null && !derived) {
+            LOG.error("--from requires --derived flag");
+            return 1;
+        }
+        if (all) {
+            if (!force) {
+                LOG.warn("This drops unsaved ESM edits and resets derived models. Use --force to confirm.");
+                return 1;
+            }
+            server.getModelLock().lock();
+            try {
+                server.reloadModel();
+                persistence.clearDirty();
+                persistence.deleteDirtyFile();
+                if (server.getEsmTransaction() != null) server.getEsmTransaction().flush();
+                server.reloadOfficialDerivedModels();
+                LOG.info("Unsaved edits discarded and derived models reset; model reloaded from: {}", server.getModelPath());
+                return 0;
+            } catch (Exception e) {
+                LOG.error("Failed to discard: {}", e.getMessage());
+                return 1;
+            } finally {
+                server.getModelLock().unlock();
+            }
+        }
+
+        // --derived flag: reset derived models to official Maven build output (or --from <dir>)
         if (derived) {
             if (!force) {
                 LOG.warn(
@@ -59,11 +108,14 @@ public class DiscardCommand implements Callable<Integer> {
 
             server.getModelLock().lock();
             try {
-                server.reloadOfficialDerivedModels();
-
+                if (from != null) {
+                    server.loadExperimentalDerivedModels(from);
+                    LOG.info("Derived models reloaded from: {}", from);
+                } else {
+                    server.reloadOfficialDerivedModels();
+                    LOG.info("Derived models reset to official Maven build output.");
+                }
                 // NOTE: Do NOT clear dirty state - ESM state is preserved
-
-                LOG.info("Derived models reset to official Maven build output.");
                 return 0;
             } catch (Exception e) {
                 LOG.error("Failed to reload derived models: {}", e.getMessage());

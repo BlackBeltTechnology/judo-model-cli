@@ -2,33 +2,48 @@
 
 **Navigation**: [Documentation Hub](../index.md) > Command Reference
 
-This section provides complete documentation for all JUDO Model CLI commands.
+Complete documentation for all JUDO Model CLI commands. See also the
+[migration note](migration-authoring.md) for what changed with the model-authoring commands.
 
 ## Available Commands
 
-### Query Commands
+### Read Commands
 
 | Command | Description |
 |---------|-------------|
-| [graphql](graphql.md) | Execute GraphQL queries against JUDO models |
-| [query](query.md) | Simple query syntax (model:Type --select --where) |
+| [query](query.md) | Simple query syntax (`query <model> <Type> --select --where`) on esm/psm/asm/rdbms/ui |
+| [graphql](graphql.md) | GraphQL queries (cross-model, `trace`, Mermaid) and mutations |
+| [status](status.md) | Unsaved edits, their intent, changes since the last commit, overlay/base match |
 
-### Mutation Commands
+### Edit Commands (ESM)
+
+Every edit runs as **one EMF transaction** on the in-memory model: a failure or `--dry-run`
+leaves the model unchanged. Each command reports `created` / `changed` / `removed` lines.
 
 | Command | Description |
 |---------|-------------|
-| [create](create.md) | Create new ESM elements |
-| [update](update.md) | Update existing ESM elements |
-| [delete](delete.md) | Delete ESM elements |
-| [save](save.md) | Save in-memory changes to file |
-| [discard](discard.md) | Discard ESM changes or reload derived models |
+| [create](create.md) | `create -t <Type> --ns <parent>` — any element type, via the Designer's EsmUtils creators |
+| [update](update.md) | `update <fqn> --set/--unset/--add/--remove/--clear`; `--add feature` places widgets |
+| [delete](delete.md) | `delete <fqn> [--cascade]`; `--empty-pages` |
+| [move](move.md) | `move <fqn> --index/--before/--after` — reorder within the parent |
+| [relocate](relocate.md) | `relocate <fqn> --to <parent>` — change parent, keeps the xmi:id |
+| [fill](fill.md) | `fill <toFqn> [--pages view,form,table]` — create and populate a TO's pages |
+| [split](split.md) | `split <container> --layout VERTICAL\|HORIZONTAL` — Designer "Split" |
+
+### Session Commands
+
+| Command | Description |
+|---------|-------------|
+| [save](save.md) | Write the model and commit it to git (intent + EMF Compare summary) |
+| [discard](discard.md) | Drop unsaved edits; reload derived models |
+| `merge-driver` | Git merge driver: three-way ESM merge via EMF Compare (see [save](save.md#git-merge-driver)) |
 
 ### Transformation Commands
 
 | Command | Description |
 |---------|-------------|
-| [transform](transform.md) | Run model transformations |
-| [validate](validate.md) | Validate models |
+| [validate](validate.md) | ESM EVL + esm2ui/UI EVL + transform dry-run, all on the in-memory model |
+| [transform](transform.md) | ESM → PSM → ASM → RDBMS (+ esm2ui) on the in-memory model |
 
 ### Server Commands
 
@@ -36,49 +51,68 @@ This section provides complete documentation for all JUDO Model CLI commands.
 |---------|-------------|
 | [server](server.md) | Server management (status, stop) |
 
-## Global Options
+## Element references
 
-These options apply to all commands:
+Wherever an element is expected (`<fqn>`, `--ns`, reference values) you can give:
+
+| Form | Example |
+|------|---------|
+| Full FQN | `demo::entities::Customer`, `demo::entities::Customer.email` |
+| xmi:id | `id:_0pY0oAq9Ee6tvPbknJiimg` |
+| Unique short name | `Customer`, `Customer.email` |
+
+An ambiguous short name is rejected with every matching FQN as `valid`.
+
+## Output contract
+
+| Line | Meaning |
+|------|---------|
+| `created <EClass> <fqn> (+N contained)` | New element; auto-created children are folded |
+| `changed <fqn>.<feature>` | Changed feature |
+| `removed`/`deleted <EClass> <fqn>` | Removed element |
+| `dry-run ...` | Same lines for `--dry-run`; nothing is kept |
+| `error ...` | What is wrong (exit 2, nothing written) |
+| `valid ...` | The accepted values, capped with `+N more` |
+| `fix ...` | A command that resolves the error |
+| `warn ...` | Validation finding after a successful edit |
+
+Exit codes: `0` success, `2` rejected (nothing written), `1` other failure.
+
+## Global Options
 
 | Option | Description |
 |--------|-------------|
-| `-m, --model-path` | Path to source ESM model file (auto-discovers if not specified) |
+| `-m, --model-path` | Path to source ESM model file (auto-discovers `./model/*.model`). A wrong path lists the candidates |
+| `--json` | JSON output (every command accepts it) |
+| `--dry-run` | Edit commands: run, report, undo |
+| `--schema [field]` | `create` / `update`: describe fields and valid values; changes nothing |
 | `--db` | Database provider (postgresql, hsqldb) |
-| `-q, --quiet` | Suppress log output (WARN only) |
+| `-q, --quiet` | Suppress log output |
 | `-v, --verbose` | Enable debug logging |
-| `-h, --help` | Show help message |
-| `-V, --version` | Show version |
+| `-h, --help` | Show help (answered locally, never starts the daemon) |
+| `-V, --version` | Show version (from the jar manifest) |
 | `--idle-timeout` | Server idle timeout in minutes (0 = disabled, default: 15) |
 
 ## Quick Examples
 
 ```bash
-# Query models
-judo-cli -m model.model graphql '{ _models { name } }'
+# Discover a type's fields and valid values
+judo-cli -m model.model create -t DataMember --ns demo::entities::Customer --schema
 
-# Simple query
-judo-cli -m model.model query esm EntityType --select fqn,name
+# Create, update, place widgets
+judo-cli -m model.model create -t EntityType --ns demo::entities -n Customer
+judo-cli -m model.model update Customer --set createable=true
+judo-cli -m model.model fill demo::services::CustomerView
+judo-cli -m model.model update demo::services::CustomerView::CustomerView_Table --add feature --feature email --as filter
 
-# Create element
-judo-cli -m model.model create -t EntityType --ns demo -n Customer
+# Review and persist
+judo-cli -m model.model status
+judo-cli -m model.model save -m "Add customers"
 
-# Update element
-judo-cli -m model.model update -f demo::Customer --set createable=true
-
-# Delete element
-judo-cli -m model.model delete -f demo::Customer --yes
-
-# Transform
-judo-cli -m model.model transform
-
-# Validate
-judo-cli -m model.model validate
-
-# Server management
-judo-cli -m model.model server status
-judo-cli -m model.model server stop --force
+# Validate (expensive steps can be skipped)
+judo-cli -m model.model validate --skip esm2ui,transform
 ```
 
 ---
 
-**Start Here**: [graphql](graphql.md)
+**Start Here**: [create](create.md)

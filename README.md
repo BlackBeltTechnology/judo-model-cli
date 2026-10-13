@@ -66,7 +66,7 @@ judo-cli -m ~/myproject/model/myproject.model graphql '{
 judo-cli -m model.model create -t EntityType --ns demo::entities -n Customer
 
 # Update an entity
-judo-cli -m model.model update -f demo::entities::Customer --set createable=true
+judo-cli -m model.model update demo::entities::Customer --set createable=true
 
 # Save changes to file
 judo-cli -m model.model save
@@ -275,13 +275,12 @@ judo-cli -m model.model create \
 judo-cli -m model.model create -t EntityType --ns demo -n Test --dry-run
 
 # Update multiple attributes (prints GraphQL mutation)
-judo-cli -m model.model update \
-  -f demo::entities::Customer \
+judo-cli -m model.model update demo::entities::Customer \
   --set createable=false \
   --set deleteable=true
 
 # Delete with confirmation skip (prints GraphQL mutation)
-judo-cli -m model.model delete -f demo::entities::Customer --yes
+judo-cli -m model.model delete demo::entities::Customer
 
 # Suppress GraphQL output with --brief
 judo-cli -m model.model create -t EntityType --ns demo -n Test --brief

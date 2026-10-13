@@ -265,8 +265,8 @@ judo-cli -m ~/myproject/model/myproject.model server stop --force
 | Count entities | `graphql '{ esm { count(type: "EntityType") } }'` |
 | Simple query | `query esm EntityType --select fqn,name` |
 | Create element | `create -t EntityType --ns demo -n MyEntity` |
-| Update element | `update -f demo::MyEntity --set createable=true` |
-| Delete element | `delete -f demo::MyEntity --yes` |
+| Update element | `update demo::MyEntity --set createable=true` |
+| Delete element | `delete demo::MyEntity` |
 | Save changes | `save` |
 | Discard changes | `discard --force` |
 | Reload all models | `discard --force --all` |
