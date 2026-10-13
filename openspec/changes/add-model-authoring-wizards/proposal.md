@@ -4,6 +4,10 @@
 > catalog (see `design.md`) grows as new authoring features are invented. It is
 > NOT ready to implement or archive. No branch, no commit yet.
 
+> **Scope (DECISIONS [46]):** CLI command format + EsmUtils delegation + field-report
+> fixes only. Agent guidance / JIT context injection is deferred to a separate pi package
+> (`~/Downloads/judo-cli-guidance-deferred/`).
+
 ## Why
 
 The CLI authors ESM by mutating **raw, type-erased EMF**: `handleCreate` calls
@@ -55,63 +59,48 @@ for composite elements — it reflectively pokes fields and stops.
 
 ## What Changes
 
-Replace the per-EClass, exact-field create surface with **intent-shaped wizards**,
-scoped at the right granularity: a wizard exists ONLY for a standalone Designer
-model element; nested elements are supplied inline at creation or added via
-`update`. A wizard input is a JSON object whose fields express *what the author
-wants*, not the raw metamodel containment shape. The wizard layer translates
-intent into the correct `EsmUtils` pipeline calls and returns the FQNs of every
-element it created (the requested element **and** its auto-generated children).
-
-**Granularity rule (see design.md §0):** standalone tree nodes (Package, Entity,
-TransferObject, Enum, Actor, Annotation) get wizards. Things reached only via a
-parent's "New >" submenu (Attribute, Relation, Operation, Query, EnumMember, UI
-fields/columns, View/Form/Table) are **nested** — never standalone wizards. You do
-not create an attribute that belongs to nothing; it is born inside an entity
-wizard or appended via `update <entityFqn>`.
-
-Concretely:
-
-- **Top-level wizards** with nested templates. Examples:
-  - `entity { name, abstract?, attributes[], relations[], operations[], queries[], generateView, generateForm, generateTable }`
-    — auto-creates self-`Mapping`; nested arrays delegate to the matching
-    `EsmUtils` adders; `generate*` booleans drive `addView/addForm/addTable`.
-  - `transferObject { name, mapTo?, attributes[], relations[], operations[], generate* }`.
-  - `enumType { name, members[] }` — each member's `ordinal` auto-assigned via
-    `getNextOrdinal` when omitted.
-- **Nested elements via `update`** (the *only* way to add to an existing parent):
-  - `update(entityFqn, { add:{ attributes[], relations[], operations[] } })`
-  - `update(entityFqn, { generateUi:{ view, form, table } })`
-  - an `operation` template carries `input?/output?/faults?[]` as optional intent
-    fields (each `{ target, lower?, upper?, name? }`), NOT raw `Parameter`
-    containments; the adder creates the Parameters + `InheritedOperationReference`.
-- **`--schema` on every wizard/update** returns the full fillable JSON skeleton,
-  including nested template shapes, generated from the field model (cannot drift).
-- **Pragmatic return contract**: `status` (DONE/FAILED), primary `fqn`, `created`
-  (primary + auto-generated children with roles), and `nextActions` — a short list
-  of commands callable with the produced FQN (`update`, `query`, `trace`, `move`,
-  `delete`), so an agent immediately sees what to do next.
-- **Truly unique, pattern-following FQNs.** Introduce a canonical, collision-free
-  addressing scheme for every element (including unnamed UI mirror nodes), using
-  ordered positional segments and/or `xmi:id` disambiguation. Querying an FQN
-  that has multiple structural matches SHALL return **all** matches in UI/model
-  order, each annotated with the unique FQN it is individually addressable at.
-- **Remove `moveUp` / `moveDown`.** Keep only absolute `move(fqn, { index |
-  before | after })`. `moveUp`/`moveDown` become sugar the client computes.
-- **Back the wizards with a `ModelMutator` seam** in `judo-cli-api` (mirrors the
-  existing `FqnResolver` seam), implemented in `judo-meta-esm/model` by delegating
-  to `EsmUtils` (where the typed casts are legal). No circular dependency:
-  `judo-cli-api` depends on nothing from `judo.meta`; `judo-meta-esm/model`
-  already depends on `judo-cli-api` and already uses `EsmUtils` behind the
-  `FqnResolver` impl.
+- **Flat authoring, mirroring the Designer.** Every element: `create -t <Type> --ns <parentFqn>
+  [-n <name>] [--set f=v]...`; edits: `update <fqn> --set|--unset|--add|--remove|--clear|--move`.
+  Containment is the parent FQN. Nested types require a valid parent; auto types (Mapping,
+  Generalization, Parameter, Inherited*Reference, reverse two-way member, MenuItemAccess) are
+  never `create -t` targets — they come from a single field on the owner.
+- **EsmUtils delegation via the CLI's `EsmMutator`** (in `judo-model-cli`), using the
+  existing and newly added `EsmUtils` functions from a `judo-meta-esm` release, so
+  creates get the Designer's cascades (self-Mapping, reverse member, output Parameter,
+  enum ordinal, pages, `fill`). `judo-cli-api` is unchanged.
+- **`fill <toFqn>`** and **feature placement** (`update <container> --add feature --feature a,b`),
+  the CLI picking the widget EClass.
+- **`--schema`**: describes an element (fields, valid values in context, current values,
+  legal ops); wrong values rejected with the valid set. Generated
+  from the metamodel.
+- **`delete --cascade` / `--dry-run`, `move`, `relocate`**; `moveUp`/`moveDown` removed.
+- **Canonical unique FQNs**; `id:<xmi:id>` accepted.
+- **Field-report fixes** (DECISIONS [44]): dirty-state consistency, stale overlay refusal,
+  honest `save`, null vs empty, list references, atomic update, esm2ui validation, `-m`
+  fail-fast, widget names, OperationForm FQN, daemon version check.
+- **EMF Transaction through `EsmEditingSession`**: one flat command or GraphQL mutation document
+  is one named transaction with exact rollback; `--dry-run` executes and undoes the real step.
+  The CLI does not own a raw `ChangeRecorder` implementation.
+- **EMF Compare through `EsmModelCompare`**: pre/post state differences produce the structured
+  mutation result and folded FQN summaries. Git commits are durable model versions; the CLI
+  merge driver performs a three-way model-state merge and reports REAL conflicts without
+  applying conflicting changes.
+- **Result**: created/changed/removed FQNs with EClass (incl. auto-created children) and
+  2-part `error`/`fix` lines on stderr with a non-zero exit. No guidance output.
 
 ## Non-Goals
+
+- Agent guidance, next-step suggestions, generation descriptions, hook keys, JIT doc
+  injection — deferred to a separate pi package (DECISIONS [46]).
 
 - Mutating derived models (PSM/ASM/RDBMS/UI). ESM is the only hand-edited source;
   the rest are tatami transform outputs. Wizards are ESM-only for now.
 - Replacing the resolver. Wizards **consume** the resolver to turn FQN arguments
   into typed objects; the resolver stays.
 - A general-purpose rules/scripting engine. Wizards are fixed, curated pipelines.
+- Persisting or replaying EMF transactions, an Edapt/sidecar history, or invoking git from
+  `judo-meta-esm`. The CLI owns files and git; `judo-meta-esm` supplies `EsmEditingSession` and
+  `EsmModelCompare`.
 
 ## REQUIRED: Deep EsmUtils Research (this proposal only scratches the surface)
 
@@ -170,9 +159,7 @@ CLI jar and a Designer instance, diff outputs) before the affected slice is buil
 
 - Canonical FQN scheme: positional `parent::components[2]::actions[0]` vs.
   `xmi:id` suffix vs. hybrid. Must round-trip through save/reload.
-- Should wizards be GraphQL mutations, a dedicated `create --wizard <type>` CLI
-  surface consuming a JSON file, or both?
-- Idempotency: re-running a TO wizard with `generateView:true` when a view exists
+- Idempotency: re-running `fill` when a page exists
   — reuse (Designer's `addView` is idempotent) vs. error.
 - How far to push composite wizards (e.g. a full `mappedTransferObject` that binds
   every attribute + operation of a source entity in one call).

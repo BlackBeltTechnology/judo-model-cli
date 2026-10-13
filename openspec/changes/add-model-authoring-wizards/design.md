@@ -58,15 +58,16 @@ than query languages):**
 ## 0b. Fill-only wizard surface (research overhaul + the JSON-form refinement)
 
 A long-running research overhaul (16 sources; see `DECISIONS.md` `[35]`/`[36]`)
-validated the **connections-first** hypothesis AND sharpened it: the agent should
-NEVER author a query language. The only input is **filling typed fields of a
-per-type wizard**. Connections are just **typed reference fields** of those wizards
-(no `connect` verb). GraphQL is the **internal engine only**.
+validated the **connections-first** hypothesis. The primary input is **setting typed
+fields of a per-type element** (`create -t` / `update --set`). Connections are just **typed reference fields** of those wizards
+(no `connect` verb). Flat commands are the primary edit path; GraphQL mutations are an
+equal path on the same recipe runner, and reads use `query` + `graphql` (`DECISIONS.md` `[48]`).
 
-Why: the most reliable LLM input is a typed form bound at GENERATION time
-(constrained decoding, <0.3% errors) — “fill fields,” not “write a statement.”
-GraphQL has a schema but it binds at EXECUTION time, so an LLM-written GraphQL
-string gets no generation-time benefit (it hallucinates, then the server rejects).
+Why (revised by `[48]`): the tool-call A/B tests found no evidence that LLMs are worse
+at GraphQL. Flat one-change-per-call edits were the most reliable (24/24 on complex
+tasks); GraphQL was about 2× faster but slightly less reliable and has an extra
+escaping failure mode inside JSON tool input. Reads were equal once operators were
+documented exactly. See `research/flat-vs-graphql-tool-call-timing.md`.
 
 **The surface (uniform flat-per-element — mirrors the Designer; see §0c):**
 ```
@@ -76,7 +77,9 @@ WRITE   create -t <Type> --ns <parentFqn> [--set <field>=<value>]...   # “New 
         move <fqn> (--index|--before|--after)        # reorder within parent
         relocate <fqn> --to <parent>                 # change parent (DISTINCT)
         fill <toFqn> [--pages …]                      # bulk auto-populate a page
-READ    show [<fqn>|--type T] [--format tree|json|members|status] [--where k=v]
+READ    query <model> <Type> [--select] [--where] [--limit] [--offset]   # all models
+        graphql '<query>'                             # cross-model, trace, Mermaid
+EQUAL   graphql 'mutation {…}'                        # same runner as the flat verbs
 BULK    apply --file <judo-model|->                  # OPTIONAL declarative template-model reconcile
 LIFE    save / discard
 ```
@@ -112,8 +115,8 @@ time): `mapping.target` (TO→Entity), `dataFeature` (field/column→DataMember)
 
 **Migration (easiest path):** keep `create`/`update`/`delete`/`move`/`relocate`/
 `fill`; **drop** the `connect`/`disconnect` verb (connections are `--set <ref>=<fqn>`
-fields); **remove GraphQL from the agent surface** (engine + optional debug only);
-**fold** `list`/`members`/`status`/`next` into `show --format` + per-result output;
+fields); keep `graphql` (mutations as an equal path on the recipe runner; queries) and `query`
+as the read paths (`[48]`); no separate `list`/`members`/`next` commands;
 add **OPTIONAL** `apply`. `create -t <Type>` already made type a parameter — the
 per-type wizards are input schemas behind `-t`, discovered via `--schema`, not 85
 commands.
@@ -124,71 +127,33 @@ types lazily, so the danger is smaller — but the small surface still helps and
 MCP discriminated-union form is the highest-reliability target. We KEPT `fill`
 (non-CRUD domain verb) and KEPT `move`/`relocate` distinct (naming discipline).
 
-## 0. The granularity rule (READ FIRST)
+## 1. Element classes (flat authoring; replaces the nested-wizard catalog)
 
-The unit of a wizard is a **Designer model element** — something you can create
-as a standalone node via a tree/diagram "New" action. Everything reachable only
-through a *parent's* "New >" submenu is **nested**, never its own wizard.
+Every element is authored the same flat way (§0c): `create -t <Type> --ns <parentFqn>
+[-n <name>] [--set f=v]...`, then `update <fqn> --set|--unset|--add|--remove|--clear|--move`.
+Containment is the parent FQN. Kinds (see `evidence/element-coverage.md`):
+- **standalone** (namespace-level): Package, EntityType, TransferObjectType, EnumerationType,
+  primitive types, Measure, MeasuredType, ActorType, StaticData/Navigation, NamespaceSequence;
+- **nested** (needs `--ns <parent>`): DataMember, relations, Operation, EnumerationMember,
+  Access, Claim, Unit, UI widgets/menus. Creating one without a valid parent is an error;
+- **auto** (never a `create -t` target): Mapping, Generalization, Parameter,
+  Inherited*Reference, reverse TwoWayRelationMember, MenuItemAccess from Access,
+  Column/FilterReference — created by the EsmUtils cascade from a field on the owner.
 
-```
-   Is the element creatable as a standalone Designer tree node?
-        │
-        ├── YES → it gets a WIZARD (top-level create).
-        │         Nested children are supplied INLINE in the wizard input
-        │         at first creation (as nested templates).
-        │
-        └── NO  → it is NESTED. You never "create an attribute that belongs to
-                  nothing". You either:
-                    (a) include it in its parent's wizard at creation, or
-                    (b) add it later via `update <parentFqn>` which appends to the
-                        parent's containment list.
-```
+Bulk page population is `fill <toFqn> [--pages view,form,table]` (`addAllPages` +
+`addFeaturesToRepresentations`). Feature-bound widgets are placed with
+`update <container> --add feature --feature a,b [--as <role>]` (CLI picks the EClass).
 
-Why this matters: a bare `Attribute` with no owner is meaningless. The old
-catalog had `attribute`, `dataField`, `dataColumn`, `operation`, `enumMember` as
-peer "wizards" — that is too granular and lets you create orphans. Corrected: an
-attribute is born *inside* an entity wizard or *added to* an entity via update.
+## 3. `--schema` and value discovery
 
-### The Designer hierarchy (verified from `EsmContextMenuActionProvider`)
-
-```
-Model / Package
-  New > Package · EntityType · TransferObjectType · EnumerationType   ← WIZARDS
-  (+ ActorType, Annotation at model scope)                            ← WIZARDS
-
-EntityType                          ← WIZARD
-  New > Attribute · Relation · Operation · Query     ┐
-  Generate UI > View · Form · Table                  ├ NESTED (inline or update)
-TransferObjectType                  ← WIZARD          │
-  New > Attribute · Relation · Operation             ┘
-  Generate UI > View · Form · Table
-
-EnumerationType                     ← WIZARD
-  New > EnumMember                                   ← NESTED
-
-View / Form / Table (Container/Tabular)  ← NOT a wizard; born with parent TO
-  New > DataField · Group / DataColumn · DataFilter · ActionGroup→OperationForm  ← NESTED
-```
-
-## 1. Wizard catalog — TOP-LEVEL ONLY (EVOLVE THIS TABLE)
-
-Only standalone Designer model elements appear here. Nested elements are in §2.
-
-| Wizard | Scope (container) | Top-level intent fields | Nested templates (inline at create) | EsmUtils | Status |
-|---|---|---|---|---|---|
-| `package` | Model / Package | `name` | — | factory | proposed |
-| `entity` | Model / Package | `name`, `abstract?` | `attributes[]`, `relations[]`, `operations[]`, `queries[]` | `createEntity` (+ self-`Mapping`) then nested adders | proposed |
-| `transferObject` | Model / Package | `name`, `mapTo?` | `attributes[]`, `relations[]`, `operations[]` | `createTransferObject` + nested adders | proposed |
-| `mappedTransferObject` | Model / Package | `name`, `entity`, `bindAllAttributes?`, `bindAllOperations?` | `bindAttributes[]`, `bindOperations[]` | `createTransferObject` + `createAttributeBinding`/`createOperationBinding` | proposed |
-| `enumType` | Model / Package | `name` | `members[]` (each `{name, ordinal?}`) | factory + `getNextOrdinal` | proposed |
-| `actor` | Model / Package | `name`, `realm?`, `kind?` (HUMAN/SYSTEM), `anonymous?` | `principal{…}`, `claims[]`, `accesses[]`, `menuItems[]` | `createActor` (+ principal/claim/access wiring) | proposed |
-| `annotation` | any NamespaceElement | `key`, `value` | — | factory | proposed |
-| `view` | TransferObjectType (target=toFqn) | `fill` (ALL/[features]/explicit), `layout?`, `components[]` | nested widget tree (groups/tabs/fields/actions) | `addView` + `addDataField`/group/… | proposed |
-| `form` | TransferObjectType (target=toFqn) | `fill`, `layout?`, `components[]` | nested widget tree | `addForm` + adders | proposed |
-| `table` | TransferObjectType (target=toFqn) | `columns[]`, `relationColumns[]`, `filters[]`, `rowActions[]`, `tableActions[]`, `bulkActions[]` | columns/filters/operations wired | `addTable` + `addDataColumn`/`addDataFilter`/… | proposed |
-
-> View/Form/Table are UI wizards (target = owning TO fqn) that **create AND fill**
-> the page — see §2e for examples. They are NOT entity/TO-wizard booleans.
+`create -t <Type> --schema` prints the element's complete flat field set (the Designer
+properties panel; `evidence/designer-property-panels.md`; ecore for UI widgets), with
+type, required/optional, enum literals inline and state-conditional markers. No nested
+templates. With a context (`--ns` or an existing FQN) it also lists `valid:` values per
+reference field and, for an existing element, current values and legal update ops;
+`--schema <field>` prints one full list (no separate `--candidates`). The same
+valid-set function rejects wrong `--set` values with the list. The schema is
+generated from the metamodel + field model so it cannot drift (field report 0007).
 
 ## 1.5 The mutation verb family (create · update · delete · relocate)
 
@@ -202,25 +167,29 @@ show-related navigation) are dropped.
 ### Verb map: Designer action → CLI verb
 
 ```
- Designer action                         CLI verb              category
- ─────────────────────────────────────── ───────────────────── ──────────────
- New > <top-level type>                   create <wizard>       CREATE
- New > <nested> / Generate UI             create <ui-wizard>    CREATE
-   or  update <parent> { add }            update.add            (nested create)
- (edit a field in props view)            update <fqn> { set }  UPDATE (props)
- Move Up / Move Down                      update { move }       REORDER (sugar removed as top-level moveUp/Down)
- Move to…  (cross-parent)                 relocate <fqn> → <newParent>   RELOCATE (cut+paste)
- Delete <element>                         delete <fqn>          DELETE
- Remove empty pages                       delete --empty-pages <toFqn>   DELETE (bulk)
- Split container H/V                      update { split }      RESTRUCTURE
- Sort features                            update <fqn> { sort } NORMALIZE
- ─────────────────────────────────────── ───────────────────── ──────────────
+ Designer action                         CLI command (as shipped)                       category
+ ─────────────────────────────────────── ────────────────────────────────────────────── ──────────────
+ New > <top-level / nested type>          create -t <Type> --ns <parent>                 CREATE
+ Generate UI (pages + widgets)            fill <toFqn> [--pages]                         CREATE (bulk)
+ Feature from transfer object             update <container> --add feature --feature a,b [--as role]   CREATE (widget)
+ (edit a field in props view)             update <fqn> --set/--unset/--add/--remove/--clear            UPDATE (props)
+ Move Up / Move Down                      move <fqn> --index|--before|--after            REORDER (moveUp/Down removed)
+ Move to…  (cross-parent)                 relocate <fqn> --to <newParent>                RELOCATE (cut+paste)
+ Delete <element>                         delete <fqn> [--cascade]                       DELETE
+ Remove empty pages                       delete <fqn> --empty-pages                     DELETE (bulk)
+ Split container H/V                      split <container> --layout VERTICAL|HORIZONTAL RESTRUCTURE
+ Sort features                            (DROPPED — move covers ordering; tasks Slice 5b)
+ ─────────────────────────────────────── ────────────────────────────────────────────── ──────────────
  Copy / Duplicate                         (DROPPED — irrelevant for CLI authoring)
  Locate in diagrams / Open page           (DROPPED — GUI navigation)
- Show related/sub/super types             query (already exists)
+ Show related/sub/super types             query / graphql (already exist)
 ```
 
 ### The four core verbs
+
+> **As shipped (DECISIONS [48]):** the brace/op-bag forms below (`create <wizard> { … }`,
+> `update <fqn> { ops… }`) were superseded by the flat flags in the verb map above; batching
+> is a GraphQL multi-mutation document (one transaction). The sketches are kept for history.
 
 ```
   ┌────────────────────────────────────────────────────────────────────┐
@@ -245,154 +214,6 @@ check the target accepts the element's type — see Designer's target-type filte
 Group→Container/SwitchView, Component→Container, PerformableAction→ActionGroup)
 and different blast radius (relocate can break FQN-addressed references; move
 cannot).
-
-## 1.6 End-to-end page workflows — the connected graph (grounded in rackinspect)
-
-The verbs above build *elements*. A **page** is not one element — it is a
-connected graph (entity → mapped TO → table/form/view → widgets → operations →
-input/output/fault TOs → their forms → actor Access → menu) wired through
-**reference features**. The `next` system (§2g) must guide an author *across* this
-graph, not just within one node. This recipe is reconstructed from 3 real
-rackinspect pages by read-only CLI queries — full evidence + FQNs in
-`evidence/rackinspect-workflows.md`.
-
-**Dependency-ordered recipe for "a table page with operations" (you cannot wire a
-feature before its target exists):**
-```
-L1 DOMAIN      entity → data/relation members → entity INSTANCE ops
-L2 SERVICE TO  mapped TO (mapping→entity) → bound DataMembers → relations → MAPPED+INSTANCE ops
-L3 I/O TOs     per dialog op: unmapped input TO (+members); wire input/output/faults targets
-L4 TABLE       [AUTO] table → DataColumns(dataFeature→member) → row/bulk TableOperation(operation→op)
-L5 CREATE FORM [AUTO] form → DataFields(dataFeature→member) → TabularReferenceFields(relationFeature→relation)
-L6 DETAIL VIEW [AUTO] view → groups/tabbars → OperationForm widgets(operation="name") → per-tab TabularReferenceField + rowOperations
-L7 INPUT FORMS [AUTO] form per input TO → fields/ref-fields wired to input-TO members
-L8 ACCESS      Access(target→page TO; list 0..-1 | singleton 0..1) → MenuItemAccess(access→Access; menuGroup→group)
-```
-
-**Connecting features (the wiring "through features" — what links two parts):**
-| reference | from → to | role |
-|---|---|---|
-| `Mapping.target` | TO → EntityType | bind TO to entity |
-| `DataMember.binding` | DataMember(TO) → DataMember(entity) | bind attribute |
-| `Operation.binding` (MAPPED) | Op(TO) → entity op name | delegate to entity |
-| `DataColumn.dataFeature` | column → DataMember | attribute as column |
-| `OperationForm.operation` (String) | widget → Op by name on owning TO | button → op |
-| `TableOperation.operation` | table/row btn → Op (page TO **or relation target TO**) | wire op |
-| `Operation.input/output/faults.target` | Op → TO | dialog in / nav-on-success / error |
-| `OperationForm.postCallAccessNavigation` | widget → Access | navigate after call |
-| `TabularReferenceField.relationFeature` | widget → RelationMember | embed relation as table |
-| inner `DataColumn.dataFeature` | column → InheritedDataFeatureReference | proxy target-TO member |
-| `Access.target` | Access(ActorType) → TO | expose TO as a page |
-| `MenuItemAccess.access` | menu → Access | put page in menu |
-| `ActorType.principal` | actor → TO | logged-in user's TO |
-
-**Observed facts the guidance must encode**: list pages use Access `0..-1`,
-singleton panels `0..1`; a panel TO can map an *unrelated* entity and expose data
-via a **DERIVED relation + getterExpression**; rowOperations inside a
-TabularReferenceField bind to ops on the **relation's target TO**; Table/Form/View
-leaves are platform **[AUTO]**-created — only children are authored.
-
-## 1.7 Generative development features — model → generated artifact (grounded)
-
-Beyond placing elements, the author's model choices DETERMINE what the platform
-generates. The guidance must surface these consequences so an agent understands
-why a choice matters. Two general features, both verified in agent-docs:
-
-### (a) Custom implementation — how a TO operation becomes generated code
-An `Operation.customImplementation` flag selects who writes the body:
-- `false` → body is a generated **JCL** script (declarative) [operation.md:105];
-- `true` → body is documentation only; the platform emits a READ-ONLY
-  `X.java.default` blueprint and the developer renames it to `X.java` once and
-  fills it in (generator never touches `X.java` again) [backend/README.md:77,
-  custom-operations.md:15,43].
-
-The **generated interface signature is derived from the operation's TOs**, not
-hand-written:
-```
-  Operation.input.target  (TransferObjectType) → method PARAMETER type
-  Operation.output.target (TransferObjectType) → method RETURN type (void if none)
-  Operation.faults[].target                    → thrown EXCEPTION types
-  ⇒ INSTANCE op  : void accept(TO _this)  |  Result accept(Input input)
-```
-[operation.md:13/31/32, custom-operations.md:260/300/593, error-handling-guide.md:47]
-Registered as `@Component(service = <OperationInterface>.class)` with
-`property="judo.model.name=<model>"` [custom-operations.md:244]. Prereqs: input/
-output TOs must exist; `MAPPED` requires `binding`; operationType context rules.
-Interceptors add `preCall`/`postCall` hooks bound by FQN [interceptors.md:194];
-`rangeType=ANY` relations auto-generate `_getRangeReference<Rel>` [interceptors.md:644].
-
-### (b) TO attributes → the DEFAULT generated interface
-With no UI authored, the platform generates a default interface FROM the
-attributes ("Add features to representations" auto-creates form/table/view and
-fills them) [model-development.md:48]. Attribute properties drive it:
-
-| attribute property | generated default | source |
-|---|---|---|
-| dataType String | TextField; `maxLength>255` → textarea | esm-to-ui README |
-| dataType Numeric | NumericInput; precision/scale → formatting | README |
-| dataType Boolean | Checkbox (or COMBO/SWITCH variant) | widgets.md |
-| dataType Date/Time/Timestamp | Date/Time/DateTime picker | README |
-| dataType Enum | Dropdown / RADIO / TOGGLE_BUTTONBAR | widgets.md |
-| dataType Binary | file upload (+ maxFileSize) | README |
-| required=true | validation + mandatory marker | README |
-| memberType DERIVED | read-only field / property | structure.md |
-| memberType TRANSIENT | UI-only, not persisted | structure.md |
-| createable/updateable | controls field editability / button visibility | README |
-| regExp / maxLength | client+server validation | patterns §5 |
-| defaultExpression | pre-populated field value | type.md |
-| (each STORED/MAPPED attr) | one DataColumn + one DataField, ordered by declaration | README |
-| name (no explicit label) | i18n label `"{TO}.{attr}"` | README |
-
-The SAME attributes shape the generated **API/SDK** DTO: DataMember → typed field
-(`required` → non-null, `DERIVED` → read-only), RelationMember → nested
-object/array, `identifier` → primary key; loading without a mask uses the **full
-default mask** (every field + composition) [patterns §"full default mask":284].
-
-> Implication for guidance: when the author adds an attribute or operation, the
-> `next` block can show the *generated consequence* ("this String>255 will render
-> as a textarea"; "this op will emit `Result accept(Input)` as a `.java.default`")
-> — a key teaching signal, marked as informational (not a `MUST` step).
-
-## 2. Nested element templates (NOT wizards — inline or via `update`)
-
-These are the shapes accepted inside a parent wizard's array fields, and the same
-shapes accepted by `update <parentFqn>` to append later. Each cites its EsmUtils
-adder so the auto-wiring is identical to the Designer.
-
-| Nested element | Parent | Template fields | Auto-wired | EsmUtils adder |
-|---|---|---|---|---|
-| attribute | Entity/TO | `name`, `dataType?`, `required?` | default primitive when `dataType` omitted | `createAttribute` |
-| relation (one-way) | Entity/TO | `name`, `target`, `lower?`, `upper?` | `InheritedRelationFeatureReference` | `createOneWayRelation` |
-| relation (two-way) | Entity | `name`, `target`, `reverseName?` | reverse member + `partner` both ways + 2 inherited refs | `createTwoWayRelation` |
-| operation | Entity/TO | `name`, `kind`, `input?{target,lower,upper,name}`, `output?{…}`, `faults?[{…}]` | output/input/fault Parameters, `InheritedOperationReference`, `operationType` | `createOperation` |
-| query | Entity | `name`, `target`, `expression?` | — | `createQuery` |
-| enumMember | EnumType | `name`, `ordinal?` | ordinal auto-assigned (next free) | `getNextOrdinal` |
-| binding (attr) | mapped TO | `feature` | MAPPED + binding + copied dataType/required | `createAttributeBinding` |
-| binding (op) | mapped TO | `operation` | MAPPED + binding + cloned input/output/faults | `createOperationBinding` |
-| dataField/group | View/Form Container | `feature` (+ nesting for group) | icon, effective label | `addDataField` |
-| dataColumn/filter | Table Tabular | `feature` | icon, effective label | `addDataColumn`/`addDataFilter` |
-| operationForm | ActionGroup/Table | `operation`, `placement` | wired form | `addOperationForm`/… |
-
-> **View/Form/Table are NOT nested templates and NOT TO-wizard booleans.** They
-> are first-class **UI wizards** (§2e) that both create the page AND fill it.
-> Creating a TO does not auto-make pages; the TO wizard's return lists
-> `create view|form|table <toFqn>` as next actions.
-
-### Two creation paths for nested elements
-
-```
-   PATH A — inline at parent creation (first creation):
-     create(entity:{ name:"User",
-                     attributes:[{name:"email", dataType:"M::types::String"}],
-                     operations:[{name:"deactivate", kind:ACTION}] })
-
-   PATH B — add later via update (append to parent containment):
-     update("M::entities::User", { add:{ attributes:[{name:"phone", dataType:"…"}] } })
-     # pages are made by the UI wizard, NOT by the entity/TO wizard (see §2e)
-```
-
-`update` is the *only* way to add a nested element to an existing parent — there
-is no standalone `create attribute`. This removes the orphan problem entirely.
 
 ## 2a. The principal — what makes an actor meaningful
 
@@ -445,7 +266,7 @@ The wizard:
 3. Validate every claim's `attribute` is contained by the principal TO; reject
    otherwise with a clear message.
 4. Add nested `accesses` (`createAccess`) and `menuItems`.
-5. If no principal is supplied, the result is `DONE` but `nextActions` includes
+5. If no principal is supplied, the create succeeds with a `warn` line
    `update <actorFqn>  # set principal — actor is not usable until then` and a
    warning in `message`.
 
@@ -537,107 +358,6 @@ Designer add-action and EsmUtils adder.
 | splitHorizontally/Vertically | Container | — (restructures into Groups) | Split container | (factory) |
 | menuItem (Access/Group/Operation) | ActorType.menuItems | type-specific | Menu editor | (factory) |
 
-## 2d. UI Wizards — create AND fill a view/form/table (REPLACES generate* booleans)
-
-Decision: **drop `generateView/Form/Table` booleans from the entity/TO wizard.**
-Those only ever made empty shells (`addView` sets layout + name + label, nothing
-inside). Instead, view/form/table are **first-class UI wizards** that create the
-page *and populate it*. The TO wizard's return surfaces them as next actions:
-
-```
-$ create transferObject { name:"Order", attributes:[…], relations:[…] }
-status: DONE
-fqn:    M::svc::Order
-created: [ transferObject M::svc::Order, attr …::total, … ]
-nextActions:
-  - create view  M::svc::Order     # build an editable view (filled)
-  - create form  M::svc::Order     # build an input form (filled)
-  - create table M::svc::Order     # build a table (columns + filters)
-  - update M::svc::Order  ;  trace M::svc::Order  ;  query …  ;  delete …
-```
-
-A UI wizard takes the **owning TO fqn** as its target (the page is a single-valued
-containment on the TO, so no separate name needed) and an intent body describing
-what to put inside. Three fill strategies:
-
-```
-   fill: ALL          → every mappable feature becomes a widget/column (Designer
-                        "add all features" equivalent), in feature order
-   fill: ["a","b"]    → only the named features, in the given order
-   fill: explicit     → a full nested widget tree you specify (groups, tabs, …)
-```
-
-### Example 1 — view wizard, fill ALL features
-
-```
-create view M::svc::Order {
-  fill: ALL                      # one DataField per mappable attribute, in order
-  layout: VERTICAL
-}
-→ creates M::svc::Order::Order_View_Edit
-  with components: [ DataField(orderNo), DataField(total), DataField(status), … ]
-return:
-  created: [ view …Order_View_Edit, field …::orderNo, field …::total, … ]
-  nextActions: [ move <fieldFqn>{…}, update <viewFqn>{add…}, delete <fieldFqn> ]
-```
-
-### Example 2 — view wizard, explicit grouped layout
-
-```
-create view M::svc::Order {
-  layout: VERTICAL,
-  components: [
-    { group: { label:"Header", layout:HORIZONTAL, components:[
-        { dataField:{ feature:"orderNo" } },
-        { dataField:{ feature:"orderDate" } } ] } },
-    { group: { label:"Lines", components:[
-        { tabularReferenceField:{ relation:"items", columns:["product","qty","price"] } } ] } },
-    { tabs: { tabs:[
-        { group:{ label:"Totals", components:[ {dataField:{feature:"total"}},
-                                                {dataField:{feature:"tax"}} ] } },
-        { group:{ label:"Notes",  components:[ {dataField:{feature:"note"}} ] } } ] } },
-    { actionGroup: { actions:[ { operationForm:{ operation:"submit" } } ] } }
-  ]
-}
-→ creates the view with the full nested, ordered widget tree in one call.
-```
-
-### Example 3 — table wizard
-
-```
-create table M::svc::Order {
-  columns: ["orderNo", "total", "status"],         # DataColumns in this order
-  relationColumns: ["customer"],                     # RelationColumn
-  filters: ["status", "orderDate"],                  # DataFilters
-  rowActions:  [ { operation:"open" } ],
-  tableActions:[ { operation:"export" } ],
-  bulkActions: [ { operation:"archive" } ]
-}
-→ creates M::svc::Order::Order_Table with columns/filters/operations wired.
-```
-
-### Example 4 — form wizard, partial fill
-
-```
-create form M::svc::Order { fill: ["orderNo","note"] }   # only these two fields
-```
-
-### Idempotency & later edits
-
-- If the page already exists, the UI wizard SHALL either fill the existing page
-  (default) or error if `--if-absent` is set — it never duplicates the page.
-- After creation, the page is edited with the §2d operations
-  (`update <containerFqn> {add…}`, `move`, `delete`, `update <widgetFqn>{props}`).
-- The UI wizard is just the convenient *bulk* front-end over the same
-  `EsmUtils.addView`+`addDataField`/`addDataColumn`/… pipelines used incrementally.
-
-### `--schema` for a UI wizard
-
-`create view --schema` returns the fillable skeleton including the `fill` strategy
-enum, `layout`, and the recursive `components[]` widget templates (group, tabs,
-dataField, actionGroup, operationForm, tabularReferenceField, …) so an agent can
-assemble a whole page in one structured document.
-
 ## 2e. The `update` pattern — full design (granular edits, co-equal with bulk wizards)
 
 > Bulk UI wizards (§2d) and granular `update` are two front-ends over the SAME
@@ -700,7 +420,7 @@ type but the shape is identical.
 
 - Each operation is pre-validated; on any failure the whole `update` rolls back
   (`status: FAILED`, `message` names the offending op). No partial application.
-- Result lists `changed`/`created`/`removed` FQNs and the usual `nextActions`.
+- Result lists `changed`/`created`/`removed` FQNs.
 - `update <fqn> --schema` lists exactly which ops are legal for that element type
   (which props are settable, which child templates `add` accepts, whether it is
   orderable, sortable, splittable).
@@ -771,7 +491,6 @@ Contract (mirrors Designer's target-type filter + ancestor guard):
      fromFqn: M::a::Order::Order_Form::total
      toFqn:   M::a::Order::Order_Form::Totals::total
      warnings: [ "2 positional references re-resolved; verify <fqnA>, <fqnB>" ]
-     nextActions: [ move …, update …, delete … ]
 ```
 
 ### Why relocate is NOT `move`
@@ -785,214 +504,6 @@ Contract (mirrors Designer's target-type filter + ancestor guard):
 
 Keeping them as separate verbs makes the dangerous one (relocate) explicit and
 the cheap one (move) ubiquitous. They are never named the same.
-
-## 2g. The `next` system — self-guiding output (merges guidance, cardinality, spine)
-
-> **Output is for an LLM agent over bash** (web-research-grounded; see `DECISIONS.md`
-> “CLI guiding-output” and `cli-format-catalog.md` §0). Each next-step is a
-> **runnable `judo-cli` command** (never prose/links): default = one
-> human-readable AND parseable record per line `<MUST|OPT|PICK> <why> <command>`; `--json`
-> = schema-stable `nextActions[]`; `--verbose` = +rationale/citation; `--no-next` =
-> off. Identity the CLI knows (model, parent FQN, verb, type) is pre-resolved;
-> only the genuine decision param is a placeholder (FQNs are long/duplicated —
-> re-typing them is the error we avoid). Errors are 2-part (problem + `fix`
-> command), on stderr, non-zero exit, fail-fast before side effects.
-
-Every mutation returns a `next` block so the agent is never lost. It is ONE object
-with three facets — don't treat them as separate features:
-
-- **source**: `structural` (type→verbs, the legal-safety-net) or `semantic`
-  (JUDO conventions, the PRIMARY guidance, SEM-marked, each cited from agent-docs).
-- **cardinality** (ASCII labels, no glyphs): `MUST` (model/convention invalid
-  without it — gates "done") · `OPT` (skip freely) · `PICK` (choose 1-of-N or k-of-N
-  destinations).
-- **drift guard**: a MINIMAL always-on signal counters goal drift; the full spine
-  is on-demand (see below — this is evidence-tuned, not always-on).
-
-Switch: `--next` (force) / `--no-next` (scripts) ; expand one step with
-`judo-cli next <verb> <fqn>` ; per-member verbs with `next --members <fqn>`.
-Full format exploration: **`mock/suggestions.html`**.
-
-### Drift guard — minimal always-on, full spine on-demand (evidence-tuned)
-Research cuts both ways, so the design splits the difference:
-- Goal drift is real (arXiv 2505.02709, 2603.03258); the upfront plan decays at
-  long horizons — catastrophic forgetting dominates (2604.11978). So a plan-phase
-  TODO alone is NOT enough; re-grounding must come from the environment
-  (externalization: 2604.08224).
-- BUT instruction density degrades performance (IFScale 2507.11538) and guidance
-  interferes with task-solving (2601.22047). So re-injecting a full breadcrumb +
-  return chain + depth guard EVERY turn is over-steering.
-
-Resolution — two tiers:
-```
-  ALWAYS (≈1 line, ~10 tokens):  goal:"view with refund button" open-mandatory:3 · judo-cli status
-  ON DEMAND (judo-cli status):   full breadcrumb + return chain + depth guard + open-MUST list
-```
-The always-on line carries only the two empirically-justified anti-drift tokens
-(north-star + open-`MUST` count). Everything heavier moves into `status`, called
-*when the agent notices it's lost* — not paid every turn.
-
-All of it stays **derived** (so it can't drift): the open-`MUST` set is a stateless
-scan of the model; the breadcrumb/return is walked from reference edges
-(`input.target` ← op ← operationForm ← view). The only stored bit is the
-north-star label (`goal push "…"`), for intent not yet in the model.
-
-### `judo-cli status` (on-demand full view)
-```
-goal: goal   : "Order view with a refund button"
-> path   : Order_View → button(refund) → RefundInput → form → T2 → form  <- here
-open-mandatory (global, 3):
-    T2_Form           needs ≥1 field            judo-cli next attr App::svc::T2
-    RefundInput.form  needs a submit button     judo-cli next operationForm App::svc::RefundInput
-    Order_View        refund button not placed  judo-cli next operationForm App::svc::Order
-return: return : finish T2_Form → RefundInput.form → Order_View's button   (WARN depth 5)
-```
-
-### Deterministic source — structural (safety net)
-| element / child type | → verbs |
-|---|---|
-| TO / Entity | view, form, table, +attr, +op, +rel, sort |
-| attr String/Numeric/Date/Bool | dataField, dataColumn, dataFilter |
-| attr Enum | dataField(combo/radio), dataColumn |
-| attr Binary | dataField only |
-| relation to-one / to-many | reference,relationColumn / tabularReferenceField,relationColumn |
-| operation | PICK path: operationForm·rowAction·tableAction·bulkAction·actionGroup·menuItem |
-| any ordered child | move, relocate, delete |
-
-### Auto-apply — inherited from EsmUtils/Designer (verified from source)
-Create/update delegate to the SAME `EsmUtils` pipelines the Eclipse Designer
-calls, so the agent gets the identical cascade a human modeler gets — we do not
-re-implement a subset. Confirmed cascades (file:line in EsmUtils.java):
-
-| author intent | auto-creates / auto-wires | pipeline |
-|---|---|---|
-| create entity | self `Mapping` (target=self), CRUD off | createEntity 3319 |
-| two-way relation | reverse `TwoWayRelationMember` + `setPartner` both ends | createTwoWayRelation 3479 |
-| operation w/ output | `output` Parameter | createOperation 3528 |
-| mapped op binding | copies input/output/fault params, `MAPPED`, `binding=name` | createOperationBinding 4940 |
-| pages for a TO | `<TO>_View_Edit`/`_Form`/`_Table` (idempotent) | addAllPages 2737 |
-| populate a page | DataField/TabularRefField, DataColumn/DataFilter, OperationForm + default icon/label/filterOp | addFeaturesToRepresentations 5064 |
-| mapped TO from entity | mapping + `AttributeBinding` for every entity attribute | Services.addTransferObjectType 634 |
-| add field/column/filter | default icon, effective label, default filterOpType | addDataField/Column/Filter 4206/4236/4286 |
-
-`createMappedTransferObject` / `setSelfBindingIfNeeded` do NOT exist — entity
-self-mapping is inside `createEntity`; mapped-TO-from-entity is `Services`.
-
-> **EMF EList is append-only via the create path.** `move`/`relocate` to an
-> explicit index/before/after must perform a TRUE reorder through `ModelMutator`
-> (delete-and-reinsert preserving `xmi:id` + inbound refs where in-place is
-> impossible). Plain create/add with no position appends to the end. (ui-authoring §1/§16)
-
-### Deterministic source — semantic (PRIMARY, cited, with cardinality)
-A structurally-legal element that violates a `MUST` semantic rule is an incomplete
-deliverable. Rules are added ONLY with a doc citation.
-
-| WHEN | card | THEN | source |
-|---|---|---|---|
-| op WITH input | MUST | input TO needs fields (else empty dialog); place via PICK path | widgets.md:150 |
-| op WITHOUT input | PICK | it's a button; add input→dialog, or + confirmation | widgets.md:150 |
-| op has output | + | postCallAccessNavigation / autoOpen to show result | widgets.md |
-| op has faults | MUST | handle the fault (interceptor) | patterns:189 |
-| EntityType | OPT | entity is ALREADY a self-mapped default TO (`EntityType:TransferObjectType` esm.ecore:140; `createEntity` sets `mapping.target=self` EsmUtils:3328) — a separate TO is only for a *scoped* projection (filter / member subset / per-actor scope) | esm.ecore:140, EsmUtils:3328 |
-| TO entity-facing | MUST | create view/form/table (op-only TO: OPT optional) | README:19 |
-| relation rangeType=ANY | MUST | range interceptor for auto `_getRangeReference*` op | interceptors:644 |
-| ActorType | MUST | set principal + claims | §2a |
-| ActorType managed | MUST | principal must be a mapped TO with ≥1 Claim | accesspoint.md |
-| input-only TO | MUST | give it a Form (= the operation input dialog) | README:371 |
-| mapped TO via Access | MUST | needs view+form+table triplet | ui-authoring §1/§2 |
-| Access upper=-1 (list) | MUST | target table needs ≥1 column | accesspoint.md |
-| Access upper=1 (single) | MUST | target needs view/form | accesspoint.md |
-| Access (any) | MUST | pair a MenuItemAccess or it's API-only | accesspoint pairing |
-| mapped operation | MUST | binding = op name string; input TO→form, output TO→view | ui-authoring §5 |
-| enum members | MUST | assign ordinals before first schema apply | patterns §5 |
-| two-way relation | MUST | **entity layer ONLY** (a TO never holds one); STORED; never COMPOSITION either end; AGGREGATION on one end forces ASSOCIATION on the partner | Designer entity panel; twoWayRelationMember.evl |
-| two-way relation | OPT | ≥1 end `lower=0` — a **critique** (warning), not an error | twoWayRelationMember.evl:critique |
-| relation kind | MUST | **layer decides**: entity → ASSOCIATION \| **COMPOSITION**; TO → ASSOCIATION \| **AGGREGATION**. COMPOSITION entity-only, AGGREGATION TO-only; binding projects COMPOSITION→AGGREGATION | esm.odesign:17632, 18917, 3008-3023 |
-| RelationColumn on top-level table | FORBIDDEN | FORBIDDEN (codegen defect) | ui-authoring §14 |
-
-### Format rules (token-lean, never over-guide)
-- **Tier-1 default**: one-line verb menu; full template only on `next <verb>`.
-- **Frame once**: templates show `dataField{feature:$A}` with `$A ∈ a·b·c` —
-  never repeat the frame per candidate.
-- **Done-gating**: open `MUST` count = definition-of-done; agent can't claim success
-  while `MUST` remain. `+`/`PICK` never nag.
-- **One data source, many renderers**: Tier-1/Tier-2/`--members`/`--schema`/JSON
-  are views of the same `next` object — not separate engines.
-## 3. `--schema` flag (every wizard self-describes)
-
-Every wizard SHALL support a `--schema` flag that returns the **full input format**
-including all nested template shapes, as a fillable JSON skeleton with type hints
-and required/optional markers. No element is created.
-
-```
-$ judo-cli create entity --schema
-{
-  "entity": {
-    "name": "<string, required>",
-    "abstract": "<boolean, optional, default false>",
-    "attributes": [                       // nested template (optional, repeatable)
-      { "name": "<string, required>",
-        "dataType": "<fqn, optional — default primitive if omitted>",
-        "required": "<boolean, optional>" }
-    ],
-    "relations": [
-      { "name": "<string>", "target": "<fqn>", "upper": "<int, -1 for many>",
-        "twoWay": "<boolean>", "reverseName": "<string, if twoWay>" }
-    ],
-    "operations": [
-      { "name": "<string>", "kind": "<ACTION|FUNCTION>",
-        "input":  { "target": "<fqn>", "lower": "<int>", "upper": "<int>" },
-        "output": { "target": "<fqn>" },
-        "faults": [ { "target": "<fqn>", "name": "<string>" } ] }
-    ],
-    "generateView": "<boolean>", "generateForm": "<boolean>", "generateTable": "<boolean>"
-  }
-}
-```
-
-The schema is generated from the wizard's declared field model (single source of
-truth), so it can never drift from what the wizard actually accepts. `--schema`
-works for both the create wizards (§1) and the `update` add-shapes (§2).
-
-## 4. Return contract — pragmatic, actionable
-
-Every wizard/update returns: status, the FQN(s) created, and a short list of
-**next commands callable with that FQN**. Terse, agent-friendly.
-
-```graphql
-type WizardResult {
-  status: Status!                 # DONE | FAILED
-  fqn: String                     # primary element
-  created: [CreatedRef!]!         # primary + auto-generated children, with roles
-  message: String                 # one line on failure
-  nextActions: [NextAction!]!     # what you can now do with this fqn
-}
-type CreatedRef  { role: String!, fqn: String!, type: String! }
-type NextAction  { command: String!, hint: String! }   # e.g. {command:"trace <fqn>", hint:"see PSM/ASM mapping"}
-```
-
-Example response for `create entity { name:"User", attributes:[…], generateTable:true }`:
-
-```
-status: DONE
-fqn:    M::entities::User
-created:
-  - entity  M::entities::User
-  - mapping M::entities::User::<mapping>
-  - attr    M::entities::User::email
-  - table   M::entities::User::User_Table
-nextActions:
-  - update M::entities::User        # add more attributes/relations/operations
-  - trace  M::entities::User        # see how it maps to PSM/ASM/RDBMS
-  - query  M::entities::User        # inspect full structure
-  - move   M::entities::User::email # reorder a child
-  - delete M::entities::User
-```
-
-`nextActions` is derived from the element's type (e.g. only mappable types get
-`trace`; only multi-valued-containment parents get `move`; everything gets
-`update`/`query`/`delete`). It surfaces the rest of the CLI's capabilities right
-where the agent needs them, keyed to the fqn just produced.
 
 ## 5. Unique, pattern-following FQNs
 
@@ -1010,23 +521,46 @@ Remove `moveUp`/`moveDown`; keep absolute `move(fqn, {index|before|after})`.
 `moveUp` ≡ `move(fqn,{index:i-1})`, `moveDown` ≡ `+1`. Reverses part of the
 archived `2026-05-12-graphql-mutations-ordering` change.
 
-## 7. Wiring without circular dependencies (confirmed)
+## 7. Wiring without circular dependencies (DECISIONS [50], [51])
 
+Separation of concerns: `judo-meta-esm` = metamodel + reusable editing/state APIs;
+`judo-model-cli` = command parsing, mutation mapping, persistence and git integration;
+`judo-cli-api` = unchanged read connector.
+
+```mermaid
+flowchart TB
+  CLI["<b>judo-model-cli</b><br/>parsers → MutationRequest → EsmMutator<br/>EsmEditingSession lifecycle · MutationResult · git"]
+  ESM["<b>judo-meta-esm</b><br/>metamodel + EsmUtils<br/>EsmEditingSession + EsmModelCompare"]
+  PSM["judo-meta-psm"]
+  ASM["judo-meta-asm"]
+  RDB["judo-meta-rdbms"]
+  UI["judo-meta-ui"]
+  API["<b>judo-cli-api</b><br/>FqnResolver · ModelValidator (unchanged)"]
+  CLI --> ESM & PSM & ASM & RDB & UI
+  CLI --> API
+  ESM & PSM & ASM & RDB & UI --> API
 ```
-   judo-cli-api  (no judo.meta deps)
-     interface FqnResolver   (exists)
-     interface ModelMutator  (ADD — wizard + nested-add pipelines)
-        ▲ impl                          ▲ consume
-   judo-meta-esm/model               judo-model-cli
-     EsmModelMutator → EsmUtils          EsmMutations routes wizard/update slots
-     (typed casts legal)                 JudoModelServer: .mutator(new EsmModelMutator())
-```
 
-## 8. First slice (proves the seam)
+### 7.1 Transaction boundary
 
-`enumType` wizard with inline `members[]` and auto-ordinal:
-1. `ModelMutator.createEnumType(ns, name)` + `addEnumMember(enumType, name)` → `EsmUtils.getNextOrdinal`.
-2. Wire in `JudoModelServer`; route `enumType` create slot through it.
-3. `--schema` returns the enumType skeleton including the `members[]` template.
-4. Return contract: DONE + enumType fqn + member fqns + nextActions (update/query/trace/delete).
-5. Acceptance: create enumType with 3 members, no ordinals → ordinals 0,1,2; members addressable; `update` adds a 4th.
+The CLI creates one `EsmEditingSession` for the loaded ESM ResourceSet. A flat mutation is one
+`execute(comment, work)` step; all mutations in one GraphQL document are one step. The
+`EsmMutator` calls only EsmUtils/typed EMF operations inside that step. Conversion and valid-set
+checks still run before writes, but correctness does not depend on prechecking everything:
+exceptions and validation failures roll the complete step back. `--dry-run` executes the real
+step, computes its result, and undoes it before returning.
+
+The CLI does not instantiate raw `ChangeRecorder`, interpret `ChangeDescription`, or implement
+reverse application. EMF Transaction is reached through the ESM-owned `EsmEditingSession` API.
+
+### 7.2 State comparison and durable versions
+
+The CLI snapshots/loads model states and calls `EsmModelCompare`; it does not implement an EMF
+Compare matcher or merger. A pre-step/post-step diff drives `MutationResult`. A previous-commit /
+working-state diff drives the change section of the git commit message, while
+`EsmEditingSession.getComments()` supplies intent. Git commits are the durable model versions;
+there is no Edapt history, transaction journal, sidecar history or transaction replay.
+
+For parallel worktrees, the CLI merge driver loads merge-base, ours and theirs independently,
+then calls `EsmModelCompare.merge`. It validates and saves ours only when no REAL conflicts
+remain. Conflicting mine values stay unchanged and are reported to the caller.

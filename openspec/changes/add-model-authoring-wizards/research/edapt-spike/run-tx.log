@@ -1,0 +1,34 @@
+load 246 ms
+createEditingDomain 29 ms (TransactionalEditingDomainImpl)
+
+== X1 change outside a transaction
+  rejected: IllegalStateException: Cannot modify resource set without a write transaction
+
+== X2 multi-step command fails at step 2 (create, then addSuperType cycle) -> rollback
+$ create -t EntityType --add superTypes=<self>
+  24 ms, error: IllegalArgumentException: EntityType Broken as supertype of EntityType Broken would create a cycle
+  model byte-identical to before: true
+  Edapt history entry: none (rolled back)
+  command stack canUndo: false
+
+== X3 delete --cascade Address (38 referrers) then failure -> rollback
+$ delete Address --cascade [fail]
+  467 ms, error: RuntimeException: simulated failure after delete
+  model byte-identical to before: true
+  Edapt history entry: none (rolled back)
+  command stack canUndo: false
+
+== X4 reorder then failure -> rollback
+$ move last 0 [fail]
+  5 ms, error: RuntimeException: simulated failure after move
+  model byte-identical to before: true
+  Edapt history entry: none (rolled back)
+  command stack canUndo: false
+
+== X5 successful delete --cascade Brand, then --dry-run style undo via command stack
+  executed 98 ms, error: null, Edapt recorded 43 changes, Brand in model resource: false, container: Delete
+  commandStack.undo 0 ms, byte-identical to before: true, Brand in model: true
+  commandStack.redo 0 ms, Brand in model: false
+
+== X6 successful multi-step create committed (transaction + Edapt history)
+  error: null, Edapt recorded 21 changes

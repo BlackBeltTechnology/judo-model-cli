@@ -5,43 +5,18 @@
 
 ## ADDED Requirements
 
-### Requirement: Wizards exist only for standalone Designer model elements
+### Requirement: Nested elements require an owning parent
 
-The system SHALL expose a create wizard ONLY for elements that the Designer can
-create as standalone tree/diagram nodes (Package, EntityType, TransferObjectType,
-EnumerationType, ActorType, Annotation). Elements that the Designer creates only
-via a parent's "New >" submenu (Attribute, Relation, Operation, Query,
-EnumMember, DataField, DataColumn, DataFilter, OperationForm, View/Form/Table)
-SHALL NOT have standalone create wizards. The system SHALL NOT allow creating such
-a nested element with no owner.
+A nested element (DataMember, relation, Operation, EnumerationMember, Access, Claim,
+Unit, UI widget) SHALL be created only with `create -t <Type> --ns <parentFqn>` (or
+`update <parentFqn> --add …`) where the parent's metamodel containment accepts the type.
+A missing or incompatible parent SHALL fail with an `error` + `fix` line listing valid
+parent types. Auto elements (Mapping, Generalization, Parameter, Inherited*Reference,
+reverse TwoWayRelationMember, MenuItemAccess) SHALL NOT be `create -t` targets.
 
-#### Scenario: No standalone attribute creation
-
-- **WHEN** a client attempts to create a bare `attribute` with no owning entity/TO
-- **THEN** the operation SHALL fail with guidance to either include the attribute
-  in an entity/TO wizard or add it via `update <ownerFqn>`
-
-### Requirement: Nested elements are supplied inline or added via update
-
-The system SHALL accept nested elements (attributes, relations, operations,
-queries, enum members, UI fields/columns) in two ways only: (a) inline within the
-owning wizard's input at first creation, or (b) appended later via
-`update <parentFqn>` add-shapes. Both paths SHALL produce identical auto-wiring
-by delegating to the same `EsmUtils` adder (e.g. `createAttribute`,
-`createOperation`, `createTwoWayRelation`).
-
-#### Scenario: Attribute created inline with its entity
-
-- **WHEN** the client creates `entity { name:"User", attributes:[{ name:"email", dataType:"M::types::String" }] }`
-- **THEN** the entity is created with its self-`Mapping` and the `email` attribute nested inside it
-- **AND** `created` includes the entity FQN, the mapping FQN, and the attribute FQN
-
-#### Scenario: Attribute added later via update
-
-- **GIVEN** an existing `M::entities::User`
-- **WHEN** the client runs `update("M::entities::User", { add:{ attributes:[{ name:"phone", dataType:"M::types::String" }] } })`
-- **THEN** a new attribute is appended to `User` with full auto-wiring
-- **AND** the result lists the new attribute FQN
+#### Scenario: Attribute without an owner is rejected
+- **WHEN** the agent runs `create -t DataMember -n email` with no `--ns`
+- **THEN** it fails with a fix line `create -t DataMember --ns <EntityType|TransferObjectType fqn> …`
 
 ### Requirement: Connectors are single-sided fields, never hand-created plumbing
 
@@ -97,7 +72,7 @@ mutations.
 ### Requirement: Create and update delegate to EsmUtils so autofill matches the Designer
 
 Create/update operations SHALL delegate to the same `EsmUtils` factory pipelines
-the Eclipse Designer uses (via the `ModelMutator` seam), so an agent inherits the
+the Eclipse Designer uses (via the CLI's `EsmMutator`), so an agent inherits the
 IDENTICAL auto-create and auto-fill cascades a human modeler gets, rather than a
 re-implemented subset. The following cascades SHALL occur automatically (the
 author never supplies the children):
@@ -115,7 +90,24 @@ author never supplies the children):
   (table) and `OperationForm`s for all non-query members, with default icon,
   label and filter-operation-type applied;
 - deriving a mapped TO from an entity auto-creates the mapping and
-  `AttributeBinding`s for every entity attribute (`Services.addTransferObjectType`).
+  `AttributeBinding`s for every entity attribute (today Designer-only
+  `Services.addTransferObjectType` — EsmUtils gap G1.10).
+
+**EsmUtils only, through a connector** (`DECISIONS.md` `[47]`, `[50]`). EVERY CLI action
+(create, set/unset/add/remove/clear, delete, move, relocate, fill), whether sent as flat
+flags or as a GraphQL mutation, SHALL be turned into a `MutationRequest` and performed
+by the CLI's `EsmMutator` (in `judo-model-cli`) by calling `EsmUtils` functions only.
+`judo-meta-esm` SHALL contain no CLI code and `judo-cli-api` SHALL NOT gain a mutation
+contract. Functions EsmUtils lacks today SHALL be added to `EsmUtils` in the
+`judo-meta-esm` release this change depends on; additions SHALL NOT change existing
+EsmUtils behaviour. The implementation SHALL satisfy each EsmUtils function's Designer
+preconditions (G4) before calling it, as the Designer does; these are intentional, not
+defects. The CLI SHALL NOT re-implement model edits that EsmUtils provides.
+
+#### Scenario: EsmUtils, not CLI code, performs the edit
+
+- **WHEN** the agent creates an `EntityType`
+- **THEN** `EsmMutator` calls `EsmUtils.createEntity`, and no reflective EMF create is used
 
 #### Scenario: Entity create auto-self-maps
 
@@ -147,12 +139,86 @@ author never supplies the children):
 - **WHEN** the client derives a mapped TO from entity `M::e::User`
 - **THEN** the TO's mapping targets `User` and an attribute binding is auto-created for every entity attribute
 
+### Requirement: Every mutation uses an EsmEditingSession transaction
+
+The CLI SHALL wrap the loaded ESM model in `EsmEditingSession`. Every flat mutating command
+SHALL run its whole recipe in one `EsmEditingSession.execute(comment, work)` call. One GraphQL
+document containing mutations SHALL run all of its mutations in one such call. The comment
+SHALL be a non-blank, deterministic statement of the command's intent.
+
+The CLI SHALL use the editing session and `EsmModelCompare`, not a CLI-owned EMF
+`ChangeRecorder`, as follows:
+- rollback: an exception or rejected validation SHALL roll back the complete
+  `EsmEditingSession` step, the command exits non-zero, and the model is byte-identical to
+  before;
+- `--dry-run`: execute the complete step, compute and report its result, then call session
+  `undo`; the model, comments and dirty state are unchanged when the command returns;
+- the result: compare the pre-step and post-step model states with `EsmModelCompare.diff` and
+  derive `created` (including auto-created children), `changed` (feature, old → new), and
+  `removed` entries with FQN and EClass from the EMF Compare differences;
+- dirty tracking, undo/redo and save boundaries SHALL use `EsmEditingSession`; `flush` follows
+  a successful durable save/commit.
+
+#### Scenario: A failing step rolls back everything
+
+- **WHEN** `update <fqn> --set label=Name --set dataFeature=foo` is run and `foo` is not a valid DataMember
+- **THEN** neither `label` nor `dataFeature` is changed, the error and `valid` lines are printed, and the exit code is 2
+
+#### Scenario: Auto-created children are reported
+
+- **WHEN** `create -t EntityType --ns app::entities -n Partner` succeeds
+- **THEN** the result lists the entity and its auto-created `Mapping` as created, each with its EClass
+
+#### Scenario: Dry-run leaves no trace
+
+- **WHEN** any mutation is run with `--dry-run`
+- **THEN** the result shows what would change and the model and dirty state are unchanged
+
+#### Scenario: Flat and GraphQL share the transaction contract
+
+- **WHEN** a GraphQL document with three mutations fails on the third
+- **THEN** the first two are rolled back by the same `EsmEditingSession` step
+
+### Requirement: Git versions and merges model states through EsmModelCompare
+
+Git SHALL be the durable version store for saved ESM model states. The CLI SHALL NOT persist or
+replay transaction journals and SHALL NOT create an Edapt sidecar history. For a save/commit,
+the CLI SHALL compare the previous committed model state with the working state using
+`EsmModelCompare.diff`; the commit message SHALL contain an intent section from the editing
+session comments and a change section from `EsmModelCompare.summarize`.
+
+For a model merge, the CLI merge driver SHALL load the git merge-base, ours and theirs as three
+independent ESM resources and call `EsmModelCompare.merge(base, ours, theirs)`. It SHALL save
+ours only after validation when no REAL conflicts remain. REAL conflicts SHALL be reported and
+the conflicting mine values SHALL remain unchanged; transactions SHALL NOT be replayed.
+
+#### Scenario: Save creates a model-aware version
+
+- **GIVEN** one or more successful unsaved mutation steps
+- **WHEN** the CLI saves and commits the model
+- **THEN** the git commit message contains the step intent comments followed by the folded
+  FQN-based EMF Compare summary
+- **AND** the editing session is flushed only after the model and commit succeed
+
+#### Scenario: Independent worktrees merge by model state
+
+- **GIVEN** base, ours and theirs loaded from git and matched by stable `xmi:id`
+- **WHEN** ours and theirs contain non-conflicting model changes
+- **THEN** `EsmModelCompare.merge` applies the changes from theirs to ours and the CLI validates
+  and saves the merged model
+
+#### Scenario: Real conflict is preserved
+
+- **WHEN** ours and theirs change the same model feature incompatibly
+- **THEN** the CLI reports the REAL conflict, does not apply the conflicting theirs change, and
+  exits non-zero without committing the merge
+
 ### Requirement: Reordering respects EMF append-only list semantics
 
 The system SHALL realize ordered-child reordering correctly even though creating a
 child via the EMF pipeline appends to the end of the containing `EList`. A `move`
 or `relocate` to an explicit `index`/`before`/`after` SHALL perform a true reorder
-through the `ModelMutator` seam; where the underlying pipeline cannot reorder in
+through the CLI's `EsmMutator`; where the underlying pipeline cannot reorder in
 place, the system SHALL realize the target order by a delete-and-reinsert that
 preserves `xmi:id` identity and inbound references. The result SHALL report the
 final sibling order. Plain `create`/`add` without a position SHALL append to the
@@ -171,28 +237,6 @@ end (documented default).
 - **WHEN** a new child `d` is created with no index/before/after
 - **THEN** the final order is `[a, b, d]`
 - **AND** the result reports the final sibling order
-
-### Requirement: View/Form/Table are created and filled by dedicated UI wizards
-
-The entity/TO wizard SHALL NOT accept `generate*` page booleans (those only
-produced empty shells). View/Form/Table SHALL be created by dedicated UI wizards
-(`create view|form|table <toFqn>`) that create the page AND populate it (see the
-UI wizard requirements). The entity/TO wizard result SHALL list
-`create view|form|table <toFqn>` in `nextActions`. Page creation SHALL use the
-Designer naming convention (`<Name>_View_Edit`, `<Name>_Form`, `<Name>_Table`) and
-be idempotent (fill the existing page; never duplicate).
-
-#### Scenario: TO wizard does not auto-create pages
-
-- **GIVEN** the client creates `transferObject { name:"Order" }` in `M::svc`
-- **THEN** no view/form/table is created
-- **AND** `nextActions` includes `create view M::svc::Order`, `create form M::svc::Order`, `create table M::svc::Order`
-
-#### Scenario: UI wizard fills the page it creates
-
-- **WHEN** the client runs `create view M::svc::Order { fill: ALL }`
-- **THEN** `M::svc::Order::Order_View_Edit` is created with one DataField per mappable feature, in feature order
-- **AND** re-running against the existing page fills it without duplicating the page
 
 ### Requirement: The update wizard provides co-equal granular operations including move
 
@@ -240,62 +284,6 @@ and reordered via `move`. The judo-meta-ui generated model is out of scope.
 - **GIVEN** a table with columns `[a, b, c]`
 - **WHEN** the client runs `move("…Order_Table::c", { before:"…Order_Table::a" })`
 - **THEN** the column order becomes `[c, a, b]`
-
-### Requirement: UI wizards create and fill view/form/table with a fill strategy
-
-Each UI wizard (`create view|form|table <toFqn>`) SHALL accept a fill strategy:
-`ALL` (one widget/column per mappable feature, in feature order), an explicit
-feature list (named features in the given order), or an explicit nested widget
-tree (`components[]` with groups/tabs/fields/actions). The table wizard SHALL
-accept `columns[]`, `relationColumns[]`, `filters[]`, `rowActions[]`,
-`tableActions[]`, `bulkActions[]`. The wizard SHALL return the page FQN plus every
-created widget FQN in `created`.
-
-#### Scenario: Explicit grouped view layout
-
-- **WHEN** the client runs `create view M::svc::Order { components:[ { group:{ label:"Header", components:[ {dataField:{feature:"orderNo"}} ] } } ] }`
-- **THEN** the view contains a Group labeled "Header" with a nested DataField bound to `orderNo`
-- **AND** `created` lists the view, the group, and the field FQNs
-
-#### Scenario: Generate UI later via update
-
-- **GIVEN** an existing `M::svc::Order` with no pages
-- **WHEN** the client runs `update("M::svc::Order", { generateUi:{ view:true, table:true } })`
-- **THEN** the view and table are created idempotently (reused if already present)
-
-### Requirement: Every wizard supports a --schema flag
-
-Every create wizard and every `update` add-shape SHALL support a `--schema` flag
-(or equivalent `schema` query) that returns the FULL input format as a fillable
-JSON skeleton, including all nested template shapes, with per-field type hints and
-required/optional markers. When `--schema` is supplied, no element SHALL be
-created or modified. The schema SHALL be generated from the wizard's declared
-field model so it cannot drift from what the wizard accepts.
-
-#### Scenario: Schema surfaces nested templates
-
-- **WHEN** the client runs `create entity --schema`
-- **THEN** the response is a JSON skeleton with `name`, `abstract`, and the nested
-  `attributes[]`, `relations[]`, `operations[]` templates and `generate*` booleans
-- **AND** each field carries a type hint and required/optional marker
-- **AND** no model element is created
-
-### Requirement: Wizard result is pragmatic and lists next actions
-
-Every wizard/update result SHALL return: a `status` (`DONE`/`FAILED`), the primary
-`fqn`, a `created` array (primary + every auto-generated child, each with `role`,
-`fqn`, `type`), a one-line `message` on failure, and a `nextActions` list of
-commands callable with the produced FQN (e.g. `update`, `query`, `trace`, `move`,
-`delete`), each with a short hint. `nextActions` SHALL be derived from the
-element's type (e.g. `trace` only for mappable types; `move` only for children of
-multi-valued containments).
-
-#### Scenario: Result lists trace and update for a mapped entity
-
-- **WHEN** the client creates `entity { name:"User" }` in `M::entities`
-- **THEN** the result has `status: DONE` and `fqn: M::entities::User`
-- **AND** `created` includes the EntityType FQN and its self-`Mapping` FQN
-- **AND** `nextActions` includes `trace M::entities::User`, `update M::entities::User`, `query`, and `delete`
 
 ### Requirement: EnumerationMember ordinal is auto-assigned when omitted
 
@@ -348,7 +336,7 @@ auto-populated (both ends wired). Each supplied `claim` SHALL reference a
 `DataMember` (`attribute`) contained by the principal TO; a claim whose attribute
 is not on the principal SHALL be rejected with a clear message. When no principal
 is supplied, the create SHALL succeed but the result SHALL warn that the actor is
-not usable and SHALL list `update <actorFqn>` (set principal) in `nextActions`.
+not usable (a `warn` line).
 
 #### Scenario: Actor with existing principal and claim
 
@@ -368,7 +356,6 @@ not usable and SHALL list `update <actorFqn>` (set principal) in `nextActions`.
 - **WHEN** the client creates `actor { name:"Actor" }` with no principal
 - **THEN** the result has `status: DONE`
 - **AND** `message` warns the actor is not usable without a principal
-- **AND** `nextActions` includes `update M::…::Actor` to set the principal
 
 ### Requirement: move is retained as the primary ordering operation
 
@@ -469,47 +456,6 @@ SHALL NOT be named `move`.
 - **WHEN** the client attempts to relocate a Group into one of its own descendants
 - **THEN** `status` is `FAILED` with a cycle error
 
-### Requirement: Next-step output is runnable commands in a hybrid, parseable format
-
-The guiding output SHALL be designed for an LLM agent invoking the CLI over bash
-and reading stdout (grounded in web research on agent-CLI UX; see `DECISIONS.md`).
-Each next-step SHALL be emitted as a **runnable `judo-cli` command**, not prose or
-a link. The CLI SHALL resolve every identity it already knows (the `-m` model, the
-parent `--ns` FQN, the verb, and `-t` type) and SHALL leave a placeholder ONLY for
-the genuine decision parameter (e.g. which feature/value/target), enumerating the
-legal options inline when the candidate set is small. Re-typing of FQNs by the
-agent SHALL NOT be required (FQNs are long and may be duplicated).
-
-All output SHALL be **plain ASCII** — no Unicode glyphs/emoji/box-drawing — because
-non-ASCII markers cost extra tokens, tokenize unpredictably, can render invisibly
-in some agents, and can corrupt JSON serialization (web-research-grounded; see
-`DECISIONS.md`). Cardinality SHALL be the ASCII labels `MUST` / `OPT` / `PICK`.
-
-The DEFAULT output SHALL be simultaneously human-readable and machine-parseable:
-each next line is one stable-ordered, whitespace-delimited record
-`<MUST|OPT|PICK> <short-why> <command>`. A strict `--json` mode SHALL emit the
-same data as a schema-stable object with a `nextActions` array of
-`{ cardinality, why, command, decision:{param,options} }`. `--verbose` SHALL add
-per-step rationale and a doc citation; `--no-next` SHALL suppress the block.
-
-#### Scenario: Next-step prints a runnable command with the identity resolved
-
-- **WHEN** a `DataColumn` is created on a table that still needs more columns
-- **THEN** a next line prints `judo-cli -m $M create -t DataColumn --ns <tableFqn> --set dataFeature=<…>` with the table FQN already filled in
-- **AND** the `<…>` placeholder lists the owning TO's attribute options inline
-
-#### Scenario: Default output is both human-readable and parseable
-
-- **WHEN** any mutation prints its next block in the default mode
-- **THEN** each next line is one whitespace-delimited record `<glyph> <why> <command>` in a stable order
-- **AND** `--json` emits the same steps as `nextActions[{cardinality,why,command,decision}]`
-
-#### Scenario: Agent is not required to re-type FQNs
-
-- **WHEN** the next-step targets a parent element
-- **THEN** the parent FQN is pre-resolved in the printed command
-- **AND** the only value the agent supplies is the genuine decision parameter
-
 ### Requirement: Errors are actionable, on stderr, with a non-zero exit and fail-fast
 
 The CLI SHALL validate a mutation fully BEFORE applying any side effect, and on
@@ -607,7 +553,7 @@ features in one call (mirroring the Designer's multi-select); `fill` places all.
 Features SHALL be referenced by SHORT NAME resolved against the container's
 feature-source TO (the owning TO, or the relation's target TO for an embedded
 table) — the full FQN is NOT required (only to disambiguate). The placeable
-features SHALL be discoverable via `show <containerFqn> --candidates feature` (the
+features SHALL be discoverable via `update <containerFqn> --schema feature` (the
 TO's members not yet placed) and enumerated inline in `next:`. Because the EClass
 is auto-selected, the result SHALL echo, per placed feature, the **resolved
 EClass + new FQN + role** so the agent knows what was created.
@@ -638,7 +584,7 @@ EClass + new FQN + role** so the agent knows what was created.
 
 #### Scenario: Placeable features are discoverable
 
-- **WHEN** the agent runs `show <viewFqn> --candidates feature`
+- **WHEN** the agent runs `update <viewFqn> --schema feature`
 - **THEN** it lists the owning TO's members not yet placed, each tagged attribute/relation/operation
 
 #### Scenario: Result echoes the auto-selected type
@@ -646,130 +592,154 @@ EClass + new FQN + role** so the agent knows what was created.
 - **WHEN** an operation feature is placed in a view
 - **THEN** the result reports `OperationForm` (the resolved EClass), the new FQN, and the role (button/dialog)
 
-### Requirement: Available values per field are discoverable (the Designer's dropdowns and pickers)
+### Requirement: --schema describes an element, its valid values and legal operations
 
-The CLI SHALL make the valid entries for each wizard field discoverable, mirroring
-the Designer's dropdowns and reference-pickers, so the agent knows what it can fill:
-- **Closed-enum fields** (e.g. `memberType`, `operationType`, `cardinality`,
-  `rangeType`, `claimType`, `accessType`, widget variants) — `--schema` SHALL list
-  the allowed literals inline (from the metamodel enum).
-- **Reference fields** (e.g. `dataType`, `mapping.target`, `dataFeature`,
-  `relationFeature`, `operation`, `binding`, `target`, `principal`) — `--schema`
-  SHALL declare the expected target type, and the candidate INSTANCES SHALL be
-  listable in context: globally via `show --type <T> [--where] [--ns]`, and
-  context-scoped via `--candidates <field>` on `create`/`update` (e.g. a
-  DataColumn's `dataFeature` candidates are the owning TO's DataMembers; an embedded
-  table's `operation` candidates are the relation's TARGET TO operations).
-- **Small candidate sets** SHALL be enumerated INLINE in the next-step decision
-  placeholder (e.g. `--set operation=<toggleActive|approve>`).
-- Setting a value outside the valid set SHALL fail with a 2-part error that lists
-  the valid literals (enums) or the picker command (references), changing nothing.
+`--schema` SHALL describe an element in three levels, creating or changing nothing:
+- `create -t <Type> --schema` — the flat per-type field set: type, required/optional,
+  default, enum literals, read-only/computed and state-conditional markers, legal parents;
+- `create -t <Type> --ns <parentFqn> --schema` — the same, plus `valid:` values for each
+  reference field, computed in that context;
+- `update <fqn> --schema` — current values, `valid:` values, and the legal update
+  operations (`--set/--unset/--add/--remove/--clear/--move`) for that element.
 
-The candidate scope per reference field SHALL be deterministic: `dataType`->Types;
-`mapping.target`/`binding`-owner->EntityType (binding->ops of the mapped entity);
-`dataFeature`/`relationFeature`->members of the owning TO; `operation`->operations
-of the owning TO (or the relation's target TO inside an embedded table);
-`target`/`principal`->TransferObjectTypes.
+`--schema <field>` SHALL print the full valid list for one field (inline lists are capped
+with `+N more`). Valid sets are context-scoped and deterministic: `dataType`→types;
+`mapping.target`→EntityTypes; `dataFeature`/`relationFeature`→members of the owning TO
+(or the relation's target TO in an embedded table); `operation`→operations of that TO
+(simple names); `binding`→members/operations of the mapped entity; `target`/`principal`
+→TransferObjectTypes; `hiddenBy`/`enabledBy`/`requiredBy`→boolean members of the same TO;
+`superTypes`→EntityTypes excluding cycles; enums filtered as the Designer filters them
+(e.g. `relationKind` by layer). `--json` SHALL emit
+`fields[{name,type,required,value,valid[],conditional}]` and `ops[]`.
+There is no separate `--candidates` flag.
 
-#### Scenario: Enum field lists its literals in the schema
-
+#### Scenario: Type-level schema
 - **WHEN** the agent runs `create -t DataMember --schema`
-- **THEN** `memberType` is shown as `enum(STORED|MAPPED|DERIVED|TRANSIENT)`
+- **THEN** `memberType` is shown as `enum(STORED|MAPPED|DERIVED|TRANSIENT)` and `getterExpression` as conditional on `memberType=DERIVED`
 
-#### Scenario: Reference field candidates are listed by a context picker
+#### Scenario: Context schema lists valid references
+- **WHEN** the agent runs `create -t DataColumn --ns <tableFqn> --schema`
+- **THEN** `dataFeature` shows `valid:` with the owning TO's DataMembers
 
-- **WHEN** the agent runs `create -t DataColumn --ns <tableFqn> --candidates dataFeature`
-- **THEN** the CLI lists the owning TO's DataMembers as the valid entries
+#### Scenario: Element schema shows values and legal ops
+- **WHEN** the agent runs `update <dataColumnFqn> --schema`
+- **THEN** current values, valid values, `name` as computed, and ops without `--add` are shown
 
-#### Scenario: Invalid value fails with the valid set
+### Requirement: Every value is validated against the same valid set before writing
 
+Every `--set`/`--add` value SHALL be checked against the valid set used by `--schema`
+(same function) before any write: enum membership, reference resolvable + right type +
+in scope, format (no `null`, empty only for strings, FQN normalized or rejected, no
+`superTypes` cycle). A wrong value SHALL fail with exit 2, an `error` line naming the
+field and value, and a `valid` line with the (capped) valid set; nothing is written.
+
+#### Scenario: Wrong reference is rejected with the valid set
+- **WHEN** the agent runs `update <columnFqn> --set dataFeature=foo`
+- **THEN** stderr shows `error dataFeature 'foo' is not a DataMember of <TO>` and `valid name · vatId · active`, exit 2, nothing written
+
+#### Scenario: Wrong enum literal
 - **WHEN** the agent sets `--set memberType=COMPUTED`
-- **THEN** the command fails with an error listing the allowed literals and nothing is written
+- **THEN** it fails listing `STORED|MAPPED|DERIVED|TRANSIENT`
 
-#### Scenario: Small candidate sets are enumerated inline in next-steps
+### Requirement: CLI results are honest and consistent with the model state (field-report fixes)
 
-- **WHEN** a next-step needs a decision with few options
-- **THEN** the printed command lists them inline (e.g. `--set operation=<toggleActive|approve>`)
+See `DECISIONS.md` `[44]` and `research/rackinspect-spike.md`. The CLI SHALL:
+- run every read, `validate` and `transform` against the in-memory (dirty) model;
+- store the base-file hash in the dirty overlay and refuse to load or mutate on mismatch,
+  with a `fix` to save-and-rebase or `discard --force`;
+- report the failing `save` phase with an exit code that matches what reached disk;
+- apply every mutation atomically (two-phase, rollback on any error), list every rejected
+  field, never skip a field silently, and print post-mutation validation as `warn`/`error`;
+- distinguish null from empty: `--unset <f>` (eUnset), `--set f=""` (empty string, string
+  attributes only), `--set f=null` is an error;
+- support many-valued references via `--add`, `--remove`, `--clear`, and full replacement `--set f=a,b`;
+- include esm2ui + UI EVL in `validate`/`transform` and name the failing constraint, stage and element; esm2ui + UI EVL is expensive (minutes on large models) and SHALL run only in `validate`/`transform` — every mutation runs only the quick local ESM EVL;
+- accept a short name or an FQN for `OperationForm.operation`, storing the simple name;
+- allow `--set name=` on fallback-name widgets and reject it with a fix on computed-name widgets;
+- fail fast with candidates on a missing `-m`, and accept `id:<xmi:id>` wherever an FQN is accepted;
+- remove inbound references on `delete --cascade`;
+- restart the daemon when the jar version/hash changes (refuse while dirty).
 
-### Requirement: The guided loop is self-sufficient; schema/candidates are bootstrap + fallback
+#### Scenario: mutations run only the quick ESM EVL
+- **WHEN** any mutation succeeds
+- **THEN** only ESM EVL runs on the in-memory model; esm2ui and UI EVL do not run
 
-The `next:` returns SHALL be self-sufficient: each printed command SHALL already
-carry the required fields and, where the set is small, the candidate values inline,
-so an agent following the guided path does NOT need a `--schema` or `--candidates`
-lookup per step. `--schema`/`--candidates` SHALL therefore be **on-demand**: read
-once at bootstrap to learn the grammar, and thereafter only when the agent leaves
-the guided path, encounters a type for the first time, or needs the full option
-list for a field with many candidates. The CLI SHALL NOT require polling `--schema`
-in the steady state.
+#### Scenario: expensive validation steps can be skipped
+- **WHEN** the agent runs `validate --skip esm2ui,transform`
+- **THEN** only ESM EVL runs; the esm2ui/UI EVL and transform dry-run steps are skipped
 
-#### Scenario: Following the guided path needs no schema lookup
+#### Scenario: validate sees unsaved changes
+- **GIVEN** an unsaved mutation that breaks a transform
+- **WHEN** the agent runs `validate`
+- **THEN** it fails with the stage and element, with a non-zero exit
 
-- **GIVEN** a mutation result with a `next:` block
-- **WHEN** the agent runs the top `MUST` command verbatim
-- **THEN** it succeeds without a preceding `--schema`/`--candidates` call (fields and small candidate sets were already in the command)
+#### Scenario: stale overlay is refused
+- **GIVEN** a `.dirty` overlay whose base hash no longer matches the model file
+- **WHEN** any command runs
+- **THEN** it exits non-zero with `fix` lines for save-and-rebase or `discard --force`
 
-#### Scenario: Schema is a just-in-time fallback for a new type
+#### Scenario: failed update changes nothing
+- **WHEN** an `update` sets one valid and one invalid field
+- **THEN** neither is applied, the exit is non-zero, and the invalid field is named
 
-- **WHEN** the agent meets a type/field whose form it has not used and the inline info is insufficient
-- **THEN** it queries `--schema <Type>` / `--candidates <field>` once, then resumes the guided loop
-- **AND** does not re-query schema for subsequent guided steps
+#### Scenario: null is not empty
+- **WHEN** the agent runs `update <fqn> --unset hiddenBy` and `update <fqn> --set label=""`
+- **THEN** `hiddenBy` is unset and `label` is the empty string, echoed as `did hiddenBy: unset` and `did label: ""`
 
-### Requirement: Fill-only command surface with per-type typed wizards
+### Requirement: Command surface — flat edits primary, GraphQL an equal path, query + graphql reads
 
-(Research-driven — see `DECISIONS.md` “fill-only wizard surface”.) The agent SHALL
-NEVER author a query language (no LLM-written GraphQL). The only input is **filling
-typed fields** of a per-type **wizard** — the typed input schema behind
-`create -t <Type>` (one `create`, type is a parameter; the wizard is discovered via
-`--schema`), NOT one command per type. **Connections are typed reference fields**
-of the wizard (e.g. `mapping.target`, `dataFeature`), filled like any other field —
-there is no separate `connect` verb. Fields SHALL be flat; nested children are
-shallow sub-objects or built incrementally with `update`.
+(`DECISIONS.md` `[48]`, superseding the engine-only GraphQL of `[36]`.) Element type
+SHALL be a parameter (`create -t <Type>`), not one command per type; each type's field
+set is discovered via `--schema`. **Connections are typed reference fields** (e.g.
+`mapping.target`, `dataFeature`), set like any other field; there is no `connect` verb.
 
-GraphQL SHALL be the **internal engine only** (what wizards compile to). A
-`graphql` command MAY exist for human/debug use but is NOT part of the agent
-surface and SHALL NOT be required to author or read the model.
+Write (primary; one change per call):
+- `create -t <Type> --ns <parentFqn> [-n <name>] [--set <field>=<value>]... [--index|--before|--after]`
+- `update <fqn> [--set <field>=<value>]... [--unset <field>]... [--add <field>=<value>]... [--remove <field>=<value>]... [--clear <field>]...` (atomic)
+- `delete <fqn> [--cascade] [--dry-run]`
+- `move <fqn> (--index|--before|--after)` — reorder within the same parent
+- `relocate <fqn> --to <newParentFqn> [--index|--before|--after]` — change parent
+- `fill <toFqn> [--pages view,form,table]`
 
-All commands share global options `-m <model>` (required), `--json`, `--no-next`,
-`--verbose`, `--dry-run` (mutations). Self-describing via `--help` / `--schema`.
+Write (equal path): `graphql` mutations SHALL run through the same recipe runner as the
+flat commands and SHALL produce the same model state, result (`created`/`changed`/
+`removed`) and errors. A document with several mutations SHALL apply atomically.
 
-Write (fill typed wizard fields; flat flags over bash, or a JSON payload via
-stdin/`--file`; never inline free-text):
-- `create -t <Type> [-n <name>] [--ns <parentFqn>] [--set <field>=<value>]... [--index|--before|--after] [--file <path>|-]` (reference fields like `--set mapping.target=<fqn>` ARE the connections)
-- `update <fqn> [--set <field>=<value>]... [--unset <field>]... [--add <childType> --set ...] [--remove <childFqn>] [--move <childFqn> (--index|--before|--after)] [--sort <by>] [--split <childFqn> <H|V>]` (operation-bag, atomic)
-- `delete <fqn> [--cascade] [--dry-run] [--yes]`
-- `move <fqn> (--index|--before|--after)` — reorder within the SAME parent
-- `relocate <fqn> --to <newParentFqn> [--index|--before|--after]` — change parent (kept DISTINCT from `move` per naming discipline)
-- `fill <toFqn> [--pages view,form,table]` — bulk auto-populate (high-value domain verb)
+Read: `query <model> <Type> [--select] [--where] [--limit] [--offset] [--derived] [--brief]`
+on esm/psm/asm/rdbms/ui, and `graphql` queries (cross-model schema, `trace`, Mermaid).
+An unknown type, field, argument or operator SHALL be rejected with an `error` line and
+a `valid` line and a non-zero exit, never answered with an empty result.
 
-Read (typed; ONE read verb with formats; next-steps + model-health embed in every
-result, so there is NO separate `next`/`status`/`list`/`members` command):
-- `show [<fqn>|--type <Type>] [--format tree|json|members|status] [--ns <fqn>] [--where k=v]` — inspect one element, list a type (`--type`+`--where`), a container's members (`--format members`), or the full drift guard (`--format status`)
+Lifecycle: `save` / `discard [--all] [--force]`, `validate`, `transform`.
 
-Lifecycle:
-- `apply --file <judo-dsl|-> [--dry-run]` — OPTIONAL declarative bulk mode (Prisma/JDL/Hasura-style desired-state reconcile) for scaffolding; complements the incremental wizards
-- `save` / `discard [--all] [--from <path>] [--force]`
+All commands share `-m <model>` (required), `--json` and `--dry-run` (mutations).
 
-Ideal high-reliability surface (optional): an MCP wrapper exposing `create` as one
-tool whose input is a **discriminated-union JSON schema keyed by `type`**, so the
-model fills a constrained-decoded form (one tool, not 85).
-
-#### Scenario: Element type is a parameter; input is a filled wizard
+#### Scenario: Element type is a parameter
 
 - **WHEN** the agent creates any of the 66 element types
-- **THEN** it runs `create -t <Type>` and fills that type's wizard fields (via `--set` flags or a JSON payload), discovered via `--schema`
-- **AND** there is no distinct command per type and no GraphQL is authored
+- **THEN** it runs `create -t <Type>` and sets that type's fields via `--set`, discovered via `--schema`
+- **AND** there is no distinct command per type
 
 #### Scenario: A connection is just a typed field
 
 - **WHEN** the agent maps a TO to its entity
-- **THEN** it fills the reference field `--set mapping.target=app::entities::Partner` on the TO wizard
+- **THEN** it sets the reference field `--set mapping.target=app::entities::Partner`
 - **AND** there is no separate `connect` verb
 
-#### Scenario: GraphQL is not on the agent surface
+#### Scenario: Flat and GraphQL mutations behave identically
 
-- **WHEN** the agent authors or inspects the model
-- **THEN** it uses wizards and `show`, never an LLM-written GraphQL string
-- **AND** any `graphql` command is human/debug only
+- **WHEN** the same change is sent once as `update <fqn> --set label=Name` and once as a GraphQL `update` mutation
+- **THEN** the resulting model, the result lines and any error are identical
+
+#### Scenario: A multi-mutation GraphQL document is atomic
+
+- **WHEN** a GraphQL document contains three mutations and the third is rejected
+- **THEN** none of the three is applied and the error names the failing mutation
+
+#### Scenario: Unknown query operator is rejected, not empty
+
+- **WHEN** the agent queries with an unsupported filter (for example a `!=` or wildcard operator)
+- **THEN** the command exits non-zero with an `error` line and a `valid` line listing the supported operators
 
 #### Scenario: Global flags are uniform
 
@@ -801,10 +771,10 @@ Access). These MAY be set at `create` (inline `--set`) or later via `update --se
 - **WHEN** the agent sets `--set dataFeature=<a View fqn>` on a DataColumn
 - **THEN** the command fails with a 2-part error (target is not a DataMember) and nothing is written
 
-#### Scenario: Inspect without authoring GraphQL
+#### Scenario: Inspect an element
 
-- **WHEN** the agent runs `show app::svc::Partner` or `show --type DataMember --where memberType=DERIVED`
-- **THEN** it gets the element/listing without writing a GraphQL query
+- **WHEN** the agent runs `query esm DataMember --where memberType=DERIVED` or the equivalent GraphQL query
+- **THEN** it gets the same listing either way
 
 ### Requirement: fill populates a TO's pages from its members
 
@@ -830,363 +800,28 @@ placed SHALL NOT be duplicated.
 
 ### Requirement: Dirty-state session with save and discard
 
-Mutations SHALL apply to an in-memory model and be tracked as dirty until
-persisted. `save` SHALL write all pending mutations to the model file and report
-the count. `discard` SHALL revert unsaved mutations (`--all` to reset, `--from`
-to reload derived models from a path, `--force` to skip confirmation). A read or
-mutation SHALL operate on the current in-memory (possibly dirty) state. The drift
-guard's goal stack SHALL persist across invocations in the dirty-state area.
+Mutations SHALL apply to an in-memory model owned by `EsmEditingSession` and be tracked as
+dirty until persisted. `save` SHALL validate and write all pending mutations, create the durable
+git model version using the session comments plus `EsmModelCompare` summary, then flush the
+session and report the count. If writing or committing fails, the session SHALL remain dirty and
+the failing phase SHALL be reported. `discard` SHALL revert unsaved mutations (`--all` to reset,
+`--from` to reload derived models from a path, `--force` to skip confirmation). A read or
+mutation SHALL operate on the current in-memory (possibly dirty) state. No transaction journal
+or Edapt history SHALL be persisted.
 
 #### Scenario: Save persists pending mutations
 
 - **GIVEN** several create/update commands have run without saving
 - **WHEN** the agent runs `save`
-- **THEN** the model file is written and the result reports the number of changes
+- **THEN** the model file is written, a git commit is created from the session intent comments
+  and EMF Compare change summary, the session is flushed, and the result reports the number of
+  changes
 
 #### Scenario: Discard reverts unsaved work
 
 - **WHEN** the agent runs `discard --all --force`
 - **THEN** the in-memory model returns to the last saved state and pending mutations are dropped
 
-### Requirement: Mutations emit deterministic next-step suggestions
-
-Every mutation result SHALL be able to carry a next-step suggestion block,
-controlled by a switch (`--next` to force on, `--no-next` to suppress; default on
-for interactive/agent use, off when output is piped). Suggestions SHALL be a pure
-deterministic function of (element type + child element types) — no heuristics — so
-the same element always yields the same suggestions.
-
-Suggestions SHALL be two-tier: Tier-1 is a minimal one-line verb menu plus an
-expand command; Tier-2 (`next <verb> <fqn>`) is a full, copy-paste-ready,
-slot-factored template. A capability view (`next --members <fqn>`) SHALL list the
-verbs applicable to each member (attribute/relation/operation), derived from its
-type. Suggestion lists SHALL factor the command frame: the template appears once
-with a placeholder slot and candidate values are enumerated once — the frame SHALL
-NOT be repeated per candidate.
-
-#### Scenario: Tier-1 verb menu after creating a TO
-
-- **WHEN** the client runs `create transferObject { name:"Person", attributes:[…] } --next`
-- **THEN** the result includes a one-line `next` menu listing `view`, `form`, `table`, `+attr`, `+op`, `+rel`
-- **AND** an expand hint `judo-cli next <verb> App::svc::Person`
-
-#### Scenario: Tier-2 expansion lists mappable features once, frame not repeated
-
-- **GIVEN** a TO `App::svc::Person` with attributes `age, name, email`
-- **WHEN** the client runs `judo-cli next view App::svc::Person`
-- **THEN** the response shows the `create view` template once with a `dataField{feature:$A}` slot
-- **AND** `$A` enumerates `age`, `name`, `email` once
-- **AND** the `create view` frame is NOT repeated per attribute
-
-#### Scenario: Capability map lists verbs per member by type
-
-- **WHEN** the client runs `judo-cli next --members App::svc::Person`
-- **THEN** each attribute lists its applicable verbs (e.g. String → field, column, filter; Binary → field only)
-- **AND** each relation lists reference/column verbs and each operation lists operationForm/button/action verbs
-
-#### Scenario: Suppressed for scripts
-
-- **WHEN** the client runs a mutation with `--no-next` (or output is piped)
-- **THEN** no suggestion block is emitted
-
-### Requirement: Minimal always-on drift guard with on-demand full spine
-
-Every mutation response SHALL carry only a MINIMAL one-line drift guard — the
-north-star goal label, the global count of open mandatory steps, and a pointer to
-`status` — to counter goal drift without over-steering (instruction density
-degrades performance). The FULL spine (provenance breadcrumb, return chain,
-depth guard, and the enumerated open-mandatory list) SHALL be available ON DEMAND
-via `judo-cli status`, not injected into every response. The open-mandatory set
-and the breadcrumb/return chain SHALL be derived (stateless scan of the model +
-walk of reference/containment edges) so they cannot drift; the only stored state
-is the north-star goal label. When a child is created to satisfy a parent's
-mandatory step, the result SHALL render a one-line return pointer.
-
-#### Scenario: Always-on guard is minimal
-
-- **WHEN** any mutation completes (with `--next`)
-- **THEN** the response includes a single-line drift guard: goal label + open-mandatory count + `judo-cli status` pointer
-- **AND** does NOT inject the full breadcrumb/return chain
-
-#### Scenario: Full spine on demand
-
-- **WHEN** the client runs `judo-cli status`
-- **THEN** the response shows the breadcrumb path, the return chain, the depth guard, and the enumerated open-mandatory list
-
-#### Scenario: Open-mandatory set is stateless and survives context loss
-
-- **WHEN** `status` is requested after a context reset (no stored stack)
-- **THEN** the open-mandatory list is recomputed from current model state and is identical to before the reset
-
-#### Scenario: Return pointer on branch creation
-
-- **WHEN** a child element is created to satisfy a parent's mandatory step
-- **THEN** the result renders a one-line return pointer to the parent (and its open mandatory count)
-
-### Requirement: Next-steps are classified by cardinality (mandatory/optional/path)
-
-Every next-step hint SHALL carry a cardinality: `mandatory` (model invalid or a
-JUDO convention violated without it), `optional` (enhancement), or `path` (choose
-one or more of N alternative destinations/variants, marked 1-of-N exclusive or
-k-of-N multi). Mandatory steps SHALL form a checklist such that the element is not
-"done" while open mandatory steps remain. Domain-convention (semantic) rules SHALL
-be treated as primary; a structurally-legal element with open mandatory semantic
-steps SHALL be reported as incomplete.
-
-#### Scenario: Operation placement is presented as a k-of-N path
-
-- **WHEN** the next-step block is emitted for an operation
-- **THEN** surfacing it as a widget is shown as a `path` listing all valid slots: operationForm, rowAction, tableAction, bulkAction, actionGroup item, and menuItem
-- **AND** the path is marked as choose one-or-more (k-of-N), not a single step
-
-#### Scenario: Mandatory steps gate completion
-
-- **GIVEN** an operation with an input TO that has no attributes
-- **WHEN** the result is emitted
-- **THEN** "add fields to the input TO" is marked `mandatory`
-- **AND** the element is reported as having open mandatory steps (not done)
-
-#### Scenario: Optional steps do not gate completion
-
-- **WHEN** only optional steps remain (e.g. add an icon, set a confirmation)
-- **THEN** the element is reported as complete with optional enhancements available
-
-### Requirement: Semantic next-rules surface domain conventions
-
-In addition to structural next-step verbs, the system SHALL emit semantic
-next-rules: deterministic `WHEN predicate THEN advice (+ WHY)` hints encoding JUDO
-conventions sourced from documentation. Semantic hints SHALL be visually marked
-(distinct from structural verbs) and each rule in the catalog SHALL cite its
-source doc. Semantic hints SHALL be conditional on element state, not blanket.
-
-Specifically for operations: an operation WITH an input parameter, when placed as
-a widget, SHALL render as a dialog whose components are DataFields for the input
-TO's attributes; the suggestion SHALL prompt to populate the input TO and fill the
-operationForm. An operation WITHOUT an input parameter SHALL render as a plain
-button (immediate run); the suggestion SHALL note this and offer adding an input
-parameter or a confirmation. The system SHALL NOT require every operation widget
-to have an input form.
-
-#### Scenario: Operation without input suggests button semantics
-
-- **WHEN** the client creates an operation with no input parameter
-- **THEN** the next-step block notes that as a widget it is a plain button (runs on click)
-- **AND** offers adding an input parameter (for a dialog) or a confirmation type
-
-#### Scenario: Operation with input suggests filling input TO and operationForm
-
-- **GIVEN** an operation `applyDiscount` whose input TO `DiscountInput` has no attributes
-- **WHEN** the operation is created
-- **THEN** the next-step block warns the input dialog would be empty
-- **AND** suggests adding attributes to `DiscountInput` and placing an operationForm that binds the operation
-
-#### Scenario: Semantic hints are marked and cited
-
-- **WHEN** any mutation emits a semantic next-rule
-- **THEN** the hint is visually distinguished from structural verbs and the rule has a documented source
-
-### Requirement: Grounded semantic next-rule catalog (cited invariants)
-
-The semantic next-rule catalog SHALL include the following JUDO invariants, each
-emitted conditionally on element state with its cardinality and a doc citation.
-Each rule below is grounded in `agent-docs`:
-- a mapped `TransferObjectType` reachable via Access SHALL be flagged incomplete
-  until it has the `view`+`form`+`table` triplet (MANDATORY) — *ui-authoring-guide §1/§2*;
-- an Access with `upper=-1` (list) SHALL require the target TO to have a `table`
-  with ≥1 column; `upper=1` SHALL require a `view`/`form` (MANDATORY) — *accesspoint.md*;
-- an Access created without a paired `MenuItemAccess` SHALL be flagged as API-only
-  (will not surface in the UI) (MANDATORY to surface) — *accesspoint pairing rule*;
-- a mapped operation SHALL have `binding` = the operation name string, and its
-  input TO needs a `form` / output TO needs a `view` (MANDATORY) — *ui-authoring-guide §5, advanced-modeling-patterns §5*;
-- enumeration members SHALL have ordinals assigned before the first schema apply
-  (MANDATORY) — *advanced-modeling-patterns §5*;
-- two-way relations SHALL exist on the **entity layer only**: a
-  `TransferObjectType` SHALL NOT hold a `TwoWayRelationMember` (TO relations are
-  always one-way). A two-way relation SHALL have `memberType=STORED`, SHALL NOT be
-  `COMPOSITION` on either end, and when one end is `AGGREGATION` its partner SHALL
-  be `ASSOCIATION` (MANDATORY) — *Designer entity panel; twoWayRelationMember.evl*;
-  having at least one end with `lower=0` is a **critique/warning**, therefore
-  OPTIONAL, and SHALL NOT gate completion — *twoWayRelationMember.evl (critique)*;
-- `relationKind` SHALL be determined by the **layer** (the Designer is
-  authoritative): an `EntityType` relation SHALL be `ASSOCIATION` or
-  `COMPOSITION`; a `TransferObjectType` relation SHALL be `ASSOCIATION` or
-  `AGGREGATION`. **`COMPOSITION` SHALL be entity-only and `AGGREGATION` SHALL be
-  TO-only** — they are the same owning role per layer, so binding a TO relation to
-  an entity relation SHALL project `COMPOSITION`→`AGGREGATION` and
-  `ASSOCIATION`→`ASSOCIATION` (MANDATORY) — *esm.odesign:17632, 18917, 3008-3023*.
-  A `TRANSIENT` TO relation SHALL be `AGGREGATION` — *oneWayRelationMember.evl*.
-  The system SHALL NOT emit a rule forbidding `ASSOCIATION` on an entity relation,
-  nor offer `AGGREGATION` for one;
-- a `RelationColumn` on a top-level `TransferObjectTable` SHALL be flagged
-  FORBIDDEN (codegen defect) — *ui-authoring-guide §14*;
-- a `managed` ActorType SHALL require a mapped principal TO with ≥1 `Claim`
-  (MANDATORY) — *accesspoint.md*;
-- an `EntityType` SHALL NOT emit a mandatory "create a TransferObjectType" step. An
-  entity is ALREADY a default mapped TO (`EntityType eSuperTypes TransferObjectType`,
-  *esm.ecore:140*; `createEntity` sets `mapping.target=self`, *EsmUtils:3328*), so it
-  inherits members plus view/form/table and is directly fillable and Access-targetable.
-  A separate TO SHALL be offered as OPTIONAL, for a *scoped* projection only (a
-  `mapping.filter`, a member subset, per-actor scoping, or a distinct payload shape).
-
-#### Scenario: Mapped TO missing the page triplet is flagged incomplete
-
-- **GIVEN** a mapped TO reachable via Access that has only a `form`
-- **WHEN** the next-step block is emitted
-- **THEN** "add the missing view and table" is marked `mandatory` and cites the ui-authoring-guide
-
-#### Scenario: Access without MenuItemAccess is flagged API-only
-
-- **WHEN** an Access is created without a paired `MenuItemAccess`
-- **THEN** a mandatory next-rule notes it will not appear in the UI and suggests pairing a `MenuItemAccess`
-
-#### Scenario: List Access requires a populated target table
-
-- **GIVEN** an Access with `upper=-1` to a TO whose table has no columns
-- **THEN** "add ≥1 column to the target table" is marked `mandatory` with the accesspoint citation
-
-#### Scenario: relationKind candidates are filtered by layer
-
-- **WHEN** the agent runs `--candidates relationKind` on an `EntityType` relation
-- **THEN** only `ASSOCIATION` and `COMPOSITION` are offered (never `AGGREGATION`)
-- **AND** on a `TransferObjectType` relation only `ASSOCIATION` and `AGGREGATION` are offered (never `COMPOSITION`)
-
-#### Scenario: A two-way relation is rejected on a TransferObjectType
-
-- **WHEN** the agent attempts to add a two-way relation to a `TransferObjectType`
-- **THEN** it fails with an actionable error stating two-way relations are entity-layer only
-- **AND** the fix suggests a one-way relation instead
-
-#### Scenario: lower=0 on a two-way relation is optional, not mandatory
-
-- **GIVEN** a two-way relation with no end at `lower=0`
-- **WHEN** the next-step block is emitted
-- **THEN** the `lower=0` hint is `optional` (it is an EVL critique), not `mandatory`
-- **AND** it does not gate completion
-
-#### Scenario: A fresh entity has no open mandatory steps
-
-- **WHEN** an `EntityType` is created
-- **THEN** no `mandatory` "project a TransferObjectType" step is emitted (it is already self-mapped)
-- **AND** `fill <entityFqn>` and a scoped `TransferObjectType` are both offered as `optional`
-- **AND** the element is reported with zero open mandatory steps
-
-#### Scenario: Enum members without ordinals block schema apply
-
-- **WHEN** an enumeration has members without ordinals
-- **THEN** a mandatory next-rule warns ordinals must be assigned before the first schema apply
-
-### Requirement: Next-steps guide end-to-end page-building workflows
-
-The `next` system SHALL guide the author ACROSS the connected page graph, not only
-within a single element, because a page is a graph of entity → mapped TO →
-table/form/view → widgets → operations → input/output/fault TOs → their forms →
-actor Access → menu, wired through reference features. After a step the next-step
-block SHALL surface the next dependency-ordered step in the canonical workflow
-(domain → service TO → I/O TOs → table → form → view → input forms → access),
-respecting that a feature cannot be wired before its target exists. The block
-SHALL identify the connecting reference for each wiring step (e.g.
-`DataColumn.dataFeature`, `OperationForm.operation`, `TableOperation.operation`,
-`Operation.input/output/faults.target`, `TabularReferenceField.relationFeature`,
-`Access.target`, `MenuItemAccess.access`) and SHALL mark platform-auto-created
-leaves (Table/Form/View) as `AUTO`, not as author steps. The reference workflows
-and their evidence live in `evidence/rackinspect-workflows.md`.
-
-#### Scenario: Creating a table surfaces the wiring chain toward a usable page
-
-- **GIVEN** a mapped TO with a freshly created table
-- **WHEN** the next-step block is emitted
-- **THEN** it suggests adding DataColumns wired via `dataFeature` to the TO's DataMembers
-- **AND** suggests row/bulk `TableOperation`s wired via `operation` to the TO's operations
-- **AND** flags that the page is not reachable until an `Access` (target = the TO) and a paired `MenuItemAccess` exist
-
-#### Scenario: An operation with a dialog drives the I/O-TO sub-workflow
-
-- **GIVEN** an operation placed as an `OperationForm` whose `operation` resolves by name
-- **WHEN** the operation has an `input.target`
-- **THEN** the next-step block guides building the input TO's form (DataFields/TabularReferenceFields wired to the input TO's members)
-- **AND** if `output.target` is set, suggests `postCallAccessNavigation` to show the result
-
-#### Scenario: Platform-auto leaves are not presented as manual steps
-
-- **WHEN** pages are generated for a TO
-- **THEN** the Table/Form/View themselves are marked `AUTO`
-- **AND** only their children (columns/fields/widgets) are presented as author next-steps
-
-#### Scenario: Embedded relation table binds operations to the relation's target TO
-
-- **GIVEN** a `TabularReferenceField` whose `relationFeature` points to a relation
-- **WHEN** suggesting row operations inside that embedded table
-- **THEN** the candidate operations are those on the relation's TARGET TO, not the page TO
-
-### Requirement: The canonical table-page flow is buildable end-to-end
-
-The CLI SHALL make the canonical “build a table page with operations” flow
-achievable using only typed commands, with each step self-guided by the `next`
-block to the next dependency-ordered step until `open-mandatory` reaches zero. The
-full worked transcript is `flows/build-table-page.md`; the CLI behavior SHALL
-match it: domain entity -> mapped service TO with `pages=ALL` (auto-filled) ->
-mapped operation -> row `TableOperation` -> a create operation with an input TO +
-its form -> an `OperationForm` placement -> actor `Access` (auto-paired
-`MenuItemAccess`) -> `status` shows zero open mandatory -> `save`.
-
-#### Scenario: Following next-steps reaches a complete page with zero open mandatory
-
-- **GIVEN** an empty namespace and a goal set via `goal push`
-- **WHEN** the agent repeatedly runs the top `MUST` next-step command until none remain
-- **THEN** the model has a mapped TO with a populated table (columns + a row action), a create dialog (operation + input TO form), a detail view, and actor access with a paired menu item
-- **AND** `status` reports `open-mandatory: 0`
-
-#### Scenario: A missing input TO fails fast with a fix command
-
-- **WHEN** an operation is added with `input.target` pointing to a non-existent TO
-- **THEN** the command fails on stderr with a `fix` line that creates the input TO
-- **AND** nothing is partially written, so the agent retries after the fix
-
-### Requirement: Guidance surfaces the generated custom-implementation interface
-
-When an operation is created or inspected, the system SHALL surface the generated
-custom-implementation consequence derived from the model, as informational
-guidance (not a mandatory step). It SHALL report whether `customImplementation` is
-`true` (the body is developer-supplied Java, emitted as a read-only `*.java.default`
-blueprint to rename-and-fill) or `false` (the body is generated JCL). It SHALL
-derive the generated method signature from the operation's TOs: `input.target` is
-the parameter type, `output.target` is the return type (void if absent), and each
-`faults[].target` is a thrown exception type. It SHALL note the prerequisites
-(input/output TOs must exist; `MAPPED` requires a `binding`).
-
-#### Scenario: Custom operation reports its generated signature
-
-- **GIVEN** an operation with `input.target=Input`, `output.target=Result`, and a fault `E1`
-- **WHEN** the next-step/inspect block is emitted
-- **THEN** it shows the generated signature `Result accept(Input input) throws E1`
-- **AND** notes it is emitted as a read-only `*.java.default` blueprint when `customImplementation=true`
-
-#### Scenario: Declarative operation notes generated body
-
-- **WHEN** an operation has `customImplementation=false`
-- **THEN** the guidance notes the body is generated JCL (declarative), not hand-written Java
-
-### Requirement: Guidance surfaces an attribute's default generated interface
-
-When an attribute (DataMember) is created or inspected, the system SHALL surface
-the DEFAULT interface the platform would generate from it, as informational
-guidance. It SHALL map the `dataType` to its default widget (String→TextField,
-`maxLength>255`→textarea, Numeric→NumericInput, Boolean→Checkbox, Date/Time→picker,
-Enum→Dropdown/Radio, Binary→file upload), reflect flag-driven behavior
-(`required`→mandatory+validation, `memberType=DERIVED`→read-only,
-`TRANSIENT`→not persisted, `regExp`/`maxLength`→validation), and note that each
-STORED/MAPPED attribute becomes a default DataColumn and DataField and a typed
-API/SDK field (`required`→non-null, `DERIVED`→read-only).
-
-#### Scenario: String over 255 reports a textarea default
-
-- **WHEN** a String attribute with `maxLength>255` is created
-- **THEN** the guidance notes the default widget is a multiline textarea
-
-#### Scenario: Derived attribute reports read-only generation
-
-- **WHEN** a `memberType=DERIVED` attribute is created
-- **THEN** the guidance notes it generates a read-only field and a read-only API/SDK property
 
 ## REMOVED Requirements
 

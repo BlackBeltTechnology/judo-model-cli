@@ -466,6 +466,237 @@ layer from `rules.json` is the next step, not yet done.
 
 ---
 
+### [43] No MUST — EsmUtils is built in; the CLI surfaces effects + generated-hook KEYS only
+
+**Trigger:** "MUST makes no sense — the EsmUtils calls should cover it as built-in
+calls. All should be suggestions, but always surface what the model change does and
+what happens after generation." + "generates hook: hook key — we index all of them
+in a single .db and use kb_get."
+
+**Decision:**
+- **Drop the `MUST`/`OPT`/`PICK` cardinality, the `open-mandatory` count and the
+  drift guard.** Everything EsmUtils can do is applied as a built-in cascade
+  (`research/esmutils-mutators.md`, 73 mutators). What is left is the author's
+  choice → plain `suggest` lines. EVL stays the validity safety net.
+- **Every mutation result surfaces three things:** `did` (the model delta incl.
+  auto-created children + the EsmUtils pipeline), `hook` (generated-code extension
+  points switched on by this change), `suggest` (optional next commands).
+- **The CLI prints hook KEYS + concrete code identifiers only — no file paths,
+  never descriptions.** (The key finds the docs; the identifier is grep-able in
+  the generated code.) Descriptions live in the knowledge base.
+- **Division of labour:** a NEW pi package registered in
+  `judo-esm-fullstack-project-template` (owned by the template, not this CLI)
+  (a) indexes the template `agent-docs/` into one KB `.db` (pi-dashboard-kb engine),
+  and (b) exposes ONE tool that runs `judo-cli`, parses its `hook` lines and
+  auto-triggers `kb_get`/`kb_search` per key, returning CLI output + descriptions
+  in a single tool call. The CLI's only obligation is a stable, parseable key
+  contract.
+- **Keys come from the generator, not the docs:** `hook-map.json` (trigger → key →
+  identifier) is derived from the template sources
+  (`research/generation-hooks.md`: 70 rows, 56 VERIFIED-IN-TEMPLATE). 14 doc-only
+  keys (e.g. `REDIRECT_SERVICE_HOOK_INTERFACE_KEY` vs real
+  `REDIRECT_HOOK_INTERFACE_KEY`) must be fixed in the docs.
+
+**Supersedes:** `[20]` cardinality, `[21]`/`[24]` spine/drift guard, the semantic
+MUST catalog as a gate (rules survive as `suggest` + EVL).
+
+---
+
+### [44] CLI field-report issues — resolutions (rackinspect report + spike)
+
+**Evidence:** `research/cli-user-reports/judo-cli-report/`, `research/cli-user-report-analysis.md`,
+`research/cli-report-root-causes.md` (file:line), `research/rackinspect-spike.md`
+(7 CONFIRMED, 1 PARTIAL). All resolutions are expressed in the new wizard CLI format
+(`create -t` / `update <fqn> --set|--unset|--add|--remove|--clear` / `did`/`hook`/`suggest`);
+the GraphQL engine is fixed underneath. **No upstream changes** (judo-meta-ui, tatami) — CLI only.
+
+| # | Issue | Decision |
+|---|---|---|
+| 1 | 0002 transform/validate read disk | Every command (read, validate, transform) operates on the in-memory dirty state (serialize to buffer, reload under the original URI so xmi:ids survive). Non-strict `validate` exits non-zero on errors. |
+| 2 | stale `.dirty` overlay | Overlay stores the base-file hash; on mismatch the CLI REFUSES: `error` + `fix` = save-and-rebase or `discard --force`. Same on daemon reload (no silent discard). Persistence thread recreated on every model load (spike: discarded change resurrected after restart). |
+| 3 | 0009/0014 save | Keep the current write; report the failing phase (serialize/write/post-write) with a matching exit code; dirty file state matches disk. `delete --cascade` removes inbound references (root trigger of 0009/0013/0014 + the NPE reading a dangling ref). |
+| 4 | 0011 null vs empty | null != empty. `--unset <f>` = EMF eUnset (refs and attributes); `--set f=""` = a real empty string (string attrs only); `--set f=null` = error "use --unset". Fixed in the engine (spike: `--unset` is a no-op today). Result echoes `did f: unset` vs `did f: ""`. |
+| 5 | 0013 lists | `--add <f>=<fqn>`, `--remove <f>=<fqn>`, `--clear <f>`; `--set <f>=a,b` = full replacement (all resolve or fail); `--unset <f>` = clear. Engine resolves lists (spike: no many-valued ref can be set today). |
+| 6 | 0004 UI | Add `judo-tatami-client-workflow`; `transform`/`validate` run esm2ui + UI EVL on the dirty state (`--skip esm2ui`). The CLI reads the unsatisfied constraints itself (the upstream message is masked) → `error <constraint> <elementFqn>` + `fix`. |
+| 7 | 0005 DERIVED→DERIVED | `validate` = ESM EVL + in-memory transform dry-run of both pipelines; report the failing stage + element (`error Asm2ExpressionWork <fqn> <msg>`). |
+| 8 | 0005 OperationForm FQN | Accept short name or FQN; normalize an FQN of an op on the owning TO to the simple name; otherwise error listing valid names; verify it resolves before commit. |
+| 9 | 0008 widget name | `--set name=` allowed for fallback-name classes (OperationForm, DataField, ReferenceField); for computed-name widgets (DataColumn, RelationColumn, DataFilter) error with fix `update <boundMemberFqn> --set name=…`. |
+| 10 | 0001 `-m` / xmi:id | Missing `-m` → exit 2, `error model file not found <path>` + candidates `model/*.model`. Accept `id:<xmi:id>` anywhere an FQN is accepted; output always the canonical FQN. |
+| 11 | 0012/0003 atomicity | Two-phase (resolve+convert all, then apply) inside an EMF ChangeRecorder; any error → full rollback, non-zero exit, every rejected field listed; no silent skips. Daemon post-mutation validation printed as `warn`/`error` lines, not only logged. |
+| 12 | launcher | No script: a pi tool wraps the jar. CLI reads its version from the manifest; session file stores jar version+hash; a rebuilt jar restarts the daemon (refuses while dirty). |
+
+Minor (spike): `query --help` must not start the daemon.
+
+---
+
+### [45] Events with descriptions instead of hook keys — the CLI stays standalone
+
+**Trigger:** "Don't return the hook tags; write a short description of what happens
+… created after running generate … I will add the hook keys in the tool so the CLI
+can stay standalone. It just returns programmatic results of events that happen in
+the model or will happen after generation."
+
+**Decision:** replace `did`/`hook` with two event streams: `model <event> <fqn> <text>`
+(happened now) and `generate <event> <fqn> <text>` (will happen on generation). No `suggest`: next-step
+suggestions are written by the pi tool from agent-docs + KB search. `<event>` is a stable code; `<text>` is one short sentence. The CLI
+prints no hook keys, file paths or doc references. The fullstack pi tool maps event
+codes to hook keys/docs. **Supersedes** the `hook` lines and `hook-map.json` from `[43]`.
+
+---
+
+### [46] Scope cut — this change is CLI form + fixes only; guidance moves to a pi tool
+
+**Decision:** this change keeps the CLI command format (flat `create -t`/`update` ops,
+`--schema`/candidates, `fill`, `move`/`relocate`, `delete --cascade`, unique FQNs),
+EsmUtils delegation, and the field-report fixes (`[44]`). Everything about guiding the
+agent or injecting context — MUST/OPT/PICK, drift guard, `next`/`suggest`, semantic rule
+catalog, `model`/`generate` events, hook keys, generated-artifact descriptions, page
+workflows — is **deferred** to a separate pi package (fullstack template) that uses the
+agent-docs KB for JIT context injection. Deferred material was moved to
+`~/Downloads/judo-cli-guidance-deferred/` (README there). `[43]`, `[45]` and the
+guidance parts of `[17]`–`[32]`, `[40]`–`[42]` now apply to that package, not this CLI.
+Mutation results report only what changed in the model (created/changed/removed FQNs,
+auto-created children) plus honest errors.
+
+---
+
+### [47] EsmUtils first; missing pipelines are marked gaps, upstreamed separately
+
+**Trigger:** "Almost all actions should delegate to EsmUtils; if one is missing, mark it
+for me and I upstream it to EsmUtils in a separate change."
+
+**Decision:** every CLI action delegates to EsmUtils via `ModelMutator`. Missing
+pipelines get a temporary local fallback marked `@EsmUtilsGap(<id>)` and are listed in
+`research/esmutils-gaps.md` (G1 create ×10, G2 wiring ×5, G3 structure ×5, G4 Designer preconditions ×4).
+Upstreaming happens in a separate judo-meta-esm change; fallbacks are then deleted.
+
+---
+
+### [48] Flat for edits, GraphQL kept as an equal path; reads via `query` + `graphql`
+
+**Trigger:** "So we should stay with GraphQL?" after the tool-call A/B tests.
+
+**Evidence:** `research/flat-vs-graphql-sources.md` (no source compares the two; the
+GraphQL claims behind [34]–[37] are misattributed), `research/flat-vs-graphql-ab-mock.md`,
+`research/flat-vs-graphql-tool-call.md` (5 models, 480 runs: GraphQL-in-JSON 14 runs
+with broken input, flat 0) and `research/flat-vs-graphql-tool-call-timing.md` (Luna,
+complex edits: flat 24/24 at 23 s median, GraphQL 22/24 at 10 s; complex queries:
+24/24 for every shape once the operators are documented exactly).
+
+**Decision:**
+- **Edits:** flat `create`/`update`/`delete`/`move`/`relocate`/`fill`, one change per
+  call, is the PRIMARY path (most reliable; per-step feedback). GraphQL mutations stay
+  available as an EQUAL path, run through the same recipe runner and ChangeRecorder,
+  and give identical results and errors. Multi-mutation documents are atomic.
+- **Reads:** keep `query` (all models: esm/psm/asm/rdbms/ui) and `graphql` (cross-model
+  schema, `trace`, Mermaid) as first-class read paths. `show` is not introduced.
+- **Unknown operators/fields are rejected** with a `valid` line, never answered with an
+  empty result.
+**Supersedes** [36] "GraphQL is engine-only / not on the agent surface" and the
+`show`-only read surface of [35]. Corrects the reasoning of [34]–[37]: flat is primary
+for reliability and Designer parity, not because LLMs cannot write GraphQL.
+**Agent exposure note** (`research/two-edit-paths-choice.md`): OpenAI and Anthropic
+guidance and ToolScope/ToolChoiceConfusion measurements agree that overlapping options
+degrade agent tool choice even with few tools. So the CLI keeps both paths, but the
+agent-facing tool (user's pi package, out of scope) should expose ONE edit path, and CLI
+errors SHALL suggest a fix in the same syntax, never a switch to the other path.
+
+---
+
+### [49] Core of this change: EsmUtils recipes + EMF ChangeRecorder transaction
+
+**Trigger:** "We keep both, each tool has its format; we only care that we now use
+EsmUtils and the Eclipse rollback." Plus earlier: "editing the CLI is much easier than
+fixing EsmUtils; we need factories and a pattern to construct our own calls from CLI
+parameters."
+
+**Decision:**
+- **Recipe runner behind `ModelMutator`.** A registry keyed by (verb, EClass), most
+  specific match wins, with a generic default. Recipes are composed of steps, in order of
+  preference: `EsmUtilsStep` (existing EsmUtils function) → `EcoreOpStep` (generated
+  esm.ecore EOperation, e.g. `addGeneralization`, `setMappedEntity`, `setInputType`) →
+  `FactoryStep` (generated EMF factories `StructureFactory`, `UiFactory`, …) +
+  `DefaultsStep` + `AttachStep`, plus `CascadeStep` (EsmUtils cleanup such as
+  `purifyTransferObject`), `PreconditionStep` (satisfy the G4 Designer preconditions before calling EsmUtils, as the Designer does; these are intentional and NOT upstreamed) and `ValidateStep`.
+  Defaults: create = Factory+Defaults+Attach; set/unset/add/remove/clear = typed
+  `eSet`/`eUnset`; delete = referrer scan, then block or cascade.
+- **Every recipe runs inside one EMF `ChangeRecorder`** (`org.eclipse.emf.ecore.change`,
+  added as a direct pom dependency). The resulting `ChangeDescription` drives:
+  rollback on any failure (`applyAndReverse`), `--dry-run` (record, report, reverse),
+  post-mutation validation (reverse if it fails), the `created`/`changed`/`removed`
+  result (auto-created children included), and dirty marking only when non-empty.
+- **Flat commands and GraphQL mutations both run through this runner**, each keeping its
+  own input format ([48]).
+- **Gaps are CLI recipes, not temporary fallbacks.** Each recipe is tagged with its
+  source (`EsmUtils.x` / `ecore.x` / `cli`); `cli` recipes are the upstream backlog in
+  `research/esmutils-gaps.md`. When an EsmUtils function lands, its recipe is swapped
+  to an `EsmUtilsStep`; nothing else changes. **No hard dependency** on an upstream
+  release.
+**Supersedes** [47]'s "temporary local fallback marked `@EsmUtilsGap`".
+
+---
+
+### [50] New EsmUtils functions ship in an ESM release; the mutator belongs to the CLI
+
+**Trigger:** "We will do the ESM release with the new EsmUtils and wire those to the API,
+which is a connector, so we don't have a circular dependency."
+
+**Decision:**
+- **Missing functions are added to `EsmUtils` itself**, in a `judo-meta-esm` release that
+  this change depends on (hard dependency). Additions only: existing EsmUtils behaviour
+  and its Designer preconditions (G4) are NOT changed. Scope = the additive items in
+  `research/esmutils-gaps.md` (G1 creators with setup, G2 wiring, G3 structure).
+  Items that would change existing Designer behaviour (G1.4 ordinal, N1/N4 cascades on
+  existing edits, N6 defaults, N7 OperationForm) are out unless decided separately.
+- **Separation of concerns** (dependency direction model-cli → meta-esm → cli-api, no cycle):
+  - `judo-meta-esm`: the metamodel plus `EsmUtils`, the reusable functions shared by the
+    Designer and the CLI (existing + new additive helpers). No CLI code.
+  - `judo-cli-api`: unchanged read connector (`FqnResolver`, `ModelValidator`). No
+    mutation contract is added.
+  - `judo-model-cli`: owns the mutation layer: flat and GraphQL parsers build a
+    `MutationRequest`; `EsmMutator` maps each (verb, EClass, field) to EsmUtils calls,
+    meets the G4 Designer preconditions, and runs inside the CLI's `ChangeRecorder`
+    transaction; the result is printed. `EsmMutations.java`'s reflective create/update
+    is removed.
+- **Commands are not one-per-EsmUtils-method.** EsmUtils is fully available to
+  `EsmMutator`, but the surface stays `create`/`update`/`delete`/`move`/`relocate`/`fill`;
+  the mutator picks the function.
+**Supersedes** [49]'s CLI-side recipe registry/steps and "no hard dependency"; its transaction
+requirement is superseded by [51].
+
+---
+
+### [51] CLI uses ESM-owned EMF Transaction and EMF Compare APIs
+
+**Trigger:** `judo-meta-esm` change `add-esm-editing-session` is implemented and committed; user:
+"we will use emf compare and we will use emf transactions in the cli".
+
+**Decision:**
+- `judo-model-cli` consumes the released `EsmEditingSession` API. It creates one session for the
+  loaded ESM model. Each flat mutation command is one `execute(comment, work)` step; all
+  mutations in one GraphQL document are one step. The CLI no longer creates a raw
+  `org.eclipse.emf.ecore.change.ChangeRecorder` or interprets a `ChangeDescription`.
+- Failure rollback and undo/redo come from EMF Transaction through `EsmEditingSession`.
+  `--dry-run` runs the real step, reports it, then undoes it; exact byte equality and clean state
+  are required.
+- `judo-model-cli` consumes `EsmModelCompare`. Pre-step/post-step differences produce the
+  structured mutation result. Previous-commit/working-state differences produce folded FQN
+  summary lines for the git commit message.
+- Git commits are durable model versions. Commit intent comes from editing-session comments and
+  the change section comes from `EsmModelCompare.summarize`. Flush the session only after write
+  and commit succeed.
+- The CLI merge driver loads git merge-base/ours/theirs as independent ESM resources and calls
+  `EsmModelCompare.merge`. It validates and saves ours only without REAL conflicts. Conflicting
+  mine values remain unchanged and transactions are never replayed.
+- No Edapt runtime/history, transaction journal or sidecar history is used.
+
+**Supersedes:** [49]'s raw ChangeRecorder mechanism; the ChangeRecorder clauses retained by
+[50]; [44] issue 11's ChangeRecorder wording; [48]'s statement that both edit paths share a
+ChangeRecorder. Their atomicity and parity requirements remain, now implemented with
+`EsmEditingSession` and `EsmModelCompare`.
+
+---
+
 ### Supersession summary
 | earlier | superseded by | trigger |
 |---|---|---|
@@ -476,9 +707,15 @@ layer from `rules.json` is the next step, not yet done.
 | markdown clickable next-steps (catalog v1) | runnable `judo-cli` command lines (hybrid, --json) `[31]` | "this is a CLI driven by a coding agent via bash" |
 | Unicode cardinality glyphs `✱ + ◆ ☆ ⊚` | ASCII labels `MUST/OPT/PICK`, `goal:`, `open-mandatory:` `[32]` | "do we need the icons?" + tokenization/JSON-safety research |
 | 14 commands + per-type wizards; `list`/`members`/`status`/`next` as commands | ≈9-11 verbs; type-as-param; ~~connect/disconnect edges~~; reads under `show --format`; optional `apply` DSL `[35]` | "a lot of commands" + connections-first research overhaul |
+| CLI-side recipe registry; gaps as `cli` recipes, no upstream dependency `[49]` | new functions added to `EsmUtils` in an ESM release; mutator stays in `judo-model-cli`; `judo-cli-api` unchanged `[50]` | "we will do the ESM release with the new EsmUtils and wire those to the api which is a connector" |
+| raw CLI `ChangeRecorder`, reload/Edapt rollback and sidecar history `[44][48][49][50]` | ESM-owned `EsmEditingSession` for transactions + `EsmModelCompare` for results, git commits and three-way merge `[51]` | "we will use emf compare and we will use emf transactions in the cli" |
+| `@EsmUtilsGap` temporary fallbacks, deleted after upstream `[47]` | recipe runner (EsmUtils → ecore op → factory+defaults) in one ChangeRecorder transaction; `cli` recipes are the upstream backlog `[49]` | "editing the CLI is easier than fixing EsmUtils" + "we only care about EsmUtils and the Eclipse rollback" |
+| GraphQL **engine-only**; reads only via `show` `[35][36]` | flat edits primary + GraphQL mutations an equal path on the same runner; reads via `query` + `graphql` `[48]` | "So we should stay with GraphQL?" + tool-call A/B (flat 24/24 reliable, GraphQL 2× faster, queries equal) |
 | `connect`/`disconnect` verb; GraphQL as agent escape hatch `[35]` | connections are typed **fields** (no verb); GraphQL is **engine-only**; input = filled per-type wizard / JSON form `[36]` | "connect is weird; isn't a JSON form better; why is GraphQL not working" |
 | blunt “flatten everything / avoid nesting” `[34]` | case split: structural=flat; UI tree=shallow one-shot discriminated `[37]` | "can't show the full form upfront" |
 | one-shot nested `widgets:[…]` UI wizard `[37]` | **uniform flat-per-element + tree containment** (mirror the Designer); bulk via `fill`/`apply` `[38]` | "I don't understand why we'd need this" + Designer uses a flat panel, never nested editing |
 | EntityType MUST "create a mapped TO (entities not UI-exposed)" | **OPT scoped projection** — an entity is already a self-mapped default TO `[40]` | "create creates a default TO for an entity" + verified `EntityType:TransferObjectType` (esm.ecore:140) and `mapping.target=self` (EsmUtils:3328) |
+| MUST/OPT/PICK cardinality + open-mandatory + drift guard `[20][21][24]` | built-in EsmUtils cascades + `did`/`hook`/`suggest` output; hook KEYS resolved to docs by a template-owned pi package via kb_get `[43]` | "MUST makes no sense, EsmUtils covers it" + "index all hooks in one .db, kb_get" |
+| `hook <key> <identifier>` lines + `hook-map.json` `[43]` | `model`/`generate` event codes + short text; tool maps codes to keys `[45]` | "CLI stays standalone; I add hook keys in the tool" |
 | hand-written prose rule layer (~30 rules, doc-sourced) | **derived** layer from Designer+EVL+ecore+factories, merged/deduped `[42]` | 3 rules proven wrong + ~18 more found by audit; "EVL does not cover what the designer covers — collect both without duplicates" |
 | "entity relation never ASSOCIATION" + "two-way asymmetric AGGREGATION/ASSOCIATION, ≥1 end lower=0 (MUST)" | **layer decides the kind** — entity: ASSOCIATION\|COMPOSITION, TO: ASSOCIATION\|AGGREGATION; two-way = **entity layer only**; `lower=0` is a **critique/OPT** `[41]` | "isn't it AGGREGATION? what does the designer say?" → "only Entity layer has two-way relation! TO has aggregation only! Take designer as authoritative" |
