@@ -19,3 +19,6 @@ build.log
 
 # OS
 .DS_Store
+
+# pi dashboard kb index (local)
+.pi/dashboard/kb/
