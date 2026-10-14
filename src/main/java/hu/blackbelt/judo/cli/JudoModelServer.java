@@ -12,6 +12,7 @@ import hu.blackbelt.judo.cli.mutation.EsmTransaction;
 import hu.blackbelt.judo.cli.server.PersistenceThread;
 import hu.blackbelt.judo.cli.server.ServerManager;
 import hu.blackbelt.judo.cli.util.RequestLogging;
+import hu.blackbelt.judo.cli.util.RequestOptions;
 import hu.blackbelt.judo.cli.util.SessionMetadata;
 import hu.blackbelt.judo.meta.asm.cli.AsmFqnResolverImpl;
 import hu.blackbelt.judo.meta.asm.cli.AsmValidatorImpl;
@@ -462,6 +463,8 @@ public class JudoModelServer implements Callable<Integer> {
             writer,
             RequestLogging.levelFor(RequestLogging.verbose(argList), RequestLogging.quiet(argList))
         );
+        // -q / --mermaid per request: picocli writes them into this shared object (racy)
+        RequestOptions requestOptions = RequestOptions.open(argList);
 
         try {
             // Wait for models if this command needs them
@@ -501,6 +504,7 @@ public class JudoModelServer implements Callable<Integer> {
 
             return cmd.execute(args);
         } finally {
+            requestOptions.close();
             requestLogging.close();
             writer.flush();
             try {
@@ -1126,14 +1130,14 @@ public class JudoModelServer implements Callable<Integer> {
      * When enabled, commands output Mermaid classDiagram syntax instead of JSON.
      */
     public boolean isMermaid() {
-        return mermaid;
+        return RequestOptions.mermaid().orElse(mermaid);
     }
 
     /**
      * Returns true if quiet mode is enabled.
      */
     public boolean isQuiet() {
-        return quiet;
+        return RequestOptions.quiet().orElse(quiet);
     }
 
     public void markDirty() {
