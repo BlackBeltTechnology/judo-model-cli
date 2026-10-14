@@ -173,6 +173,20 @@ judo-cli -m model.model query esm TableOperation --select fqn,name,xmiId
 
 See [GraphQL Queries](../user-guide/graphql-queries.md#important-duplicate-fqns) for details.
 
+## Mermaid Diagrams
+
+`--mermaid` also prints the result as a Mermaid classDiagram (`-q`: only the diagram). For
+`query esm EntityType|TransferObjectType|EnumerationType|ActorType` without `--select`, each
+result is drawn with its typed attributes, relations (cardinality, composition) and the enums
+it uses; targets outside the result are `<<external>>`:
+
+```bash
+judo-cli -m model.model query esm EntityType --where fqn.startsWith=app::entities::Order -q --mermaid
+```
+
+With `--select` the selected fields are drawn. A result with errors is not drawn (exit 2). For
+whole-model diagrams see [mermaid](mermaid.md).
+
 ## Exit Codes
 
 | Code | Description |
@@ -183,6 +197,7 @@ See [GraphQL Queries](../user-guide/graphql-queries.md#important-duplicate-fqns)
 ## See Also
 
 - [graphql](graphql.md) - Full GraphQL query support
+- [mermaid](mermaid.md) - Model diagrams
 - [GraphQL Queries](../user-guide/graphql-queries.md) - User guide
 
 ---

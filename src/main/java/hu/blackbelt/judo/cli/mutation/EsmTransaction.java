@@ -136,7 +136,7 @@ public final class EsmTransaction {
 
     /**
      * Intent lines of edits made before a daemon restart (persisted next to the dirty overlay
-     * by {@code PersistenceThread}); they come first in the next commit message.
+     * by {@code PersistenceThread}); shown by {@code status} after a restart.
      */
     private final List<String> recovered = new java.util.ArrayList<>();
 

@@ -372,8 +372,8 @@ public class TransformCommand implements Callable<Integer> {
         }
 
         // Use same pattern as model loading:
-        // modelPath = ~/rackinspect/model/rackinspect.model
-        // projectRoot = modelPath.getParent().getParent() = ~/rackinspect/
+        // modelPath = ~/demo/model/demo.model
+        // projectRoot = modelPath.getParent().getParent() = ~/demo/
         // Output = projectRoot/application/model/target/cli-generated/
         Path projectRoot = modelPath.getParent().getParent();
         return projectRoot

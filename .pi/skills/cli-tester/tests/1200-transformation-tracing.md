@@ -69,7 +69,7 @@ Verify tracing an ASM element back to ESM source (two-hop trace)
 ### Action
 Execute trace query with ASM FQN (uses `.` separator and `#` for features):
 ```graphql
-{ trace { chain(fqn: "rackinspect.entities.Country", modelType: "asm") { hops { modelType rule } } } }
+{ trace { chain(fqn: "demo.entities.Country", modelType: "asm") { hops { modelType rule } } } }
 ```
 
 ### Expected
@@ -149,7 +149,7 @@ Verify finding all RDBMS elements derived from an ESM element (forward trace)
 ### Action
 Execute forward trace query (ILLUSTRATIVE):
 ```graphql
-{ trace { fromEsm(fqn: "rackinspect::entities::Country", targetModel: "rdbms") { 
+{ trace { fromEsm(fqn: "demo::entities::Country", targetModel: "rdbms") { 
   sourceFqn sourceXmiId targetModelType 
   derivedElements { fqn xmiId type rule } 
 } } }
@@ -175,7 +175,7 @@ Verify the unified `forward` query works for tracing from any source model
 ### Action
 Execute unified forward trace query (ILLUSTRATIVE):
 ```graphql
-{ trace { forward(fqn: "rackinspect::entities::Country", sourceModel: "psm", targetModel: "rdbms") { 
+{ trace { forward(fqn: "demo::entities::Country", sourceModel: "psm", targetModel: "rdbms") { 
   sourceFqn sourceModelType targetModelType 
   derivedElements { fqn type } 
 } } }

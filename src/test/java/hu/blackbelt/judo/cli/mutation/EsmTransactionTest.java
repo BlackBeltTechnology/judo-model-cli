@@ -101,15 +101,4 @@ class EsmTransactionTest {
             tx.dispose();
         }
     }
-
-    @Test
-    void commitMessageHasIntentAndChangeSections() {
-        String msg = ModelVersioning.commitMessage(
-            List.of("create Partner", "update Partner name=Customer"),
-            List.of("created EntityType M::Customer (+1 contained)"));
-        assertEquals(
-            "create Partner (+1 more)\n\nIntent:\n- create Partner\n- update Partner name=Customer\n\n"
-                + "Changes:\n- created EntityType M::Customer (+1 contained)\n",
-            msg);
-    }
 }

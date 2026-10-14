@@ -33,7 +33,7 @@ Tests are **abstract** - they describe WHAT to verify, not exact commands. This 
 | 300-399 | Client Communication | `tests/300-client-communication.md` | Client-server protocol |
 | 400-499 | Model Queries | `tests/400-model-queries.md` | GraphQL, simple query, filtering |
 | 500-559 | Model Mutations | `tests/500-model-mutations.md` | Create, update, delete |
-| 560-589 | Model Authoring | `tests/560-authoring-commands.md` | EsmUtils cascades, atomic edits, --schema, feature placement, move/relocate, git save/merge |
+| 560-589 | Model Authoring | `tests/560-authoring-commands.md` | EsmUtils cascades, atomic edits, --schema, feature placement, move/relocate, save (no git) |
 | 600-699 | Dirty State | `tests/600-dirty-state.md` | Dirty tracking, dirty file |
 | 700-799 | Persistence | `tests/700-persistence.md` | Save, discard |
 | 800-899 | Dry-Run Mode | `tests/800-dry-run.md` | --dry-run on mutations |
@@ -78,7 +78,7 @@ When testing queries, verify counts against source files:
 
 ```bash
 # Count in file
-grep -c 'xsi:type="structure:EntityType"' ~/rackinspect/model/rackinspect.model
+grep -c 'xsi:type="structure:EntityType"' ~/demo/model/demo.model
 
 # Count via CLI
 java -jar $CLI_JAR -m $MODEL_PATH graphql '{ esm { entitytypes { totalCount } } }'

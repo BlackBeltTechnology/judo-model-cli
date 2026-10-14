@@ -10,14 +10,15 @@ Edits: positional `<fqn>` (FQN | `id:<xmi:id>` | unique short name); hidden `-f/
 | `FillCommand.java` | `fill <toFqn> [--pages view,form,table]` = addAllPages + addFeaturesToRepresentations; idempotent. See change: add-model-authoring-wizards. |
 | `FlatMutation.java` | Shared runner: GraphQL document + variables → created/changed/removed lines, `error`/`fix`/`valid`, `warn` validation lines; exit 0/2. See change: add-model-authoring-wizards. |
 | `GraphqlCommand.java` | Raw GraphQL; mutations are one atomic `EsmEditingSession` step per document. |
-| `MergeDriverCommand.java` | Git merge driver `%O %A %B` via `EsmModelCompare.merge`; runs without daemon; exit 1 on REAL conflicts. See change: add-model-authoring-wizards. |
+| `MermaidCommand.java` | `mermaid model` (EsmClassDiagram on in-memory ESM: `--scope --depth --split aggregate|package|none --kinds --members --md`, size warn >500 edges/50000 chars) and `mermaid from <file|->` (MermaidFormatter; run locally by JudoModelClient, no daemon). Bad values → `error`+`valid`, exit 2. See change: add-mermaid-model-diagrams. |
 | `MoveCommand.java` | `move <fqn> --index|--before|--after` — reorder within parent. See change: add-model-authoring-wizards. |
-| `QueryCommand.java` | `query <model> <Type> --select --where --limit --offset`. |
+| `QueryCommand.java` | `query <model> <Type> --select --where --limit --offset`. `--mermaid` without `--select` on drawable ESM types → EsmClassDiagram; errors → exit 2. See change: add-mermaid-model-diagrams. |
 | `RelocateCommand.java` | `relocate <fqn> --to <parent> [position]` — change parent, keeps xmi:id. See change: add-model-authoring-wizards. |
-| `SaveCommand.java` | Phased save + git commit (Intent + Changes from EMF Compare); phase-specific error + exit. See change: add-model-authoring-wizards. |
+| `SaveCommand.java` | Phased save: serialize (exit 2) → write temp + atomic move (exit 3); prints `ModelChanges.sinceSaved` summary; flush only after write. Never runs git (DECISIONS [52]). See change: add-model-authoring-wizards. |
 | `SchemaOption.java` | `--schema [field]` for `create -t T [--ns]` and `update <fqn>`; text or `--json`; rejects auto types / unknown types with `valid`. See change: add-model-authoring-wizards. |
 | `ServerCommand.java` | Daemon status/stop. |
 | `SplitCommand.java` | `split <container> --layout VERTICAL|HORIZONTAL` → `EsmUtils.splitContainer`. See change: add-model-authoring-wizards. |
+| `StatusCommand.java` | Read-only session state: dirty, overlay, base-hash match, intent, `unsavedChanges` (EMF Compare vs. saved file). No git. See change: add-model-authoring-wizards. |
 | `TransformCommand.java` | Pipeline on in-memory ESM snapshot (`runPipeline`, shared with validate) + esm2ui (`--skip esm2ui`); `stageMessage` names failing tatami Work. See change: add-model-authoring-wizards. |
 | `UpdateCommand.java` | `update <fqn> --set/--unset/--add/--remove/--clear`; `--set f=null` rejected. See change: add-model-authoring-wizards. |
 | `ValidateCommand.java` | ESM EVL + esm2ui/UI EVL (`UiCheck`) + transform dry-run on in-memory model; `--skip esm2ui,transform`; non-zero exit on any error. See change: add-model-authoring-wizards. |

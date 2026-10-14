@@ -358,6 +358,11 @@ public class PersistenceThread implements Runnable {
     private void persistDirtyState() {
         modelLock.lock();
         try {
+            // Re-check under the lock: a save/discard that held the lock may have just cleaned
+            // the session; writing now would resurrect the overlay of already-saved edits.
+            if (!isDirty.get()) {
+                return;
+            }
             LOG.debug("Persisting dirty state to: {}", dirtyFilePath);
 
             // Get the primary resource from the resource set

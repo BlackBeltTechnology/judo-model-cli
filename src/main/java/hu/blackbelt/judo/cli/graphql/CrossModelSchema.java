@@ -377,7 +377,7 @@ public class CrossModelSchema {
     private java.util.function.Supplier<EsmTransaction> transactionSupplier = () -> null;
     private Runnable afterMutation = () -> {};
 
-    /** Wires the ESM editing session and the post-commit hook (dirty mark, FQN cache). */
+    /** Wires the ESM editing session and the after-step hook (dirty mark, FQN cache). */
     public void setTransactionSupport(
         java.util.function.Supplier<EsmTransaction> supplier,
         Runnable afterMutation

@@ -16,9 +16,9 @@ Runs `EsmUtils.splitContainer`. `VERTICAL` gives `Top` and `Bottom`, `HORIZONTAL
 `Left` and `Right`. The existing components move into the first group.
 
 ```
-$ judo-cli -m model.model split rackinspect::entities::User::User_View_Edit --layout VERTICAL --dry-run
-dry-run created Group rackinspect::entities::User::User_View_Edit::Bottom
-dry-run created Group rackinspect::entities::User::User_View_Edit::Top (+2 contained)
+$ judo-cli -m model.model split demo::entities::User::User_View_Edit --layout VERTICAL --dry-run
+dry-run created Group demo::entities::User::User_View_Edit::Bottom
+dry-run created Group demo::entities::User::User_View_Edit::Top (+2 contained)
 ```
 
 ---

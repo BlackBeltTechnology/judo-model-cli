@@ -5,11 +5,19 @@ import static hu.blackbelt.judo.cli.util.CommandUtils.escapeGraphQL;
 import hu.blackbelt.judo.cli.JudoModelServer;
 import hu.blackbelt.judo.cli.graphql.CrossModelSchema;
 import hu.blackbelt.judo.cli.graphql.ModelSchemaRegistry;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import hu.blackbelt.judo.cli.util.EsmClassDiagram;
+import hu.blackbelt.judo.cli.util.EsmClassDiagram.Kind;
+import hu.blackbelt.judo.cli.util.EsmClassDiagram.Members;
 import hu.blackbelt.judo.cli.util.MermaidFormatter;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.stream.Collectors;
+import org.eclipse.emf.ecore.EObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import picocli.CommandLine.Command;
@@ -176,7 +184,16 @@ public class QueryCommand implements Callable<Integer> {
 
             // Handle output based on --mermaid flag
             if (server.isMermaid()) {
-                String mermaidOutput = MermaidFormatter.toMermaid(result);
+                List<String> errors = MermaidFormatter.errors(result);
+                if (!errors.isEmpty()) {
+                    errors.forEach(m -> spec.commandLine().getErr().println("error " + m));
+                    return 2;
+                }
+                String mermaidOutput = "esm".equals(modelType) && selectFields == null
+                    ? esmDiagram(server, result) : null;
+                if (mermaidOutput == null) {
+                    mermaidOutput = MermaidFormatter.toMermaid(result);
+                }
                 if (server.isQuiet()) {
                     // Quiet mode: only Mermaid output (no JSON, no marker)
                     spec.commandLine().getOut().println(mermaidOutput);
@@ -195,6 +212,34 @@ public class QueryCommand implements Callable<Integer> {
             LOG.error("Query execution error: {}", e.getMessage());
             LOG.debug("Stack trace:", e);
             return 1;
+        }
+    }
+
+    /**
+     * ESM classes drawn from the model itself (same generator as {@code mermaid model}): the
+     * result FQNs are resolved and drawn with members, relations and used enums. Null when the
+     * result holds no drawable element (the JSON formatter is used instead).
+     */
+    static String esmDiagram(JudoModelServer server, String result) {
+        try {
+            var esm = server.getModelSchemaRegistry().getOrThrow("esm");
+            List<EObject> elements = new ArrayList<>();
+            new ObjectMapper().readTree(result).findValues("fqn").forEach(f -> {
+                if (f.isTextual()) {
+                    esm.resolve(f.asText()).filter(o -> EsmClassDiagram.kindOf(o) != null)
+                        .ifPresent(elements::add);
+                }
+            });
+            if (elements.isEmpty()) return null;
+            var gen = new EsmClassDiagram(o -> esm.getFqn(o).orElse(o.eClass().getName()));
+            var kinds = EnumSet.of(Kind.ENTITY,
+                Kind.ENUM, Kind.TRANSFER,
+                Kind.ACTOR);
+            return gen.draw("query", new LinkedHashSet<>(elements), kinds,
+                Members.TYPES).text().stripTrailing();
+        } catch (Exception e) {
+            LOG.debug("ESM diagram failed, using the JSON formatter: {}", e.getMessage());
+            return null;
         }
     }
 

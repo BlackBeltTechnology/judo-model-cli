@@ -16,9 +16,9 @@ judo-cli -m <model> delete <fqn> --empty-pages
 Without `--cascade`, a referenced element is **not** deleted; the referrers are listed with a fix:
 
 ```
-$ judo-cli -m model.model delete rackinspect::entities::City
-error rackinspect::entities::City is referenced by: rackinspect::entities::PostalCode.cities.target, ...
-fix delete --cascade rackinspect::entities::City (removes the inbound references), or --unset the listed fields first
+$ judo-cli -m model.model delete demo::entities::City
+error demo::entities::City is referenced by: demo::entities::PostalCode.cities.target, ...
+fix delete --cascade demo::entities::City (removes the inbound references), or --unset the listed fields first
 ```
 
 `--cascade` runs the Designer's typed delete (`EsmUtils.deleteAndCleanUp`) and removes every
@@ -50,7 +50,7 @@ judo-cli -m model.model delete demo::services --empty-pages
 ```
 
 ```
-dry-run removed EntityType rackinspect::entities::Lonely (+2 contained)
+dry-run removed EntityType demo::entities::Lonely (+2 contained)
 ```
 
 ## Exit Codes

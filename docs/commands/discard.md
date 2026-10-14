@@ -55,8 +55,8 @@ If the model file changed on disk after the unsaved edits were made (for example
 pull`), every command is refused instead of applying the edits to a different base:
 
 ```
-error rackinspect.model changed on disk since the unsaved edits were made
-fix judo-cli -m model/rackinspect.model discard --force   # drop the unsaved edits
+error demo.model changed on disk since the unsaved edits were made
+fix judo-cli -m model/demo.model discard --force   # drop the unsaved edits
 fix restore the model file the edits were made on, then save (save-and-rebase)
 ```
 

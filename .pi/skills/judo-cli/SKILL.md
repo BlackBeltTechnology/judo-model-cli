@@ -23,10 +23,10 @@ CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0
 
 **ALWAYS use the source ESM:**
 ```bash
-MODEL_PATH=~/rackinspect/model/rackinspect.model
+MODEL_PATH=~/demo/model/demo.model
 ```
 
-> **CRITICAL**: Never use `application/model/target/.../rackinspect-esm.model` - it's generated and gets overwritten during builds!
+> **CRITICAL**: Never use `application/model/target/.../demo-esm.model` - it's generated and gets overwritten during builds!
 
 Derived models (PSM, ASM, RDBMS, UI) are auto-discovered from `application/model/target/generated-resources/model/`.
 
@@ -47,9 +47,9 @@ The CLI uses a **daemon architecture**:
 - Creates and wiring go through **EsmUtils** (the Designer's functions), so cascades match the Designer.
 - Unsaved edits: `$MODEL_DIR/.{model}.dirty` (+ `.base` hash, `.intent` commands). If the model
   file changes on disk, commands are refused until `discard --force`.
-- `save` writes the file, then commits it to git (Intent = commands, Changes = EMF Compare
-  summary). The session stays dirty if the commit fails.
-- `status` shows unsaved edits, intent, changes since the last commit.
+- `save` merges the unsaved edits into the model file and prints the EMF Compare summary.
+  **The CLI never runs git**: committing is the user's job.
+- `status` shows unsaved edits, intent and the unsaved changes (vs. the saved file).
 - The daemon restarts itself when the jar changes (refused while there are unsaved edits).
 
 ## Available Commands
@@ -65,12 +65,12 @@ The CLI uses a **daemon architecture**:
 | `relocate` | `relocate <fqn> --to <parent>` (new parent, keeps xmi:id) |
 | `fill` | `fill <toFqn> [--pages]` (create + populate pages, idempotent) |
 | `split` | `split <container> --layout VERTICAL\|HORIZONTAL` |
-| `status` | Unsaved edits, intent, changes since last commit |
+| `status` | Unsaved edits, intent, unsaved changes |
+| `mermaid` | `mermaid model [--scope --depth --split aggregate\|package\|none --kinds --members --md]`: in-memory model as Mermaid; `mermaid from <file\|->`: saved JSON → Mermaid; `query/graphql --mermaid` |
 | `validate` | ESM EVL + esm2ui/UI EVL + transform dry-run on the in-memory model; `--skip esm2ui,transform` |
 | `transform` | Pipeline on the in-memory model (+ esm2ui) |
-| `save` | Write + git commit |
+| `save` | Write the unsaved edits into the model file (no git) |
 | `discard` | Drop unsaved edits; `--derived [--from]`, `--all` |
-| `merge-driver` | Git merge driver `%O %A %B` (EMF Compare, no daemon) |
 | `server` | Server management (status, stop) |
 
 `<fqn>` everywhere = FQN, `id:<xmi:id>` or unique short name (`Customer.email`).
@@ -81,7 +81,7 @@ Output lines: `created/changed/removed ...`, then `error` / `valid` / `fix` on r
 
 ```bash
 CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
-MODEL_PATH=~/rackinspect/model/rackinspect.model
+MODEL_PATH=~/demo/model/demo.model
 
 # Discover syntax
 java -jar $CLI_JAR --help
@@ -104,15 +104,15 @@ java -jar $CLI_JAR -m $MODEL_PATH create -t DataColumn --ns "<tableFqn>" --schem
 java -jar $CLI_JAR -m $MODEL_PATH update "<fqn>" --schema
 
 # Mutations
-java -jar $CLI_JAR -m $MODEL_PATH create --dry-run -t EntityType -n Test --ns "rackinspect::entities"
+java -jar $CLI_JAR -m $MODEL_PATH create --dry-run -t EntityType -n Test --ns "demo::entities"
 java -jar $CLI_JAR -m $MODEL_PATH update "<fqn>" --dry-run --set documentation="..."
 java -jar $CLI_JAR -m $MODEL_PATH delete "<fqn>" --dry-run
 java -jar $CLI_JAR -m $MODEL_PATH fill "<toFqn>"
 java -jar $CLI_JAR -m $MODEL_PATH update "<viewFqn>" --add feature --feature code,name
 java -jar $CLI_JAR -m $MODEL_PATH status
-java -jar $CLI_JAR -m $MODEL_PATH save -m "what and why"
+java -jar $CLI_JAR -m $MODEL_PATH save
 
-# Validation (full run takes minutes on rackinspect; edits only run quick ESM EVL)
+# Validation (full run takes minutes on a large model; edits only run quick ESM EVL)
 java -jar $CLI_JAR -m $MODEL_PATH validate --skip esm2ui,transform
 java -jar $CLI_JAR -m $MODEL_PATH validate
 

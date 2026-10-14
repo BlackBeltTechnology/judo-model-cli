@@ -60,16 +60,16 @@ object. The CLI picks the widget, like the Designer's *Feature from transfer obj
 | ActionGroup | — | — | `OperationForm` |
 
 ```
-$ judo-cli -m model.model update rackinspect::entities::Currency::Currency_View_Edit --schema feature
-feature of Currency not yet in rackinspect::entities::Currency::Currency_View_Edit
+$ judo-cli -m model.model update demo::entities::Currency::Currency_View_Edit --schema feature
+feature of Currency not yet in demo::entities::Currency::Currency_View_Edit
   code attribute
   name attribute
   ...
-$ judo-cli -m model.model update rackinspect::entities::Currency::Currency_View_Edit::extra --add feature --feature code,scale
-created DataField rackinspect::entities::Currency::Currency_View_Edit::extra::code
-created DataField rackinspect::entities::Currency::Currency_View_Edit::extra::scale
-$ judo-cli -m model.model update rackinspect::entities::Currency::Currency_Table --add feature --feature code --as filter
-created DataFilter rackinspect::entities::Currency::Currency_Table::codeFilter
+$ judo-cli -m model.model update demo::entities::Currency::Currency_View_Edit::extra --add feature --feature code,scale
+created DataField demo::entities::Currency::Currency_View_Edit::extra::code
+created DataField demo::entities::Currency::Currency_View_Edit::extra::scale
+$ judo-cli -m model.model update demo::entities::Currency::Currency_Table --add feature --feature code --as filter
+created DataFilter demo::entities::Currency::Currency_Table::codeFilter
 ```
 
 ## Options
@@ -90,8 +90,8 @@ created DataFilter rackinspect::entities::Currency::Currency_Table::codeFilter
 ## --schema on an element
 
 ```
-$ judo-cli -m model.model update rackinspect::entities::Currency::Currency_Table::code --schema
-schema DataColumn rackinspect::entities::Currency::Currency_Table::code
+$ judo-cli -m model.model update demo::entities::Currency::Currency_Table::code --schema
+schema DataColumn demo::entities::Currency::Currency_Table::code
   name string (computed from the bound feature, read-only) = code
   label string = Code
   sort enum(NONE|ASC|DESC) = ASC

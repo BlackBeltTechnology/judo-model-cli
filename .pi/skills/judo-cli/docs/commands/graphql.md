@@ -267,6 +267,25 @@ On error:
 }
 ```
 
+
+## Mermaid Diagrams
+
+`--mermaid` prints the queried data as a classDiagram after the JSON (`-q`: only the diagram).
+Ask for cardinality, kind and partner to get full arrows:
+
+```bash
+judo-cli -m model.model graphql '{ esm { entitytypes(where: {fqn: {startsWith: "app::entities::"}}) { items {
+  name _type abstract
+  attributes { items { name ... on ESM_DataMember { dataType { name } } } }
+  relations { items { name lower upper relationKind
+    ... on ESM_OneWayRelationMember { target { name } }
+    ... on ESM_TwoWayRelationMember { target { name } partner { name lower upper } } } }
+  generalizations { items { target { name } } } } } } }' -q --mermaid
+```
+
+A result with errors is not drawn: the errors are printed and the exit code is 2. For the whole
+model without writing a query, use [mermaid model](mermaid.md).
+
 ## Exit Codes
 
 | Code | Description |

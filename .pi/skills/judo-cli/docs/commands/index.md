@@ -13,7 +13,8 @@ Complete documentation for all JUDO Model CLI commands. See also the
 |---------|-------------|
 | [query](query.md) | Simple query syntax (`query <model> <Type> --select --where`) on esm/psm/asm/rdbms/ui |
 | [graphql](graphql.md) | GraphQL queries (cross-model, `trace`, Mermaid) and mutations |
-| [status](status.md) | Unsaved edits, their intent, changes since the last commit, overlay/base match |
+| [status](status.md) | Unsaved edits, their intent, unsaved changes, overlay/base match |
+| [mermaid](mermaid.md) | `mermaid model`: the in-memory model as Mermaid classDiagrams (per aggregate, package, or around one element); `mermaid from`: saved JSON to Mermaid |
 
 ### Edit Commands (ESM)
 
@@ -34,9 +35,8 @@ leaves the model unchanged. Each command reports `created` / `changed` / `remove
 
 | Command | Description |
 |---------|-------------|
-| [save](save.md) | Write the model and commit it to git (intent + EMF Compare summary) |
+| [save](save.md) | Merge the unsaved edits into the model file (prints the EMF Compare summary; never runs git) |
 | [discard](discard.md) | Drop unsaved edits; reload derived models |
-| `merge-driver` | Git merge driver: three-way ESM merge via EMF Compare (see [save](save.md#git-merge-driver)) |
 
 ### Transformation Commands
 

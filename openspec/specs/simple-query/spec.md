@@ -91,9 +91,9 @@ getFQName()` and by the ETL `fqName()` operation in
 - **WHEN** the client queries the filter via the `datafilters` connection
 - **THEN** its `fqn` ends in `::activeFilter` (the derived getter result)
 
-#### Scenario: No FQN collisions across the rackinspect ESM
+#### Scenario: No FQN collisions across a large ESM
 
-- **GIVEN** a representative ESM model (rackinspect) with 1196
+- **GIVEN** a representative ESM model with 1196
   DataColumns spread across many Tabulars
 - **WHEN** the client queries `{ esm { datacolumns(limit: 2000)
   { items { fqn } } } }`

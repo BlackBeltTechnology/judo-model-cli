@@ -18,7 +18,7 @@ import hu.blackbelt.judo.meta.esm.ui.OperationForm;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** Rackinspect field-report cases (research/rackinspect-spike.md), rackinspect-shaped fixtures. */
+/** Field-report regression cases, with fixtures shaped like a real application model. */
 class FieldReportRegressionTest {
 
     /** User entity with email; mapped view with recalculate() and filled pages. */

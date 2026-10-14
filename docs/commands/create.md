@@ -70,7 +70,7 @@ schema DataMember
 With a parent the reference fields list their valid values:
 
 ```
-$ judo-cli -m model.model create -t DataColumn --ns rackinspect::entities::Currency::Currency_Table --schema
+$ judo-cli -m model.model create -t DataColumn --ns demo::entities::Currency::Currency_Table --schema
   dataFeature ref DataFeatureReference required
       valid code · name · formattedString · scale · paymentMethodForSap
 ```

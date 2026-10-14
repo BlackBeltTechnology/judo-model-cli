@@ -150,7 +150,7 @@ Tests for read-only model queries via GraphQL. Use `--help` to discover exact co
 
 **Action**:
 ```graphql
-{ esm { resolve(fqn: "rackinspect::entities::Address") { fqn name _type } } }
+{ esm { resolve(fqn: "demo::entities::Address") { fqn name _type } } }
 ```
 
 **Expected**:
@@ -1356,7 +1356,7 @@ done
 
 **Action**:
 ```graphql
-{ trace { forward(fqn: "rackinspect::entities::Country", sourceModel: "esm", targetModel: "psm") {
+{ trace { forward(fqn: "demo::entities::Country", sourceModel: "esm", targetModel: "psm") {
   sourceFqn
   derivedElements { fqn type }
 } } }
@@ -1374,7 +1374,7 @@ done
 
 **Action**:
 ```graphql
-{ trace { backward(fqn: "rackinspect::entities::Country", sourceModel: "psm", targetModel: "esm") {
+{ trace { backward(fqn: "demo::entities::Country", sourceModel: "psm", targetModel: "esm") {
   targetFqn
   hops { modelType fqn rule }
 } } }
@@ -1411,7 +1411,7 @@ done
 
 **Action**:
 ```graphql
-{ trace { forward(fqn: "rackinspect::entities::Country", sourceModel: "esm", targetModel: "rdbms") {
+{ trace { forward(fqn: "demo::entities::Country", sourceModel: "esm", targetModel: "rdbms") {
   sourceFqn
   derivedElements { fqn type }
 } } }
@@ -1447,8 +1447,8 @@ done
 **Action**:
 ```graphql
 {
-  country: trace { forward(fqn: "rackinspect::entities::Country", sourceModel: "esm", targetModel: "psm") { derivedElements { fqn } } }
-  address: trace { forward(fqn: "rackinspect::entities::Address", sourceModel: "esm", targetModel: "psm") { derivedElements { fqn } } }
+  country: trace { forward(fqn: "demo::entities::Country", sourceModel: "esm", targetModel: "psm") { derivedElements { fqn } } }
+  address: trace { forward(fqn: "demo::entities::Address", sourceModel: "esm", targetModel: "psm") { derivedElements { fqn } } }
 }
 ```
 

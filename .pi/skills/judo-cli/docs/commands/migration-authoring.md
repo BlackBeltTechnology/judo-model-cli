@@ -27,7 +27,7 @@ What changed for scripts and agents with the model-authoring change
 | `validate` (non-strict) exit 0 with errors | Non-zero on any error |
 | `validate`/`transform` read the file on disk | Use the in-memory model with unsaved edits |
 | UI validation "All constraints have been satisfied" on failure | Real constraint, element and message |
-| `save` writes only the file | Writes, then commits to git with an Intent + Changes message |
+| `save` writes only the file | Still writes only the file; also prints the EMF Compare summary of what changed. Never runs git |
 
 ## Moving elements: move vs relocate
 
@@ -42,5 +42,5 @@ The two never share a name: `move` never changes the parent, `relocate` always d
 
 [`fill`](fill.md), [`split`](split.md), [`relocate`](relocate.md), [`status`](status.md),
 `--schema` on `create`/`update`, `delete --empty-pages`, `update --add feature`,
-`merge-driver` (see [save](save.md#git-merge-driver)), `id:<xmi:id>` and short names wherever an
+`id:<xmi:id>` and short names wherever an
 FQN is accepted.

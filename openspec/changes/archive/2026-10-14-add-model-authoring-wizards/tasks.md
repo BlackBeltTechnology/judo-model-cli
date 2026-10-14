@@ -51,20 +51,17 @@ CLI SHALL consume those APIs rather than owning an EMF transaction or compare im
 - [x] One valid-set function (context scope table, Designer enum filters) shared by `--schema` and `--set` validation; reject with `error` + `valid`, exit 2, nothing written.
 - [x] Candidate scope wiring: dataType->Types; mapping.target->Entity; dataFeature/relationFeature->owning-TO members; operation->owning-TO (or relation target TO) ops; binding->mapped-entity ops; target/principal->TOs.
 
-## Slice 0c — Git-backed model versions and EMF Compare merge
+## Slice 0c — Save merges unsaved state into the file (no git)
 
-- [x] `save` validates and writes the working model, loads the previous committed model state,
-  runs `EsmModelCompare.diff`/`summarize`, and commits the model through git. Commit message =
-  session comments (intent) + folded FQN summary (changes).
-- [x] Flush `EsmEditingSession` only after both model write and git commit succeed. Keep the
-  session dirty and report the exact phase when validation, write or commit fails.
-- [x] Add a git merge-driver entry point that loads merge-base/ours/theirs as independent ESM
-  resources and calls `EsmModelCompare.merge(base, ours, theirs)`.
-- [x] On no REAL conflicts: validate and save ours. On conflicts: report every conflict, preserve
-  conflicting mine values, exit non-zero and do not commit. Never replay transactions.
-- [x] Tests: folded commit summary for create/change/delete/move/reorder; save failure keeps dirty;
-  non-conflicting worktree changes merge; conflicting rename remains ours and blocks commit;
-  merged model saves/reloads with no unresolved proxies.
+- [x] `save` writes the working model and prints the `EsmModelCompare.diff`/`summarize` of saved
+  file vs. working state. The CLI never runs git (DECISIONS [52]): no commits, no credentials, no
+  merge driver.
+- [x] Flush `EsmEditingSession` only after the write succeeds. Keep the session dirty and report
+  the exact phase when serialize or write fails.
+- [x] Tests: folded summary for create/change/delete/move/reorder (`UnsavedChangesTest`);
+  write failure keeps dirty (smoke18); save inside a git repo leaves HEAD and index unchanged (smoke6).
+- [x] Fix: the overlay writer re-checks the dirty flag under the model lock, so a save cannot be
+  followed by a resurrected overlay (smoke5).
 
 ## Slice 1 — flat create/update through EsmUtils (proves the seam)
 - [x] `create -t <Type> --ns <parent> [-n] [--set f=v]...` routes standalone/nested types to the matching EsmUtils creator (createEntity, createTransferObject, createAttribute, createOneWayRelation, createTwoWayRelation, createOperation, createAccess, createActor, enum member with getNextOrdinal).
@@ -102,7 +99,7 @@ CLI SHALL consume those APIs rather than owning an EMF transaction or compare im
 
 ## Slice 5e — typed read commands + fill + session (fill the command surface)
 - [x] `query`: keep for all models; `--json`; operate on the dirty state (DECISIONS [44], [48]).
-- [x] `status [--json]`: dirty state, intent, changes since last commit (EMF Compare), base-hash match.
+- [x] `status [--json]`: dirty state, intent, unsaved changes (EMF Compare vs. saved file), base-hash match.
 - [x] `fill <toFqn> [--pages view,form,table]`: wrap `addFeaturesToRepresentations`; create missing pages first; idempotent.
 - [x] `save` / `discard [--all] [--derived [--from <dir>]] [--force]`: dirty-state persistence.
 - [x] `graphql` mutations routed through the recipe runner; parity test with flat verbs; multi-mutation documents atomic (DECISIONS [48]).

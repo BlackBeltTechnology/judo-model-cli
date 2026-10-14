@@ -719,3 +719,15 @@ ChangeRecorder. Their atomicity and parity requirements remain, now implemented 
 | `hook <key> <identifier>` lines + `hook-map.json` `[43]` | `model`/`generate` event codes + short text; tool maps codes to keys `[45]` | "CLI stays standalone; I add hook keys in the tool" |
 | hand-written prose rule layer (~30 rules, doc-sourced) | **derived** layer from Designer+EVL+ecore+factories, merged/deduped `[42]` | 3 rules proven wrong + ~18 more found by audit; "EVL does not cover what the designer covers — collect both without duplicates" |
 | "entity relation never ASSOCIATION" + "two-way asymmetric AGGREGATION/ASSOCIATION, ≥1 end lower=0 (MUST)" | **layer decides the kind** — entity: ASSOCIATION\|COMPOSITION, TO: ASSOCIATION\|AGGREGATION; two-way = **entity layer only**; `lower=0` is a **critique/OPT** `[41]` | "isn't it AGGREGATION? what does the designer say?" → "only Entity layer has two-way relation! TO has aggregation only! Take designer as authoritative" |
+
+
+## [52] The CLI never runs git (supersedes the git parts of [51])
+
+**Decision.** `save` merges the unsaved in-memory state into the model file and prints the
+`EsmModelCompare` summary; it creates no commits. The CLI invokes no git command anywhere
+(`status` compares against the saved file, the merge driver is removed), needs no credentials,
+and leaves versioning to the user. "Commit" in [51] meant the EMF Compare merge of the dirty
+state into the model, not a git commit.
+
+**Kept from [51].** `EsmEditingSession` transactions, rollback, `--dry-run`, and `EsmModelCompare`
+for mutation results and unsaved-change summaries.

@@ -2,7 +2,6 @@
 
 > **Status: draft-evolving.** This proposal is a living document. The wizard
 > catalog (see `design.md`) grows as new authoring features are invented. It is
-> NOT ready to implement or archive. No branch, no commit yet.
 
 > **Scope (DECISIONS [46]):** CLI command format + EsmUtils delegation + field-report
 > fixes only. Agent guidance / JIT context injection is deferred to a separate pi package
@@ -82,9 +81,8 @@ for composite elements — it reflectively pokes fields and stops.
   is one named transaction with exact rollback; `--dry-run` executes and undoes the real step.
   The CLI does not own a raw `ChangeRecorder` implementation.
 - **EMF Compare through `EsmModelCompare`**: pre/post state differences produce the structured
-  mutation result and folded FQN summaries. Git commits are durable model versions; the CLI
-  merge driver performs a three-way model-state merge and reports REAL conflicts without
-  applying conflicting changes.
+  mutation result and folded FQN summaries, and to report on `save`/`status` what the unsaved
+  state changes in the model file. The CLI never runs git; versioning is the user's job (DECISIONS [52]).
 - **Result**: created/changed/removed FQNs with EClass (incl. auto-created children) and
   2-part `error`/`fix` lines on stderr with a non-zero exit. No guidance output.
 
@@ -99,7 +97,7 @@ for composite elements — it reflectively pokes fields and stops.
   into typed objects; the resolver stays.
 - A general-purpose rules/scripting engine. Wizards are fixed, curated pipelines.
 - Persisting or replaying EMF transactions, an Edapt/sidecar history, or invoking git from
-  `judo-meta-esm`. The CLI owns files and git; `judo-meta-esm` supplies `EsmEditingSession` and
+  the CLI or `judo-meta-esm`. The CLI owns the model files only; `judo-meta-esm` supplies `EsmEditingSession` and
   `EsmModelCompare`.
 
 ## REQUIRED: Deep EsmUtils Research (this proposal only scratches the surface)

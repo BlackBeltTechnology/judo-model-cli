@@ -157,7 +157,7 @@ The CLI SHALL use the editing session and `EsmModelCompare`, not a CLI-owned EMF
   derive `created` (including auto-created children), `changed` (feature, old → new), and
   `removed` entries with FQN and EClass from the EMF Compare differences;
 - dirty tracking, undo/redo and save boundaries SHALL use `EsmEditingSession`; `flush` follows
-  a successful durable save/commit.
+  a successful durable save.
 
 #### Scenario: A failing step rolls back everything
 
@@ -179,39 +179,35 @@ The CLI SHALL use the editing session and `EsmModelCompare`, not a CLI-owned EMF
 - **WHEN** a GraphQL document with three mutations fails on the third
 - **THEN** the first two are rolled back by the same `EsmEditingSession` step
 
-### Requirement: Git versions and merges model states through EsmModelCompare
+### Requirement: Save merges the unsaved state into the model file; the CLI never runs git
 
-Git SHALL be the durable version store for saved ESM model states. The CLI SHALL NOT persist or
-replay transaction journals and SHALL NOT create an Edapt sidecar history. For a save/commit,
-the CLI SHALL compare the previous committed model state with the working state using
-`EsmModelCompare.diff`; the commit message SHALL contain an intent section from the editing
-session comments and a change section from `EsmModelCompare.summarize`.
+`save` SHALL merge the unsaved in-memory state into the model file: it SHALL compare the saved
+file with the working state using `EsmModelCompare.diff`, print the folded
+`EsmModelCompare.summarize` lines, and write the file. The CLI SHALL NOT invoke git or any other
+version-control tool, SHALL NOT create commits, SHALL NOT need credentials, and SHALL NOT act as
+a git merge driver; versioning is the user's job. The CLI SHALL NOT persist or replay
+transaction journals and SHALL NOT create an Edapt sidecar history. `status` SHALL report the
+same comparison as unsaved changes.
 
-For a model merge, the CLI merge driver SHALL load the git merge-base, ours and theirs as three
-independent ESM resources and call `EsmModelCompare.merge(base, ours, theirs)`. It SHALL save
-ours only after validation when no REAL conflicts remain. REAL conflicts SHALL be reported and
-the conflicting mine values SHALL remain unchanged; transactions SHALL NOT be replayed.
-
-#### Scenario: Save creates a model-aware version
+#### Scenario: Save reports and writes the unsaved changes
 
 - **GIVEN** one or more successful unsaved mutation steps
-- **WHEN** the CLI saves and commits the model
-- **THEN** the git commit message contains the step intent comments followed by the folded
-  FQN-based EMF Compare summary
-- **AND** the editing session is flushed only after the model and commit succeed
+- **WHEN** the CLI runs `save`
+- **THEN** the model file is written and the output lists the folded FQN-based EMF Compare
+  summary of what changed against the previously saved file
+- **AND** the editing session is flushed only after the write succeeds
 
-#### Scenario: Independent worktrees merge by model state
+#### Scenario: Save inside a git work tree creates no commit
 
-- **GIVEN** base, ours and theirs loaded from git and matched by stable `xmi:id`
-- **WHEN** ours and theirs contain non-conflicting model changes
-- **THEN** `EsmModelCompare.merge` applies the changes from theirs to ours and the CLI validates
-  and saves the merged model
+- **GIVEN** the model file is inside a git work tree
+- **WHEN** the CLI runs `save`
+- **THEN** HEAD, the index and the commit count are unchanged; only the model file is modified
 
-#### Scenario: Real conflict is preserved
+#### Scenario: Status shows the unsaved changes
 
-- **WHEN** ours and theirs change the same model feature incompatibly
-- **THEN** the CLI reports the REAL conflict, does not apply the conflicting theirs change, and
-  exits non-zero without committing the merge
+- **WHEN** the CLI runs `status` with unsaved edits
+- **THEN** it lists the intent comments and the EMF Compare summary of the unsaved changes
+  against the saved file, and runs no git command
 
 ### Requirement: Reordering respects EMF append-only list semantics
 
@@ -801,10 +797,9 @@ placed SHALL NOT be duplicated.
 ### Requirement: Dirty-state session with save and discard
 
 Mutations SHALL apply to an in-memory model owned by `EsmEditingSession` and be tracked as
-dirty until persisted. `save` SHALL validate and write all pending mutations, create the durable
-git model version using the session comments plus `EsmModelCompare` summary, then flush the
-session and report the count. If writing or committing fails, the session SHALL remain dirty and
-the failing phase SHALL be reported. `discard` SHALL revert unsaved mutations (`--all` to reset,
+dirty until persisted. `save` SHALL write all pending mutations to the model file, report the
+`EsmModelCompare` summary, then flush the session. If serializing or writing fails, the session
+SHALL remain dirty and the failing phase SHALL be reported. The CLI never runs git. `discard` SHALL revert unsaved mutations (`--all` to reset,
 `--from` to reload derived models from a path, `--force` to skip confirmation). A read or
 mutation SHALL operate on the current in-memory (possibly dirty) state. No transaction journal
 or Edapt history SHALL be persisted.
@@ -813,9 +808,8 @@ or Edapt history SHALL be persisted.
 
 - **GIVEN** several create/update commands have run without saving
 - **WHEN** the agent runs `save`
-- **THEN** the model file is written, a git commit is created from the session intent comments
-  and EMF Compare change summary, the session is flushed, and the result reports the number of
-  changes
+- **THEN** the model file is written, the EMF Compare change summary is printed, the session is
+  flushed, and no git command is run
 
 #### Scenario: Discard reverts unsaved work
 
@@ -825,20 +819,22 @@ or Edapt history SHALL be persisted.
 
 ## REMOVED Requirements
 
-### Requirement: moveUp mutation
+### Requirement: MoveUp and MoveDown mutations
 
 **Reason**: Redundant *sugar* over the retained `move(fqn, { index })`. `moveUp` ≡
-`move(fqn, { index: currentIndex - 1 })`; clients compute the index. Removing it
-shrinks the mutation surface and deletes bounds-guard special-casing. The general
-`move` (essential for UI ordering) is NOT removed.
+`move(fqn, { index: currentIndex - 1 })` and `moveDown` ≡ `move(fqn, { index: currentIndex + 1 })`;
+clients compute the index. Removing them shrinks the mutation surface and deletes the bounds-guard
+special-casing. The general `move` (essential for UI ordering) is NOT removed.
 
-**Migration**: Replace `moveUp(fqn)` with `move(fqn, { before: <previousSiblingFqn> })`
-or `move(fqn, { index: <currentIndex - 1> })`.
+**Migration**: Replace `moveUp(fqn)` with `move(fqn, { before: <previousSiblingFqn> })` and
+`moveDown(fqn)` with `move(fqn, { after: <nextSiblingFqn> })`, or use `{ index: ... }`.
 
-### Requirement: moveDown mutation
+### Requirement: Move operations reuse metamodel-native EOperations when available
 
-**Reason**: Redundant *sugar* over the retained `move(fqn, { index })`. `moveDown` ≡
-`move(fqn, { index: currentIndex + 1 })`. The general `move` is NOT removed.
+**Reason**: `move` (flat and GraphQL) now delegates to `EsmUtils.move` (DECISIONS [50]), the
+same function the Designer uses, inside the `EsmEditingSession` step. The CLI no longer chains
+`moveUp()`/`moveDown()` EOperations through `eInvoke`, and `moveUp`/`moveDown` mutations are
+removed. Ordering semantics are owned by `EsmUtils`.
 
-**Migration**: Replace `moveDown(fqn)` with `move(fqn, { after: <nextSiblingFqn> })`
-or `move(fqn, { index: <currentIndex + 1> })`.
+**Migration**: None for callers: `move(fqn, { index | before | after })` is unchanged. A
+`MenuItem` is moved only within its current list; use `relocate` to move it into another group.

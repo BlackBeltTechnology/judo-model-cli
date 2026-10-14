@@ -15,7 +15,7 @@ judo-cli -m <model-path> validate [OPTIONS]
 `validate` checks the **in-memory model, including unsaved edits** — never only the file on
 disk. Without `--model` it runs three steps:
 
-| Step | What | Cost (rackinspect) | Skip with |
+| Step | What | Cost (2.8 MB model) | Skip with |
 |------|------|------|-----------|
 | ESM | ESM EVL constraints | seconds | — |
 | UI | esm2ui on the in-memory model, then UI EVL | ~5 min | `--skip esm2ui` |

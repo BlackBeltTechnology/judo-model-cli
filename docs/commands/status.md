@@ -13,14 +13,14 @@ judo-cli -m <model> status [--json]
 ## Output
 
 ```
-$ judo-cli -m model/rackinspect.model status
-model /work/rackinspect/model/rackinspect.model
+$ judo-cli -m model/demo.model status
+model /work/demo/model/demo.model
 state unsaved edits (overlay on disk)
 base match
 intent
-  create container=rackinspect::entities name=Pending
-changes since last commit
-  created EntityType rackinspect::entities::Pending (+2 contained)
+  create container=demo::entities name=Pending
+unsaved changes
+  created EntityType demo::entities::Pending (+2 contained)
 fix save   # or: discard --force
 ```
 
@@ -28,10 +28,10 @@ fix save   # or: discard --force
 |------|---------|
 | `state` | `clean`, or `unsaved edits`; the overlay is the `.<model>.dirty` file that survives a daemon restart |
 | `base` | `match` when the overlay was made on the current model file; `mismatch` means the file changed on disk — commands are then refused until `discard --force` |
-| `intent` | The commands that made the unsaved edits; they become the commit message's Intent section |
-| `changes since last commit` | EMF Compare summary against the last git commit of the model file |
+| `intent` | The commands that made the unsaved edits (kept across a daemon restart) |
+| `unsaved changes` | EMF Compare summary of the in-memory model against the saved model file (what `save` will write) |
 
-`--json` gives `{model, cli, dirty, overlay, base, git, intent[], changesSinceCommit[]}`.
+`--json` gives `{model, cli, dirty, overlay, base, intent[], unsavedChanges[]}`. Read-only; never runs git.
 
 ---
 

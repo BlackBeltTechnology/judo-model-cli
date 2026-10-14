@@ -816,10 +816,9 @@ judo-model-cli -m <model-path> relocate demo::Form::email --to demo::Form::conta
 
 # State management
 judo-model-cli -m <model-path> status
-judo-model-cli -m <model-path> save [-m <intent>]          # writes + git commit (Intent + EMF Compare Changes)
+judo-model-cli -m <model-path> save                        # merges unsaved edits into the file (EMF Compare summary; no git)
 judo-model-cli -m <model-path> discard [--force] [--all] [--derived [--from <dir>]]
 judo-model-cli -m <model-path> validate [--skip esm2ui,transform]   # in-memory: ESM EVL + esm2ui/UI EVL + transform dry-run
-judo-model-cli merge-driver %O %A %B                       # git merge driver, no daemon
 ```
 
 ### GraphQL Schema
@@ -999,7 +998,7 @@ Observation: Server starts in ~2-3 seconds
 Step 1: Create entity via mutation
 Step 2: Check server status
 Result: "Unsaved Changes: YES"
-        Dirty file created at: .rackinspect-esm.model.dirty
+        Dirty file created at: .demo-esm.model.dirty
 
 Observation: Dirty flag set immediately, dirty file written within 500ms
 ```

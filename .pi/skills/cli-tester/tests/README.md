@@ -45,7 +45,7 @@ Use `--help` on CLI commands to discover exact syntax.
 | 300-399 | Client-Server Communication | Connections, forwarding, timeouts, socket protocol |
 | 400-499 | Model Queries (GraphQL) | List models, count, filter, resolve, introspection, schema export |
 | 500-559 | Model Mutations | Create, update, delete (ESM) |
-| 560-589 | Model Authoring | EsmUtils cascades, atomic edits, --schema, feature placement, move/relocate, git save/merge |
+| 560-589 | Model Authoring | EsmUtils cascades, atomic edits, --schema, feature placement, move/relocate, save (no git) |
 | 600-699 | Dirty State | Tracking, save, discard, dirty files |
 | 700-749 | Persistence | Crash recovery, file persistence, auto-save |
 | 750-799 | Model Reload | Transform + reload workflow, discard --all --from, model invalidation |

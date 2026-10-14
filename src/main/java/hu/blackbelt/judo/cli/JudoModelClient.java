@@ -171,11 +171,10 @@ public class JudoModelClient implements Callable<Integer> {
     @Override
     public Integer call() {
         try {
-            // The git merge driver works on the three files git passes in; it needs no
-            // model session or daemon (DECISIONS [51]).
-            if (!remainingArgs.isEmpty() && "merge-driver".equals(remainingArgs.get(0))) {
-                return new CommandLine(new hu.blackbelt.judo.cli.commands.MergeDriverCommand())
-                    .execute(remainingArgs.subList(1, remainingArgs.size()).toArray(new String[0]));
+            // `mermaid from <file|->` converts saved JSON: no model, no daemon, client's stdin/cwd.
+            if (remainingArgs.size() >= 2 && "mermaid".equals(remainingArgs.get(0)) && "from".equals(remainingArgs.get(1))) {
+                return new CommandLine(new hu.blackbelt.judo.cli.commands.MermaidCommand.From())
+                    .execute(remainingArgs.subList(2, remainingArgs.size()).toArray(new String[0]));
             }
 
             // Discover model path if not specified

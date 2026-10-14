@@ -27,18 +27,18 @@ Each model type has its own FQN format based on its naming conventions:
 
 ### ESM FQNs
 - **Format**: `namespace::Element`
-- **Example**: `rackinspect::entities::User`
-- **Query**: `{ resolve(fqn: "rackinspect::entities::User") }`
+- **Example**: `demo::entities::User`
+- **Query**: `{ resolve(fqn: "demo::entities::User") }`
 
 ### PSM FQNs
 - **Format**: `namespace.Element`
-- **Example**: `rackinspect.services.UserService`
-- **Query**: `{ resolve(fqn: "rackinspect.services.UserService", model: "psm") }`
+- **Example**: `demo.services.UserService`
+- **Query**: `{ resolve(fqn: "demo.services.UserService", model: "psm") }`
 
 ### RDBMS FQNs
 - **Format**: `namespace.entities.Entity` (uses `name` attribute)
-- **Example**: `rackinspect.entities.User`
-- **Query**: `{ resolve(fqn: "rackinspect.entities.User", model: "rdbms") }`
+- **Example**: `demo.entities.User`
+- **Query**: `{ resolve(fqn: "demo.entities.User", model: "rdbms") }`
 
 ### UI FQNs
 - **Format**: `Actor/(esm/<id>)/Rule`
@@ -58,7 +58,7 @@ Verify default model is ESM
 
 ### Action
 ```bash
-graphql '{ resolve(fqn: "rackinspect::entities::User") { fqn type name } }'
+graphql '{ resolve(fqn: "demo::entities::User") { fqn type name } }'
 ```
 
 ### Expected
@@ -78,12 +78,12 @@ Verify PSM model resolution
 
 ### Action
 ```bash
-graphql '{ resolve(fqn: "rackinspect.entities.User", model: "psm") { fqn type name } }'
+graphql '{ resolve(fqn: "demo.entities.User", model: "psm") { fqn type name } }'
 ```
 
 ### Expected
 - Returns PSM EntityType
-- FQN format: `rackinspect.entities.User`
+- FQN format: `demo.entities.User`
 - Type: `EntityType`
 
 ---
@@ -99,7 +99,7 @@ Verify RDBMS model resolution
 
 ### Action
 ```bash
-graphql '{ resolve(fqn: "rackinspect.entities.User", model: "rdbms") { fqn type name attributes } }'
+graphql '{ resolve(fqn: "demo.entities.User", model: "rdbms") { fqn type name attributes } }'
 ```
 
 ### Expected
@@ -120,7 +120,7 @@ Verify ASM model resolution
 
 ### Action
 ```bash
-graphql '{ resolve(fqn: "rackinspect.entities.User", model: "asm") { fqn type name } }'
+graphql '{ resolve(fqn: "demo.entities.User", model: "asm") { fqn type name } }'
 ```
 
 ### Expected
@@ -173,8 +173,8 @@ graphql '{ rdbms { fqns } }'
 
 ### Expected
 - Returns array of RDBMS FQNs
-- Includes table names like `"rackinspect.entities.User"`
-- Includes field names like `"rackinspect.entities.User#_id"`
+- Includes table names like `"demo.entities.User"`
+- Includes field names like `"demo.entities.User#_id"`
 
 ---
 
@@ -191,7 +191,7 @@ graphql '{ psm { fqns(pattern: ".*User.*") } }'
 ### Expected
 - Returns filtered PSM FQNs
 - Only includes elements matching pattern
-- Format: `rackinspect.entities.User`, `rackinspect.services.UserService`
+- Format: `demo.entities.User`, `demo.services.UserService`
 
 ---
 
@@ -203,9 +203,9 @@ Verify querying multiple models simultaneously
 ### Action
 ```bash
 graphql '{
-  esm: resolve(fqn: "rackinspect::entities::User", model: "esm") { fqn type }
-  psm: resolve(fqn: "rackinspect.entities.User", model: "psm") { fqn type }
-  rdbms: resolve(fqn: "rackinspect.entities.User", model: "rdbms") { fqn type }
+  esm: resolve(fqn: "demo::entities::User", model: "esm") { fqn type }
+  psm: resolve(fqn: "demo.entities.User", model: "psm") { fqn type }
+  rdbms: resolve(fqn: "demo.entities.User", model: "rdbms") { fqn type }
 }'
 ```
 
@@ -223,7 +223,7 @@ Verify model-specific resolve field
 
 ### Action
 ```bash
-graphql '{ psm { resolve(fqn: "rackinspect.entities.User") { fqn type } } }'
+graphql '{ psm { resolve(fqn: "demo.entities.User") { fqn type } } }'
 ```
 
 ### Expected
@@ -239,7 +239,7 @@ Verify RDBMS fields can be resolved by FQN
 
 ### Action
 ```bash
-graphql '{ resolve(fqn: "rackinspect.entities.User#_id", model: "rdbms") { fqn type attributes } }'
+graphql '{ resolve(fqn: "demo.entities.User#_id", model: "rdbms") { fqn type attributes } }'
 ```
 
 ### Expected
@@ -301,7 +301,7 @@ Verify RDBMS tables can be found by SQL name
 Query by FQN (not SQL name)
 
 ### Expected
-- Use `fqn: "rackinspect.entities.User"`, NOT `"T_ENTITIES_USER"`
+- Use `fqn: "demo.entities.User"`, NOT `"T_ENTITIES_USER"`
 - SQL name is in attributes, not the FQN
 
 ---
@@ -388,7 +388,7 @@ Trace models (`*-asm2rdbms_*.model`) map between transformation layers but are n
 ### Action
 Inspect trace file directly:
 ```bash
-head -20 application/model/target/generated-resources/model/rackinspect-asm2rdbms_postgresql.model
+head -20 application/model/target/generated-resources/model/demo-asm2rdbms_postgresql.model
 ```
 
 ### Expected
@@ -459,11 +459,11 @@ This reduces startup time and memory usage.
 ### 2. Using SQL Names as FQNs
 
 **Problem**: `{ resolve(fqn: "T_ENTITIES_USER", model: "rdbms") }`
-**Solution**: Use logical name: `rackinspect.entities.User`
+**Solution**: Use logical name: `demo.entities.User`
 
 ### 3. Forgetting Model Parameter
 
-**Problem**: `{ resolve(fqn: "rackinspect.entities.User") }`
+**Problem**: `{ resolve(fqn: "demo.entities.User") }`
 **Solution**: Defaults to ESM, use `model: "rdbms"` for other models
 
 ### 4. Not Waiting for Lazy Load

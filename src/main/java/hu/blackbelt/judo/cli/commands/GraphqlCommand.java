@@ -152,8 +152,9 @@ public class GraphqlCommand implements Callable<Integer> {
                 operationName
             );
 
-            // Handle output based on --mermaid flag
-            if (server.isMermaid()) {
+            // Handle output based on --mermaid flag; a result with errors is never drawn
+            // (the errors are reported below with exit 2)
+            if (server.isMermaid() && MermaidFormatter.errors(result).isEmpty()) {
                 String mermaidOutput = MermaidFormatter.toMermaid(result);
                 if (server.isQuiet()) {
                     // Quiet mode: only Mermaid output (no JSON, no marker)

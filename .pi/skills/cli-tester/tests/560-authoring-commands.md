@@ -1,8 +1,8 @@
 # Model Authoring Tests (560-589)
 
 Tests for the authoring commands of `add-model-authoring-wizards`: EsmUtils cascades, one
-transaction per command, `--schema`, feature placement, move/relocate, git versions.
-Run against a **copy** of rackinspect (`/tmp/...`), never the real project. Use `discard --force`
+transaction per command, `--schema`, feature placement, move/relocate, save (no git).
+Run against a **copy** of a real application model (`/tmp/...`), never the original project. Use `discard --force`
 after each test unless the test saves.
 
 Every rejection has the same shape: `error ...`, then `valid ...` and/or `fix ...`, exit 2,
@@ -13,10 +13,10 @@ nothing written (check with `status`).
 ## Test 560: Entity Create Cascades Like the Designer
 
 ### Action
-`create -t EntityType --ns rackinspect::entities -n T560`
+`create -t EntityType --ns demo::entities -n T560`
 
 ### Expected
-- `created EntityType rackinspect::entities::T560 (+2 contained)` (self-Mapping folded)
+- `created EntityType demo::entities::T560 (+2 contained)` (self-Mapping folded)
 - `update T560 --schema` shows `createable boolean = false`
 
 ---
@@ -93,8 +93,8 @@ Create an EnumerationType and three members, the last with `--set ordinal=10`
 
 ### Action
 1. `create -t DataMember --schema`
-2. `create -t DataColumn --ns rackinspect::entities::Currency::Currency_Table --schema`
-3. `update rackinspect::entities::Currency::Currency_Table::code --schema`
+2. `create -t DataColumn --ns demo::entities::Currency::Currency_Table --schema`
+3. `update demo::entities::Currency::Currency_Table::code --schema`
 4. `update ... --schema --json`
 
 ### Expected
@@ -109,7 +109,7 @@ Create an EnumerationType and three members, the last with `--set ordinal=10`
 ## Test 568: Same Valid Set for --set
 
 ### Action
-`update rackinspect::entities::Currency::Currency_Table::code --set dataFeature=foo`
+`update demo::entities::Currency::Currency_Table::code --set dataFeature=foo`
 
 ### Expected
 - `error dataFeature: 'foo' is not a DataMember of Currency`
@@ -120,10 +120,10 @@ Create an EnumerationType and three members, the last with `--set ordinal=10`
 ## Test 569: Place Features
 
 ### Action
-1. `update rackinspect::entities::Currency::Currency_View_Edit --schema feature`
-2. `create -t Group --ns rackinspect::entities::Currency::Currency_View_Edit -n g569`
+1. `update demo::entities::Currency::Currency_View_Edit --schema feature`
+2. `create -t Group --ns demo::entities::Currency::Currency_View_Edit -n g569`
 3. `update ...::Currency_View_Edit::g569 --add feature --feature code,scale`
-4. `update rackinspect::entities::Currency::Currency_Table --add feature --feature code --as filter`
+4. `update demo::entities::Currency::Currency_Table --add feature --feature code --as filter`
 5. `update ...::Currency_Table --add feature --feature code --as bulkAction`
 6. `update ...::Currency_View_Edit --add feature --feature nope`
 
@@ -164,9 +164,9 @@ Run `fill <TO>` twice
 ## Test 572: Delete Is Reference-Aware
 
 ### Action
-1. `delete rackinspect::entities::City`
-2. `delete rackinspect::entities::City --dry-run --cascade`
-3. `delete rackinspect::entities --empty-pages --dry-run`
+1. `delete demo::entities::City`
+2. `delete demo::entities::City --dry-run --cascade`
+3. `delete demo::entities --empty-pages --dry-run`
 
 ### Expected
 1. `error ... is referenced by: ...`, `fix delete --cascade ...`, exit 2
@@ -178,7 +178,7 @@ Run `fill <TO>` twice
 ## Test 573: Split
 
 ### Action
-`split rackinspect::entities::User::User_View_Edit --layout VERTICAL --dry-run`, then `--layout DIAGONAL`
+`split demo::entities::User::User_View_Edit --layout VERTICAL --dry-run`, then `--layout DIAGONAL`
 
 ### Expected
 - `dry-run created Group ...::Bottom` / `...::Top (+N contained)`
@@ -196,29 +196,30 @@ One `graphql` document: create `X574`, move it, then update it with `_unset: ["n
 
 ---
 
-## Test 575: Save Commits With a Generated Message
+## Test 575: Save Writes the File and Never Runs Git
 
 ### Precondition
 Model copy inside a git repo (`git init`, commit the base)
 
 ### Action
-Create an element, `status`, then `save -m "t575"`
+Create an element, `status`, then `save`
 
 ### Expected
-- `status` lists intent and `changes since last commit`
-- `git log -1` subject `t575`; body has `Intent:` and `Changes:` sections
+- `status` lists intent and `unsaved changes`
+- `save` prints `saved <file>` and the change lines
+- `git log` still has one commit; `git diff --cached` is empty; `git status` shows the model file modified
 - `status` clean afterwards
 
 ---
 
-## Test 576: Failed Commit Keeps the Session Dirty
+## Test 576: Failed Write Keeps the Session Dirty
 
 ### Action
-Add a failing `.git/hooks/pre-commit`, create an element, `save`
+Create an element, `chmod a-w` the model directory, `save`; restore the permission, `save` again
 
 ### Expected
-- `error save failed in phase commit ...`, exit 4; `status` still dirty; overlay kept
-- Remove the hook, stop the server, `save` again: commit created with the original intent
+- First save: `error save failed in phase write: AccessDeniedException ...`, exit 3; `status` still dirty with the same unsaved changes
+- Second save: written; overlay removed; `server stop` (without `--force`) exits 0
 
 ---
 
@@ -230,16 +231,6 @@ Create an element, `server stop --force`, append a line to the model file, run a
 ### Expected
 - `error <model> changed on disk since the unsaved edits were made` + two `fix` lines, exit 2
 - `discard --force` works and loads the current file
-
----
-
-## Test 578: Merge Driver
-
-### Action
-`judo-cli merge-driver base.model ours.model theirs.model` with one non-conflicting and one conflicting change
-
-### Expected
-- Non-conflicting change merged into ours; `conflict ...` line; exit 1
 
 ---
 

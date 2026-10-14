@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import hu.blackbelt.judo.cli.JudoModelServer;
 import hu.blackbelt.judo.cli.mutation.EsmTransaction;
-import hu.blackbelt.judo.cli.mutation.ModelVersioning;
+import hu.blackbelt.judo.cli.mutation.ModelChanges;
 import hu.blackbelt.judo.cli.server.PersistenceThread;
 import hu.blackbelt.judo.cli.util.ManifestVersion;
 import java.io.PrintWriter;
@@ -20,13 +20,13 @@ import picocli.CommandLine.Option;
 import picocli.CommandLine.Spec;
 
 /**
- * Session state (tasks Slice 5e): unsaved edits, their intent, the model changes since the last
- * git commit, and whether the unsaved-edits overlay still matches the model file on disk.
- * Read-only.
+ * Session state (tasks Slice 5e): unsaved edits, their intent, the unsaved model changes
+ * (EMF Compare: saved file vs. in-memory), and whether the unsaved-edits overlay still matches
+ * the model file on disk. Read-only; never runs git.
  */
 @Command(
     name = "status",
-    description = "Show unsaved edits, changes since the last commit and overlay/base consistency",
+    description = "Show unsaved edits, unsaved changes and overlay/base consistency",
     mixinStandardHelpOptions = true
 )
 public class StatusCommand implements Callable<Integer> {
@@ -56,8 +56,7 @@ public class StatusCommand implements Callable<Integer> {
         List<String> changes;
         String changesError = null;
         try {
-            changes = ModelVersioning.inGitRepo(model)
-                ? ModelVersioning.changesSinceHead(model, server.getLoadedEsmModel().getResource()) : List.of();
+            changes = ModelChanges.sinceSaved(model, server.getLoadedEsmModel().getResource());
         } catch (Exception e) {
             changes = List.of();
             changesError = e.getMessage();
@@ -69,9 +68,8 @@ public class StatusCommand implements Callable<Integer> {
         s.put("dirty", dirty);
         s.put("overlay", Files.exists(PersistenceThread.computeDirtyFilePath(model)));
         s.put("base", stale == null ? "match" : "mismatch");
-        s.put("git", ModelVersioning.inGitRepo(model));
         s.put("intent", intent);
-        s.put("changesSinceCommit", changes);
+        s.put("unsavedChanges", changes);
         if (changesError != null) s.put("changesError", changesError);
 
         if (json) {
@@ -90,13 +88,9 @@ public class StatusCommand implements Callable<Integer> {
             out.println("intent");
             intent.forEach(i -> out.println("  " + i));
         }
-        if (Boolean.TRUE.equals(s.get("git"))) {
-            out.println("changes since last commit" + (changes.isEmpty() ? " none" : ""));
-            changes.forEach(c -> out.println("  " + c));
-        } else {
-            out.println("git not a git work tree (save writes the file only)");
-        }
-        if (changesError != null) out.println("warn cannot diff against git: " + changesError);
+        out.println("unsaved changes" + (changes.isEmpty() ? " none" : ""));
+        changes.forEach(c -> out.println("  " + c));
+        if (changesError != null) out.println("warn cannot compare with the saved file: " + changesError);
         if (dirty) out.println("fix save   # or: discard --force");
         return 0;
     }

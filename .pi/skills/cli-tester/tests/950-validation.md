@@ -393,7 +393,7 @@ Validation runs on the in-memory model, not the file on disk (field report 0002)
 UI EVL never reports "All constraints have been satisfied" as a failure (field report 0004)
 
 ### Action
-Run `validate --model ui` (esm2ui + UI EVL on the in-memory model; takes minutes on rackinspect)
+Run `validate --model ui` (esm2ui + UI EVL on the in-memory model; takes minutes on a large model)
 
 ### Expected
 - Each finding: `error ui <constraint> <element>: <message>` or `warn ...`

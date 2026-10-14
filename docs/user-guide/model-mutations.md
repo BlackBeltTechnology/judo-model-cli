@@ -16,7 +16,7 @@ built the way the JUDO Designer builds it.
 - **One transaction per command** (one per GraphQL document): if anything fails nothing is
   changed; `--dry-run` runs the change, reports it and undoes it.
 - **In memory until saved:** edits live in the daemon and in a `.dirty` overlay that survives a
-  restart. [`save`](../commands/save.md) writes the file and commits it to git.
+  restart. [`save`](../commands/save.md) writes them into the model file. The CLI never runs git.
 
 Every edit prints what happened:
 
@@ -126,13 +126,13 @@ judo-cli -m model.model delete Customer --cascade       # removes inbound refere
 ## 8. Session: status, save, discard
 
 ```bash
-judo-cli -m model.model status            # unsaved edits, intent, changes since last commit
-judo-cli -m model.model save -m "Customer domain"
+judo-cli -m model.model status            # unsaved edits, intent, unsaved changes
+judo-cli -m model.model save
 judo-cli -m model.model discard --force   # drop unsaved edits
 ```
 
-`save` commits with a generated message (Intent = your commands, Changes = EMF Compare
-summary). If the commit fails the session stays dirty; rerun `save`. If the model file
+`save` prints the EMF Compare summary of what it writes. Committing is up to you. If the
+write fails the session stays dirty; rerun `save`. If the model file
 changed on disk under your unsaved edits, commands are refused until you `discard --force`.
 
 ## 9. Validation
@@ -177,7 +177,7 @@ mutations too.
 | `error ... is referenced by: ...` | `delete --cascade`, or `--unset` the listed fields first |
 | `error name: computed on DataColumn ...` | Rename the bound member |
 | `error <file> changed on disk since the unsaved edits were made` | `discard --force` or restore the file |
-| `error save failed in phase commit` | File is written, session still dirty; fix git and rerun `save` |
+| `error save failed in phase write` | File unchanged, session still dirty; fix the file permissions and rerun `save` |
 
 ---
 

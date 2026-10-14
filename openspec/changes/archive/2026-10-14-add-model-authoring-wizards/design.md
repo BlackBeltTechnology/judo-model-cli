@@ -524,12 +524,12 @@ archived `2026-05-12-graphql-mutations-ordering` change.
 ## 7. Wiring without circular dependencies (DECISIONS [50], [51])
 
 Separation of concerns: `judo-meta-esm` = metamodel + reusable editing/state APIs;
-`judo-model-cli` = command parsing, mutation mapping, persistence and git integration;
+`judo-model-cli` = command parsing, mutation mapping, and persistence (no git);
 `judo-cli-api` = unchanged read connector.
 
 ```mermaid
 flowchart TB
-  CLI["<b>judo-model-cli</b><br/>parsers → MutationRequest → EsmMutator<br/>EsmEditingSession lifecycle · MutationResult · git"]
+  CLI["<b>judo-model-cli</b><br/>parsers → MutationRequest → EsmMutator<br/>EsmEditingSession lifecycle · MutationResult · save"]
   ESM["<b>judo-meta-esm</b><br/>metamodel + EsmUtils<br/>EsmEditingSession + EsmModelCompare"]
   PSM["judo-meta-psm"]
   ASM["judo-meta-asm"]
@@ -556,9 +556,9 @@ reverse application. EMF Transaction is reached through the ESM-owned `EsmEditin
 ### 7.2 State comparison and durable versions
 
 The CLI snapshots/loads model states and calls `EsmModelCompare`; it does not implement an EMF
-Compare matcher or merger. A pre-step/post-step diff drives `MutationResult`. A previous-commit /
-working-state diff drives the change section of the git commit message, while
-`EsmEditingSession.getComments()` supplies intent. Git commits are the durable model versions;
+Compare matcher or merger. A pre-step/post-step diff drives `MutationResult`. A saved-file /
+working-state diff drives the `save` and `status` summaries, while
+`EsmEditingSession.getComments()` supplies intent. The CLI never runs git (DECISIONS [52]);
 there is no Edapt history, transaction journal, sidecar history or transaction replay.
 
 For parallel worktrees, the CLI merge driver loads merge-base, ours and theirs independently,

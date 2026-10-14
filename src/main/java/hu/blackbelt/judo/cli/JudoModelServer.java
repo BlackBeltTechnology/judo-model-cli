@@ -103,6 +103,7 @@ import picocli.CommandLine.ScopeType;
         FillCommand.class,
         hu.blackbelt.judo.cli.commands.SplitCommand.class,
         hu.blackbelt.judo.cli.commands.StatusCommand.class,
+        hu.blackbelt.judo.cli.commands.MermaidCommand.class,
         SaveCommand.class,
         DiscardCommand.class,
         ValidateCommand.class,
@@ -164,8 +165,7 @@ public class JudoModelServer implements Callable<Integer> {
     @Option(
         names = { "--mermaid" },
         scope = ScopeType.INHERIT,
-        hidden = true,
-        description = "Output as Mermaid diagram syntax"
+        description = "query/graphql: also print the result as a Mermaid classDiagram (-q: only the diagram). Whole model: see 'mermaid model'"
     )
     boolean mermaid;
 
@@ -743,13 +743,13 @@ public class JudoModelServer implements Callable<Integer> {
      * Sets up the transformation tracer for cross-model tracing queries.
      */
     private void setupTracer() {
-        // Derive project name from ESM model filename (e.g., "rackinspect.model" -> "rackinspect")
+        // Derive project name from ESM model filename (e.g., "demo.model" -> "demo")
         String modelFileName = modelPath.getFileName().toString();
         String projectName = modelFileName.replace(".model", "");
 
         // Derived models are in application/model/target/generated-resources/model/
-        // ESM model is in ~/rackinspect/model/rackinspect.model
-        // Derived models are in ~/rackinspect/application/model/target/generated-resources/model/
+        // ESM model is in ~/demo/model/demo.model
+        // Derived models are in ~/demo/application/model/target/generated-resources/model/
         Path projectRoot = modelPath.getParent().getParent();
         if (projectRoot == null) {
             LOG.debug(
@@ -896,7 +896,7 @@ public class JudoModelServer implements Callable<Integer> {
             }
             esmTransaction = EsmTransaction.open(loadedEsmModel);
             esmTransaction.setFqn(o -> esmSchema.getFqn(o).orElseGet(() -> "id:" + o.eResource().getURIFragment(o)));
-            // Intent of edits recovered from an overlay goes into the next commit message.
+            // Intent of edits recovered from an overlay stays visible in `status`.
             if (path.getFileName().toString().endsWith(PersistenceThread.DIRTY_FILE_SUFFIX)) {
                 esmTransaction.recoverComments(PersistenceThread.readIntent(modelPath));
             }

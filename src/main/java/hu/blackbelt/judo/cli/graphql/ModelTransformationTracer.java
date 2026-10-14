@@ -524,17 +524,17 @@ public class ModelTransformationTracer {
      *
      * <h3>Example</h3>
      * <pre>{@code
-     * // Query: chain(fqn: "rackinspect.entities.Country", modelType: "rdbms")
+     * // Query: chain(fqn: "demo.entities.Country", modelType: "rdbms")
      * // Returns:
      * {
-     *   "targetFqn": "rackinspect.entities.Country",
+     *   "targetFqn": "demo.entities.Country",
      *   "targetModelType": "rdbms",
      *   "targetXmiId": "(asm/(psm/(esm/_8PafIHHSEe-ioL1NC0oO1A)/EntityType)/EntityClass)/Table",
      *   "hops": [
      *     { "modelType": "esm", "xmiId": "_8PafIHHSEe-ioL1NC0oO1A", "fqn": null, "rule": null },
      *     { "modelType": "psm", "xmiId": "(esm/_8PafIHHSEe-ioL1NC0oO1A)/EntityType", "fqn": null, "rule": "EntityType" },
      *     { "modelType": "asm", "xmiId": "(psm/...)/EntityClass", "fqn": null, "rule": "EntityClass" },
-     *     { "modelType": "rdbms", "xmiId": "(asm/...)/Table", "fqn": "rackinspect.entities.Country", "rule": "Table" }
+     *     { "modelType": "rdbms", "xmiId": "(asm/...)/Table", "fqn": "demo.entities.Country", "rule": "Table" }
      *   ]
      * }
      * }</pre>
@@ -654,13 +654,13 @@ public class ModelTransformationTracer {
      *
      * <h3>Examples</h3>
      * <pre>{@code
-     * // Query: forward(fqn: "rackinspect::entities::Country", sourceModel: "esm", targetModel: "rdbms")
+     * // Query: forward(fqn: "demo::entities::Country", sourceModel: "esm", targetModel: "rdbms")
      * // Returns all RDBMS elements (tables, fields, join tables) derived from ESM Country entity
      *
-     * // Query: forward(fqn: "rackinspect::entities::Country", sourceModel: "psm", targetModel: "rdbms")
+     * // Query: forward(fqn: "demo::entities::Country", sourceModel: "psm", targetModel: "rdbms")
      * // Returns all RDBMS elements derived from PSM Country entity
      *
-     * // Query: forward(fqn: "rackinspect.entities.Country", sourceModel: "asm", targetModel: "rdbms")
+     * // Query: forward(fqn: "demo.entities.Country", sourceModel: "asm", targetModel: "rdbms")
      * // Returns all RDBMS elements derived from ASM Country class
      * }</pre>
      *

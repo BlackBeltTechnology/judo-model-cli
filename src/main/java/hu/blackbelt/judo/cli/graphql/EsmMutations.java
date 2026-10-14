@@ -1694,7 +1694,7 @@ public class EsmMutations {
     }
 
     /**
-     * Builds a successful move/moveUp/moveDown result.
+     * Builds a successful move result.
      */
     private Map<String, Object> moveResult(
         EObject element,
@@ -2282,8 +2282,7 @@ public class EsmMutations {
      *       with {@link #ERR_SIBLING_NOT_FOUND_FMT}.
      * </ul>
      *
-     * <p>{@code self} is the element being moved (for {@code move} /
-     * {@code moveUp} / {@code moveDown}) and is excluded from the
+     * <p>{@code self} is the element being moved (for {@code move}) and is excluded from the
      * {@code before} / {@code after} lookup so users cannot place an element
      * relative to itself. For {@code create}, {@code self} is {@code null}.
      *
