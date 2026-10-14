@@ -93,8 +93,8 @@ JUDO Model CLI - query and modify JUDO models
   -m, --model-path=<modelPath>
                           Path to model file or directory (auto-discovers if
                             not specified)
-  -q, --quiet             Suppress log output (WARN only)
-  -v, --verbose           Enable verbose (DEBUG) logging
+  -q, --quiet             Only warnings and errors in the log (logs go to stderr)
+  -v, --verbose           DEBUG log lines from the CLI, libraries stay at INFO (logs go to stderr; may follow the command)
   -V, --version           Print version information and exit.
 ```
 

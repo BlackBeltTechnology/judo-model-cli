@@ -6,7 +6,7 @@ Edits: positional `<fqn>` (FQN | `id:<xmi:id>` | unique short name); hidden `-f/
 |---|---|
 | `CreateCommand.java` | `create -t <Type> --ns <parent> [-n] [--set f=v]...` → GraphQL create with variables. See change: add-model-authoring-wizards. |
 | `DeleteCommand.java` | `delete <fqn> [--cascade] [--dry-run]`; refuses when referenced, lists referrers + fix. See change: add-model-authoring-wizards. |
-| `DiscardCommand.java` | Drops unsaved edits; `--force` also recovers a stale overlay (`recoverFromStaleOverlay`). See change: add-model-authoring-wizards. |
+| `DiscardCommand.java` | Drops unsaved edits; `--force` also recovers a stale overlay (`recoverFromStaleOverlay`). `--derived`/`--all` reset derived loaders; `--from <dir>` honoured by both (client makes it absolute). See change: add-model-authoring-wizards. |
 | `FillCommand.java` | `fill <toFqn> [--pages view,form,table]` = addAllPages + addFeaturesToRepresentations; idempotent. See change: add-model-authoring-wizards. |
 | `FlatMutation.java` | Shared runner: GraphQL document + variables → created/changed/removed lines, `error`/`fix`/`valid`, `warn` validation lines; exit 0/2. See change: add-model-authoring-wizards. |
 | `GraphqlCommand.java` | Raw GraphQL; mutations are one atomic `EsmEditingSession` step per document. |

@@ -87,11 +87,13 @@ Exit codes: `0` success, `2` rejected (nothing written), `1` other failure.
 | `--dry-run` | Edit commands: run, report, undo |
 | `--schema [field]` | `create` / `update`: describe fields and valid values; changes nothing |
 | `--db` | Database provider (postgresql, hsqldb) |
-| `-q, --quiet` | Suppress log output |
-| `-v, --verbose` | Enable debug logging |
+| `-q, --quiet` | Only warnings and errors in the log (logs go to stderr) |
+| `-v, --verbose` | DEBUG log lines from the CLI, libraries stay at INFO (logs go to stderr; may follow the command) |
 | `-h, --help` | Show help (answered locally, never starts the daemon) |
 | `-V, --version` | Show version (from the jar manifest) |
 | `--idle-timeout` | Server idle timeout in minutes (0 = disabled, default: 15) |
+
+**Streams.** stdout carries only the result (JSON, Mermaid, `created`/`error`/`fix` lines). Log lines (`[INFO] …`, `[DEBUG] …`) go to stderr, so `judo-cli -v query … | jq` works. `-v` and `-q` together exit 2. Each request gets its own level: one `-v` call does not change another call's output.
 
 ## Quick Examples
 

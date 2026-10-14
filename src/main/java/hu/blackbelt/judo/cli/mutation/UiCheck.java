@@ -36,7 +36,8 @@ import org.slf4j.LoggerFactory;
  */
 public final class UiCheck {
 
-    private static final Logger LOG = LoggerFactory.getLogger(UiCheck.class);
+    /** Engine log (esm2ui/EVL), named outside hu.blackbelt.judo.cli so -v leaves it at INFO. */
+    private static final Logger LOG = LoggerFactory.getLogger("judo.engine.esm2ui");
 
     /** One finding: stage (esm2ui | ui), severity (error | warning), constraint, element, message. */
     public record Finding(String stage, String severity, String constraint, String element, String message) {

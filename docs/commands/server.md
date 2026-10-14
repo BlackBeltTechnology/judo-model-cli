@@ -29,7 +29,7 @@ Show information about the running server.
 
 | Option | Description |
 |--------|-------------|
-| `-v, --verbose` | Enable verbose (DEBUG) logging |
+| `-v, --verbose` | DEBUG log lines from the CLI, libraries stay at INFO (logs go to stderr; may follow the command) |
 | `-h, --help` | Show help message |
 
 ### Examples
@@ -115,7 +115,7 @@ Stop the running server.
 | Option | Description |
 |--------|-------------|
 | `-f, --force` | Stop even with unsaved changes (discards changes) |
-| `-v, --verbose` | Enable verbose (DEBUG) logging |
+| `-v, --verbose` | DEBUG log lines from the CLI, libraries stay at INFO (logs go to stderr; may follow the command) |
 | `-h, --help` | Show help message |
 
 ### Examples

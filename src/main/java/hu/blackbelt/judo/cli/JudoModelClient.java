@@ -1,6 +1,7 @@
 package hu.blackbelt.judo.cli;
 
 import ch.qos.logback.classic.Level;
+import hu.blackbelt.judo.cli.util.RequestLogging;
 import hu.blackbelt.judo.cli.commands.*;
 import hu.blackbelt.judo.cli.server.ServerManager;
 import hu.blackbelt.judo.cli.util.SessionMetadata;
@@ -93,13 +94,13 @@ public class JudoModelClient implements Callable<Integer> {
 
     @Option(
         names = { "-v", "--verbose" },
-        description = "Enable verbose (DEBUG) logging"
+        description = "DEBUG log lines from the CLI (libraries stay at INFO); logs go to stderr"
     )
     private boolean verbose;
 
     @Option(
         names = { "-q", "--quiet" },
-        description = "Suppress log output (WARN only)"
+        description = "Only warnings and errors in the log (logs go to stderr)"
     )
     private boolean quiet;
 
@@ -157,11 +158,17 @@ public class JudoModelClient implements Callable<Integer> {
         cmd.setStopAtUnmatched(true);
         // Configure logging before any command runs
         cmd.setExecutionStrategy(parseResult -> {
-            (
-                (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(
-                    org.slf4j.Logger.ROOT_LOGGER_NAME
-                )
-            ).setLevel(client.getLogLevel());
+            // -v/-q may follow the command (the server declares them ScopeType.INHERIT); parsing
+            // stops at the command name, so pick them up here. They are re-prepended on forward.
+            client.verbose |= RequestLogging.verbose(client.remainingArgs);
+            client.quiet |= RequestLogging.quiet(client.remainingArgs);
+            client.remainingArgs.removeAll(List.of("-v", "--verbose", "-q", "--quiet"));
+            if (client.verbose && client.quiet) {
+                System.err.println("error " + RequestLogging.conflict(List.of("-v", "-q")));
+                System.err.println("fix drop -q to see debug lines, or drop -v to keep only warnings");
+                return 2;
+            }
+            RequestLogging.applyProcessLevel(client.getLogLevel());
             return new CommandLine.RunLast().execute(parseResult);
         });
         int exitCode = cmd.execute(args);
@@ -218,7 +225,7 @@ public class JudoModelClient implements Callable<Integer> {
             if (quiet) {
                 argsToForward.add("-q");
             }
-            argsToForward.addAll(remainingArgs);
+            argsToForward.addAll(absoluteDirArgs(remainingArgs));
 
             // Try to connect to server with retry
             // (handles race condition when server is shutting down)
@@ -539,6 +546,8 @@ public class JudoModelClient implements Callable<Integer> {
                 }
                 if (line.startsWith("EXIT:")) {
                     exitCode = Integer.parseInt(line.substring(5).trim());
+                } else if (line.startsWith(RequestLogging.PREFIX)) {
+                    System.err.println(line.substring(RequestLogging.PREFIX.length()));
                 } else {
                     System.out.println(line);
                 }
@@ -553,6 +562,23 @@ public class JudoModelClient implements Callable<Integer> {
             LOG.error("Error communicating with server: {}", e.getMessage());
             return 1;
         }
+    }
+
+    /**
+     * The daemon resolves relative paths against its own working directory, not the caller's:
+     * make directory arguments ({@code --from <dir>}) absolute before forwarding.
+     */
+    static List<String> absoluteDirArgs(List<String> args) {
+        List<String> out = new ArrayList<>(args);
+        for (int i = 0; i < out.size(); i++) {
+            String a = out.get(i);
+            if (a.equals("--from") && i + 1 < out.size()) {
+                out.set(i + 1, Path.of(out.get(i + 1)).toAbsolutePath().normalize().toString());
+            } else if (a.startsWith("--from=")) {
+                out.set(i, "--from=" + Path.of(a.substring(7)).toAbsolutePath().normalize());
+            }
+        }
+        return out;
     }
 
     /**

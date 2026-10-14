@@ -21,11 +21,11 @@ With the `--derived` flag, it reloads only derived models (PSM, ASM, RDBMS, UI) 
 | Option | Description |
 |--------|-------------|
 | `-f, --force` | Skip confirmation prompt |
-| `-d, --derived` | Reset derived models to official Maven build output (`generated-resources/model/`) |
-| `--from <dir>` | With `--derived`: reload derived models from this directory instead (e.g. `transform` output) |
+| `-d, --derived` | Reset derived models: `generated-resources/model/` (Maven build), then `cli-generated/` (`transform` output) |
+| `--from <dir>` | With `--derived` or `--all`: look in this directory first (relative to your working directory) |
 | `-a, --all` | Drop unsaved ESM edits **and** reset derived models (needs `--force`) |
-| `-q, --quiet` | Suppress log output (for piping) |
-| `-v, --verbose` | Enable debug logging |
+| `-q, --quiet` | Only warnings and errors in the log (logs go to stderr) |
+| `-v, --verbose` | DEBUG log lines from the CLI, libraries stay at INFO (logs go to stderr; may follow the command) |
 | `-h, --help` | Show help message |
 
 ## Examples
@@ -64,7 +64,7 @@ fix restore the model file the edits were made on, then save (save-and-rebase)
 
 ### Reset Derived Models to Official Build
 
-Reset derived models to the official Maven build output (`generated-resources/model/`), while **preserving ESM state**:
+Reset derived models (first `generated-resources/model/`, then `cli-generated/`), while **preserving ESM state**:
 
 ```bash
 judo-cli -m model.model discard --derived --force

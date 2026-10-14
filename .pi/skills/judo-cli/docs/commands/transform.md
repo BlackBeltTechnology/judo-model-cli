@@ -28,8 +28,8 @@ Transforms are expensive (minutes on large models); edit commands never run them
 | `--skip <STEPS>` | Skip transformation step(s), comma-separated or multiple flags |
 | `--sequential` | Run transformations sequentially (default: parallel) |
 | `--validate` | Validate models after transformation |
-| `-q, --quiet` | Suppress log output (for piping) |
-| `-v, --verbose` | Enable debug logging |
+| `-q, --quiet` | Only warnings and errors in the log (logs go to stderr) |
+| `-v, --verbose` | DEBUG log lines from the CLI, libraries stay at INFO (logs go to stderr; may follow the command) |
 | `-h, --help` | Show help message |
 
 ## Skip Flags

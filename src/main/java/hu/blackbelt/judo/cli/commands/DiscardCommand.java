@@ -30,7 +30,7 @@ public class DiscardCommand implements Callable<Integer> {
 
     @Option(
         names = { "-d", "--derived" },
-        description = "Reset derived models to official Maven build output (generated-resources/model/)"
+        description = "Reset derived models: Maven build output (generated-resources/model/), then transform output (cli-generated/); --from <dir> takes that directory first"
     )
     private boolean derived;
 
@@ -38,7 +38,7 @@ public class DiscardCommand implements Callable<Integer> {
         description = "With --derived: reload derived models from this directory (e.g. transform output)")
     private java.nio.file.Path from;
 
-    @Option(names = { "-a", "--all" }, description = "Discard unsaved ESM edits AND reset derived models")
+    @Option(names = { "-a", "--all" }, description = "Discard unsaved ESM edits AND reset derived models (accepts --from)")
     private boolean all;
 
     @Override
@@ -71,8 +71,8 @@ public class DiscardCommand implements Callable<Integer> {
             return 1;
         }
 
-        if (from != null && !derived) {
-            LOG.error("--from requires --derived flag");
+        if (from != null && !derived && !all) {
+            LOG.error("--from requires --derived (or --all)");
             return 1;
         }
         if (all) {
@@ -86,8 +86,13 @@ public class DiscardCommand implements Callable<Integer> {
                 persistence.clearDirty();
                 persistence.deleteDirtyFile();
                 if (server.getEsmTransaction() != null) server.getEsmTransaction().flush();
-                server.reloadOfficialDerivedModels();
-                LOG.info("Unsaved edits discarded and derived models reset; model reloaded from: {}", server.getModelPath());
+                if (from != null) {
+                    server.loadExperimentalDerivedModels(from);
+                } else {
+                    server.reloadOfficialDerivedModels();
+                }
+                LOG.info("Unsaved edits discarded and derived models reset{}; model reloaded from: {}",
+                    from != null ? " to " + from : "", server.getModelPath());
                 return 0;
             } catch (Exception e) {
                 LOG.error("Failed to discard: {}", e.getMessage());
@@ -101,7 +106,7 @@ public class DiscardCommand implements Callable<Integer> {
         if (derived) {
             if (!force) {
                 LOG.warn(
-                    "This will reset derived models to official Maven build output. Use --force to confirm."
+                    "This will reset derived models. Use --force to confirm."
                 );
                 return 1;
             }
@@ -113,7 +118,7 @@ public class DiscardCommand implements Callable<Integer> {
                     LOG.info("Derived models reloaded from: {}", from);
                 } else {
                     server.reloadOfficialDerivedModels();
-                    LOG.info("Derived models reset to official Maven build output.");
+                    LOG.info("Derived models reset.");
                 }
                 // NOTE: Do NOT clear dirty state - ESM state is preserved
                 return 0;

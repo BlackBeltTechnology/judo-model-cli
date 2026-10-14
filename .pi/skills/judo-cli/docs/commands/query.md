@@ -29,8 +29,8 @@ The `query` command provides a simplified syntax for common model queries. It's 
 | `-w, --where <FILTERS>` | Filter conditions as key=value pairs (e.g., name=Address,createable=true) |
 | `-l, --limit <N>` | Maximum number of results to return |
 | `-o, --offset <N>` | Number of results to skip (for pagination) |
-| `-q, --quiet` | Suppress log output (for piping) |
-| `-v, --verbose` | Enable verbose (DEBUG) logging |
+| `-q, --quiet` | Only warnings and errors in the log (logs go to stderr) |
+| `-v, --verbose` | DEBUG log lines from the CLI, libraries stay at INFO (logs go to stderr; may follow the command) |
 | `-V, --version` | Print version information and exit |
 | `-h, --help` | Show help message |
 

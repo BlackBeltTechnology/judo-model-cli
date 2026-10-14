@@ -34,8 +34,8 @@ never run the expensive steps — they run only the quick ESM EVL and print its 
 | `-a, --all` | Validate all loaded models (plus the transform dry-run) |
 | `--skip <steps>` | `esm2ui`, `transform` |
 | `--strict` | Deprecated: any error already gives a non-zero exit |
-| `-q, --quiet` | Suppress log output (for piping) |
-| `-v, --verbose` | Enable debug logging |
+| `-q, --quiet` | Only warnings and errors in the log (logs go to stderr) |
+| `-v, --verbose` | DEBUG log lines from the CLI, libraries stay at INFO (logs go to stderr; may follow the command) |
 | `-h, --help` | Show help message |
 
 ## Examples

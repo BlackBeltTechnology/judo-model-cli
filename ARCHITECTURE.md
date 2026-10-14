@@ -283,17 +283,22 @@ ESM is loaded immediately on server startup:
 
 ### Derived Model On-Demand Loading
 
-PSM, ASM, RDBMS, and UI models are loaded on-demand when first queried:
+PSM, ASM, RDBMS, and UI models are loaded on demand (first query or trace that needs them), each
+from the first directory with a matching file (`JudoModelServer.registerDerivedLoader`):
 
 ```
-Model     Source Directory                                    Suffix
-────────────────────────────────────────────────────────────────────────
-PSM       application/model/target/generated-resources/model  -psm.model
-ASM       application/model/target/generated-resources/model  -asm.model
-RDBMS     application/model/target/generated-resources/model  -rdbms_{db}.model
-UI        application/frontend-react/model                    -ui.model
-          (fallback: generated-resources/model)
+Order  Directory                                           Set by
+────────────────────────────────────────────────────────────────────────────
+1      customDerivedModelPath                              transform --load, discard --derived/--all --from
+2      application/model/target/generated-resources/model  Maven build
+3      application/model/target/cli-generated              transform
+UI     application/frontend-react/model first, then 1-3
+Suffix -psm.model  -asm.model  -rdbms_{db}.model  -ui.model
 ```
+
+`derivedModelProblem(type)` explains a missing model (load error, or the directories searched);
+trace errors use it. The `trace` field is always in the schema; the tracer calls
+`ModelSchemaRegistry.ensureLoaded` for every model a trace touches.
 
 ### On-Demand Loading Flow
 
