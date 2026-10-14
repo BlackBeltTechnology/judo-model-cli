@@ -93,7 +93,7 @@ Exit codes: `0` success, `2` rejected (nothing written), `1` other failure.
 | `-V, --version` | Show version (from the jar manifest) |
 | `--idle-timeout` | Server idle timeout in minutes (0 = disabled, default: 15) |
 
-**Streams.** stdout carries only the result (JSON, Mermaid, `created`/`error`/`fix` lines). Log lines (`[INFO] …`, `[DEBUG] …`) go to stderr, so `judo-cli -v query … | jq` works. `-v` and `-q` together exit 2. Each request gets its own level: one `-v` call does not change another call's output.
+**Streams.** stdout carries the result of every command: JSON, Mermaid, `created`/`changed`/`error`/`valid`/`fix`/`warn` lines, `validate` findings and `passed`/`failed` lines, `transform` `wrote` lines, `discard` and `server` status. Progress and log lines (`[INFO] …`, `[DEBUG] …`) go to stderr, so `judo-cli -v query … | jq` works and `-q` silences progress without hiding results. `-v` and `-q` together exit 2. Each request gets its own level: one `-v` call does not change another call's output.
 
 ## Quick Examples
 

@@ -22,7 +22,7 @@ Document current behavior: `discard --force` only reloads ESM, not derived model
 ### Expected
 - PSM remains "loaded" (NOT invalidated)
 - Only ESM would be reloaded if dirty
-- Output: "No unsaved changes to discard" if ESM is clean
+- Output (stdout): `discarded nothing: no unsaved changes` if ESM is clean
 
 ### Cleanup
 None needed

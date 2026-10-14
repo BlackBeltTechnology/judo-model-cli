@@ -18,4 +18,13 @@ class ClientArgsTest {
             JudoModelClient.absoluteDirArgs(List.of("discard", "--from=out/gen")));
         assertEquals(List.of("query", "esm", "X"), JudoModelClient.absoluteDirArgs(List.of("query", "esm", "X")));
     }
+
+    @Test
+    void transformOutputDirsBecomeAbsoluteButOtherCommandsKeepDashO() {
+        String abs = Path.of("out/gen").toAbsolutePath().normalize().toString();
+        assertEquals(List.of("transform", "-o", abs, "--model-dir=" + abs),
+            JudoModelClient.absoluteDirArgs(List.of("transform", "-o", "out/gen", "--model-dir=out/gen")));
+        assertEquals(List.of("query", "esm", "X", "-o", "5"),
+            JudoModelClient.absoluteDirArgs(List.of("query", "esm", "X", "-o", "5")));
+    }
 }

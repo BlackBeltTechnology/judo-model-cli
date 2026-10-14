@@ -150,21 +150,19 @@ public class TransformCommand implements Callable<Integer> {
 
     @Override
     public Integer call() {
+        java.io.PrintWriter out = spec.commandLine().getOut();
         try {
             // Get server instance and model path
             JudoModelServer server = JudoModelServer.getInstance();
             if (server == null) {
-                LOG.error(
-                    "Server not initialized. Please ensure the server is running."
-                );
+                out.println("error server not initialized");
                 return 1;
             }
 
             Path modelPath = server.getModelPath();
             if (modelPath == null || !modelPath.toFile().exists()) {
-                LOG.error(
-                    "No model path specified. Use -m/--model-path to specify the ESM model."
-                );
+                out.println("error model file not found: " + modelPath);
+                out.println("fix judo-cli -m <path/to/app.model> transform");
                 return 1;
             }
 
@@ -202,7 +200,7 @@ public class TransformCommand implements Callable<Integer> {
             try {
                 workflow = runPipeline(live, modelPath, dbProvider, skipped, validate, sequential);
             } catch (PipelineFailure f) {
-                LOG.error("error {}", f.getMessage());
+                out.println("error " + f.getMessage());
                 LOG.debug("Stack trace:", f.getCause());
                 return 1;
             }
@@ -218,31 +216,26 @@ public class TransformCommand implements Callable<Integer> {
 
             // esm2ui (+ UI EVL with --validate) on the same in-memory state.
             if (!skipped.contains("esm2ui")) {
-                int uiErrors = runEsm2Ui(live, dest);
+                int uiErrors = runEsm2Ui(live, dest, out);
                 if (uiErrors > 0) {
                     return 1;
                 }
             }
 
-            LOG.info(
-                "Transformation completed successfully in {} ms",
-                duration
-            );
-            LOG.info("Generated models saved to: {}", dest.getAbsolutePath());
-
-            // Print summary of generated files
-            printGeneratedFiles(dest);
+            // Result (stdout): the files written, then the summary
+            printGeneratedFiles(dest, out);
+            out.println("transformed " + modelPath + " -> " + dest.getAbsolutePath() + " in " + duration + " ms");
 
             // Load transformed models into memory if --load flag is set
             if (load) {
                 LOG.info("Loading transformed models into memory...");
                 server.loadExperimentalDerivedModels(dest.toPath());
-                LOG.info("Derived models loaded from: {}", dest.getAbsolutePath());
+                out.println("loaded derived models from " + dest.getAbsolutePath());
             }
 
             return 0;
         } catch (Exception e) {
-            LOG.error("Transformation error: {}", e.getMessage());
+            out.println("error transform: " + e.getMessage());
             LOG.debug("Stack trace:", e);
             return 1;
         }
@@ -326,13 +319,13 @@ public class TransformCommand implements Callable<Integer> {
     }
 
     /** Runs esm2ui, saves {@code <name>-ui.model}, validates with --validate; returns the error count. */
-    private int runEsm2Ui(EsmModel live, File dest) {
+    private int runEsm2Ui(EsmModel live, File dest, java.io.PrintWriter out) {
         String name = live.getName();
         UiModel ui;
         try {
             ui = UiCheck.transform(live.getResource(), name);
         } catch (Exception e) {
-            LOG.error("error esm2ui transformation: {}", UiCheck.describe(e));
+            out.println("error esm2ui transformation: " + UiCheck.describe(e));
             return 1;
         }
         try {
@@ -340,7 +333,7 @@ public class TransformCommand implements Callable<Integer> {
                 .file(new File(dest, name + "-ui.model"))
                 .validateModel(false));
         } catch (Exception e) {
-            LOG.error("error esm2ui save: {}", UiCheck.describe(e));
+            out.println("error esm2ui save: " + UiCheck.describe(e));
             return 1;
         }
         if (!validate) {
@@ -350,10 +343,8 @@ public class TransformCommand implements Callable<Integer> {
         for (UiCheck.Finding f : UiCheck.validateUi(ui)) {
             if ("error".equals(f.severity())) {
                 errors++;
-                LOG.error("  {}", f.line());
-            } else {
-                LOG.warn("  {}", f.line());
             }
+            out.println(f.line());
         }
         return errors;
     }
@@ -384,21 +375,17 @@ public class TransformCommand implements Callable<Integer> {
     /**
      * Prints a summary of generated files.
      */
-    private void printGeneratedFiles(File dir) {
+    private void printGeneratedFiles(File dir, java.io.PrintWriter out) {
         File[] files = dir.listFiles(
             (d, name) ->
                 name.endsWith(".model") ||
                 name.endsWith(".xml") ||
                 name.endsWith(".jar")
         );
-        if (files != null && files.length > 0) {
-            LOG.info("Generated files:");
+        if (files != null) {
+            java.util.Arrays.sort(files);
             for (File file : files) {
-                LOG.info(
-                    "  - {} ({} KB)",
-                    file.getName(),
-                    file.length() / 1024
-                );
+                out.println("wrote " + file.getAbsolutePath() + " (" + file.length() / 1024 + " KB)");
             }
         }
     }

@@ -55,19 +55,16 @@ Transforms are expensive (minutes on large models); edit commands never run them
 judo-cli -m model.model transform
 ```
 
-Output:
+Output (stdout; pipeline progress goes to stderr, `-q` hides it):
 ```
-Running transformation pipeline...
-  ESM -> PSM: done (1.2s)
-  PSM -> ASM: done (0.8s)
-  PSM -> Measure: done (0.3s)
-  ASM -> RDBMS: done (1.5s)
-  ASM -> Expression: done (0.4s)
-  ...
+wrote /home/user/myproject/application/model/target/cli-generated/myproject-asm.model (26276 KB)
+wrote /home/user/myproject/application/model/target/cli-generated/myproject-esm2psm.model (1781 KB)
+...
+transformed /home/user/myproject/model/myproject.model -> /home/user/myproject/application/model/target/cli-generated in 41870 ms
+```
 
-Transformation complete in 8.3s
-Output: ~/myproject/application/model/target/cli-generated/
-```
+A failure prints `error transform <stage>: <message>` and exits 1. Relative `-o`/`--output-dir`/
+`--model-dir` paths are relative to your working directory.
 
 ### Skip Single Step
 

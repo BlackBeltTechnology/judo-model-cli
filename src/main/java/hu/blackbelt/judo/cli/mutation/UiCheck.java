@@ -41,8 +41,9 @@ public final class UiCheck {
 
     /** One finding: stage (esm2ui | ui), severity (error | warning), constraint, element, message. */
     public record Finding(String stage, String severity, String constraint, String element, String message) {
+        /** Output line: {@code error|warn <stage> <constraint> <element>: <message>}. */
         public String line() {
-            return severity + " " + stage + " " + constraint + " " + element + ": " + message;
+            return ("error".equals(severity) ? "error" : "warn") + " " + stage + " " + constraint + " " + element + ": " + message;
         }
     }
 

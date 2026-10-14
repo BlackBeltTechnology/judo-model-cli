@@ -142,6 +142,27 @@ class RequestLoggingTest {
     }
 
     @Test
+    void untaggedWorkerLinesFollowTheRequestLevel() throws Exception {
+        StringWriter out = new StringWriter();
+        ch.qos.logback.classic.Logger root =
+            (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
+        Level before = root.getLevel();
+        root.setLevel(Level.INFO); // daemon started without -q
+        try (RequestLogging r = RequestLogging.open(new PrintWriter(out, true), Level.WARN)) {
+            Thread worker = new Thread(() -> {
+                LIB.info("worker-info");
+                LIB.warn("worker-warn");
+            }, "pool-9-thread-2");
+            worker.start();
+            worker.join();
+        } finally {
+            root.setLevel(before);
+        }
+        assertFalse(out.toString().contains("worker-info"), "-q must hide untagged INFO: " + out);
+        assertTrue(out.toString().contains("worker-warn"));
+    }
+
+    @Test
     void closeDetachesAndClearsMdc() {
         StringWriter out = new StringWriter();
         RequestLogging r = RequestLogging.open(new PrintWriter(out, true), Level.INFO);

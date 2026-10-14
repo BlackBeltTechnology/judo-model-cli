@@ -46,15 +46,21 @@ never run the expensive steps — they run only the quick ESM EVL and print its 
 judo-cli -m model.model validate
 ```
 
-Output:
+Output (stdout; progress such as `Validating ESM model...` goes to stderr):
 ```
-Validating ESM model...
+passed esm
+warn ui TabularReferenceFieldDefault demo::...::Person_Table::address: ...
+passed ui (1 warning(s))
+passed transform
+```
 
-Errors: 0
-Warnings: 2
-
-WARNING: demo::entities::Person - Entity should have description
-WARNING: demo::entities::Address - No primary key defined
+On a failure each finding is an `error <stage> ...` line, the last line is the summary and the
+exit code is 1:
+```
+error esm Mapping.target is required on demo::services::PersonView
+passed ui
+passed transform
+failed 1 error(s): esm
 ```
 
 ### Validate Specific Model
@@ -78,20 +84,16 @@ judo-cli -m model.model validate --all
 
 Output:
 ```
-Validating ESM...
-  Errors: 0, Warnings: 2
-
-Validating PSM...
-  Errors: 0, Warnings: 0
-
-Validating ASM...
-  Errors: 0, Warnings: 0
-
-Validating RDBMS...
-  Errors: 0, Warnings: 1
-
-Total: 0 errors, 3 warnings
+passed asm
+passed esm
+passed psm
+passed rdbms
+passed ui
+passed transform
 ```
+
+A model that is not available prints `warn <model> skipped: <where it was looked for>`; an unknown
+`--model` name prints `error unknown model '<name>'` and the `valid` names.
 
 ### Quick check while editing
 

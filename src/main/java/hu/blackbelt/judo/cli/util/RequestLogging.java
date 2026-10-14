@@ -92,7 +92,7 @@ public final class RequestLogging implements AutoCloseable {
         String id = UUID.randomUUID().toString();
         LEVELS.put(id, level);
         MDC.put(MDC_KEY, id);
-        RequestAppender appender = new RequestAppender(id, out);
+        RequestAppender appender = new RequestAppender(id, level, out);
         appender.setContext(context);
         appender.setName("request-" + id);
         appender.start();
@@ -107,6 +107,12 @@ public final class RequestLogging implements AutoCloseable {
         appender.stop();
         LEVELS.remove(id);
         MDC.remove(MDC_KEY);
+    }
+
+    /** CLI loggers get the requested level; libraries never go below INFO. */
+    private static Level threshold(Level requested, String loggerName) {
+        return loggerName.startsWith(CLI_LOGGERS) || requested.isGreaterOrEqual(Level.INFO)
+            ? requested : Level.INFO;
     }
 
     private static synchronized void install(LoggerContext context) {
@@ -130,19 +136,19 @@ public final class RequestLogging implements AutoCloseable {
             if (requested == null || level == null) {
                 return FilterReply.NEUTRAL;
             }
-            Level threshold = logger.getName().startsWith(CLI_LOGGERS)
-                ? requested
-                : (requested.isGreaterOrEqual(Level.INFO) ? requested : Level.INFO);
-            return level.isGreaterOrEqual(threshold) ? FilterReply.ACCEPT : FilterReply.DENY;
+            return level.isGreaterOrEqual(threshold(requested, logger.getName()))
+                ? FilterReply.ACCEPT : FilterReply.DENY;
         }
     }
 
     private static final class RequestAppender extends AppenderBase<ILoggingEvent> {
         private final String id;
+        private final Level level;
         private final PrintWriter out;
 
-        RequestAppender(String id, PrintWriter out) {
+        RequestAppender(String id, Level level, PrintWriter out) {
             this.id = id;
+            this.level = level;
             this.out = out;
         }
 
@@ -150,6 +156,10 @@ public final class RequestLogging implements AutoCloseable {
         protected void append(ILoggingEvent event) {
             String owner = event.getMDCPropertyMap().get(MDC_KEY);
             if (owner != null ? !owner.equals(id) : isBackground(event.getThreadName())) {
+                return;
+            }
+            // Untagged (library worker) lines passed the daemon's level, not this request's
+            if (owner == null && !event.getLevel().isGreaterOrEqual(threshold(level, event.getLoggerName()))) {
                 return;
             }
             StringBuilder text = new StringBuilder("[").append(event.getLevel()).append("] ")

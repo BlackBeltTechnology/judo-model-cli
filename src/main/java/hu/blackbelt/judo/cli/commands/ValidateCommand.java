@@ -4,6 +4,7 @@ import hu.blackbelt.judo.cli.JudoModelServer;
 import hu.blackbelt.judo.cli.api.CliValidationException;
 import hu.blackbelt.judo.cli.graphql.ModelSchemaRegistry;
 import hu.blackbelt.judo.cli.mutation.UiCheck;
+import java.io.PrintWriter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -12,10 +13,16 @@ import java.util.concurrent.Callable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import picocli.CommandLine.Command;
+import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
+import picocli.CommandLine.Spec;
 
 /**
  * Command to validate JUDO models.
+ *
+ * <p>stdout (the result): one {@code error|warn <stage> ...} line per finding, {@code passed <stage>}
+ * per clean stage, and {@code failed <n> error(s): <stages>} when anything failed (exit 1).
+ * Progress ("Validating ...") is logged (stderr).
  */
 @Command(
     name = "validate",
@@ -63,17 +70,24 @@ public class ValidateCommand implements Callable<Integer> {
     )
     private boolean strict;
 
+    /** EVL engine log: named outside hu.blackbelt.judo.cli so -v leaves it at INFO. */
+    private static final Logger ENGINE = LoggerFactory.getLogger("judo.engine.evl");
+
+    @Spec
+    private CommandSpec spec;
+
     @Override
     public Integer call() {
+        PrintWriter out = spec.commandLine().getOut();
         JudoModelServer server = JudoModelServer.getInstance();
         if (server == null) {
-            LOG.error("Server not initialized");
+            out.println("error server not initialized");
             return 1;
         }
 
         ModelSchemaRegistry registry = server.getModelSchemaRegistry();
         if (registry == null) {
-            LOG.error("Schema registry not available");
+            out.println("error schema registry not available");
             return 1;
         }
 
@@ -101,7 +115,7 @@ public class ValidateCommand implements Callable<Integer> {
                 if (skip != null && skip.contains("esm2ui")) {
                     continue;
                 }
-                int errors = validateUiInMemory(server);
+                int errors = validateUiInMemory(server, out);
                 if (errors > 0) {
                     totalIssues += errors;
                     failedModels.add("UI");
@@ -110,11 +124,10 @@ public class ValidateCommand implements Callable<Integer> {
             }
 
             if (!registry.hasSchema(normalized)) {
-                LOG.error(
-                    "Unknown model: {}. Available: {}",
-                    modelType,
-                    registry.getRegisteredModelTypes()
-                );
+                out.println("error unknown model '" + modelType + "'");
+                out.println("valid " + String.join(" · ", registry.getRegisteredModelTypes()));
+                failedModels.add(modelType);
+                totalIssues++;
                 continue;
             }
 
@@ -123,10 +136,7 @@ public class ValidateCommand implements Callable<Integer> {
 
             var schemaOpt = registry.get(normalized);
             if (schemaOpt.isEmpty() || !schemaOpt.get().isBound()) {
-                LOG.warn(
-                    "{} model not available",
-                    normalized.toUpperCase(Locale.ROOT)
-                );
+                out.println("warn " + normalized + " skipped: " + server.derivedModelProblem(normalized));
                 continue;
             }
 
@@ -135,18 +145,15 @@ public class ValidateCommand implements Callable<Integer> {
                 normalized.toUpperCase(Locale.ROOT)
             );
             try {
-                schemaOpt.get().validate(LOG);
-                LOG.info(
-                    "{} model validation passed",
-                    normalized.toUpperCase(Locale.ROOT)
-                );
+                schemaOpt.get().validate(ENGINE);
+                out.println("passed " + normalized);
             } catch (CliValidationException e) {
                 int issueCount = e.getErrors().size();
                 totalIssues += issueCount;
                 failedModels.add(normalized.toUpperCase(Locale.ROOT));
 
                 for (String error : e.getErrors()) {
-                    LOG.error("  {}", error);
+                    out.println("error " + normalized + " " + error.strip());
                 }
             }
         }
@@ -159,9 +166,9 @@ public class ValidateCommand implements Callable<Integer> {
             try {
                 TransformCommand.runPipeline(server.getLoadedEsmModel(), server.getModelPath(),
                     server.getDbProvider(), Set.of("keycloak", "liquibase"), true, false);
-                LOG.info("Transform dry-run passed");
+                out.println("passed transform");
             } catch (TransformCommand.PipelineFailure f) {
-                LOG.error("  error {}", f.getMessage());
+                out.println("error transform " + f.getMessage());
                 totalIssues++;
                 failedModels.add("TRANSFORM");
             }
@@ -171,12 +178,7 @@ public class ValidateCommand implements Callable<Integer> {
         if (failedModels.isEmpty()) {
             return 0;
         }
-        LOG.error(
-            "{} model(s) failed with {} issue(s): {}",
-            failedModels.size(),
-            totalIssues,
-            failedModels
-        );
+        out.println("failed " + totalIssues + " error(s): " + String.join(", ", failedModels).toLowerCase(Locale.ROOT));
         return 1;
     }
 
@@ -184,9 +186,9 @@ public class ValidateCommand implements Callable<Integer> {
      * esm2ui + UI EVL on the in-memory ESM model (not the generated -ui.model on disk).
      * Prints one line per finding naming stage, constraint and element; returns the error count.
      */
-    private int validateUiInMemory(JudoModelServer server) {
+    private int validateUiInMemory(JudoModelServer server, PrintWriter out) {
         if (server.getLoadedEsmModel() == null) {
-            LOG.warn("ESM model not loaded; UI check skipped");
+            out.println("warn ui skipped: ESM model not loaded");
             return 0;
         }
         LOG.info("Validating UI: esm2ui + UI EVL on the in-memory ESM model...");
@@ -195,13 +197,11 @@ public class ValidateCommand implements Callable<Integer> {
         for (UiCheck.Finding f : findings) {
             if ("error".equals(f.severity())) {
                 errors++;
-                LOG.error("  {}", f.line());
-            } else {
-                LOG.warn("  {}", f.line());
             }
+            out.println(f.line());
         }
         if (errors == 0) {
-            LOG.info("UI validation passed ({} warning(s))", findings.size());
+            out.println("passed ui" + (findings.isEmpty() ? "" : " (" + findings.size() + " warning(s))"));
         }
         return errors;
     }

@@ -40,7 +40,7 @@ judo-cli -m model.model discard --force
 
 Output:
 ```
-Changes discarded, model reloaded from: /path/to/model.model
+discarded unsaved edits; loaded /path/to/model.model
 ```
 
 ### Discard Everything
@@ -72,7 +72,7 @@ judo-cli -m model.model discard --derived --force
 
 Output:
 ```
-Derived models reset to official Maven build output.
+derived reset
 ```
 
 This is useful when you want to:
@@ -184,7 +184,7 @@ judo-cli -m model.model discard
 
 Output:
 ```
-No unsaved changes to discard.
+discarded nothing: no unsaved changes
 ```
 
 ## Exit Codes
