@@ -42,6 +42,9 @@ public class SessionMetadata {
      */
     private long timestamp;
 
+    /** Jar identity of the daemon ({@code ManifestVersion.jarIdentity()}); null for old daemons. */
+    private String jar;
+
     /**
      * Default constructor for Jackson deserialization.
      */
@@ -139,6 +142,14 @@ public class SessionMetadata {
         this.timestamp = timestamp;
     }
 
+    public String getJar() {
+        return jar;
+    }
+
+    public void setJar(String jar) {
+        this.jar = jar;
+    }
+
     /**
      * Creates a builder for constructing SessionMetadata instances.
      *
@@ -157,6 +168,12 @@ public class SessionMetadata {
         private int port;
         private long pid;
         private long timestamp;
+        private String jar;
+
+        public Builder jar(String jar) {
+            this.jar = jar;
+            return this;
+        }
 
         public Builder modelPath(String modelPath) {
             this.modelPath = modelPath;
@@ -179,7 +196,9 @@ public class SessionMetadata {
         }
 
         public SessionMetadata build() {
-            return new SessionMetadata(modelPath, port, pid, timestamp);
+            SessionMetadata m = new SessionMetadata(modelPath, port, pid, timestamp);
+            m.setJar(jar);
+            return m;
         }
     }
 

@@ -21,9 +21,11 @@ With the `--derived` flag, it reloads only derived models (PSM, ASM, RDBMS, UI) 
 | Option | Description |
 |--------|-------------|
 | `-f, --force` | Skip confirmation prompt |
-| `-d, --derived` | Reset derived models to official Maven build output (`generated-resources/model/`) |
-| `-q, --quiet` | Suppress log output (for piping) |
-| `-v, --verbose` | Enable debug logging |
+| `-d, --derived` | Reset derived models: `generated-resources/model/` (Maven build), then `cli-generated/` (`transform` output) |
+| `--from <dir>` | With `--derived` or `--all`: look in this directory first (relative to your working directory) |
+| `-a, --all` | Drop unsaved ESM edits **and** reset derived models (needs `--force`) |
+| `-q, --quiet` | Only warnings and errors in the log (logs go to stderr) |
+| `-v, --verbose` | DEBUG log lines from the CLI, libraries stay at INFO (logs go to stderr; may follow the command) |
 | `-h, --help` | Show help message |
 
 ## Examples
@@ -38,12 +40,31 @@ judo-cli -m model.model discard --force
 
 Output:
 ```
-Changes discarded, model reloaded from: /path/to/model.model
+discarded unsaved edits; loaded /path/to/model.model
 ```
+
+### Discard Everything
+
+```bash
+judo-cli -m model.model discard --all --force
+```
+
+### Unsaved edits made on another model file
+
+If the model file changed on disk after the unsaved edits were made (for example a `git
+pull`), every command is refused instead of applying the edits to a different base:
+
+```
+error demo.model changed on disk since the unsaved edits were made
+fix judo-cli -m model/demo.model discard --force   # drop the unsaved edits
+fix restore the model file the edits were made on, then save (save-and-rebase)
+```
+
+`discard --force` is allowed in this state and loads the current file.
 
 ### Reset Derived Models to Official Build
 
-Reset derived models to the official Maven build output (`generated-resources/model/`), while **preserving ESM state**:
+Reset derived models (first `generated-resources/model/`, then `cli-generated/`), while **preserving ESM state**:
 
 ```bash
 judo-cli -m model.model discard --derived --force
@@ -51,7 +72,7 @@ judo-cli -m model.model discard --derived --force
 
 Output:
 ```
-Derived models reset to official Maven build output.
+derived reset
 ```
 
 This is useful when you want to:
@@ -105,7 +126,7 @@ judo-cli -m model.model discard --derived --force
 
 ```bash
 # Made a mistake
-judo-cli -m model.model delete -f demo::ImportantEntity --yes
+judo-cli -m model.model delete demo::ImportantEntity
 
 # Undo
 judo-cli -m model.model discard --force
@@ -163,7 +184,7 @@ judo-cli -m model.model discard
 
 Output:
 ```
-No unsaved changes to discard.
+discarded nothing: no unsaved changes
 ```
 
 ## Exit Codes

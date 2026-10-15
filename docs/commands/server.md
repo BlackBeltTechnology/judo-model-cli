@@ -29,14 +29,14 @@ Show information about the running server.
 
 | Option | Description |
 |--------|-------------|
-| `-v, --verbose` | Enable verbose (DEBUG) logging |
+| `-v, --verbose` | DEBUG log lines from the CLI, libraries stay at INFO (logs go to stderr; may follow the command) |
 | `-h, --help` | Show help message |
 
 ### Examples
 
 ```bash
 # Basic status
-judo-cli -m model.model -v server status
+judo-cli -m model.model server status
 ```
 
 Output:
@@ -83,7 +83,7 @@ Models:
 ### With Dirty State
 
 ```bash
-judo-cli -m model.model -v server status
+judo-cli -m model.model server status
 ```
 
 Output:
@@ -115,7 +115,7 @@ Stop the running server.
 | Option | Description |
 |--------|-------------|
 | `-f, --force` | Stop even with unsaved changes (discards changes) |
-| `-v, --verbose` | Enable verbose (DEBUG) logging |
+| `-v, --verbose` | DEBUG log lines from the CLI, libraries stay at INFO (logs go to stderr; may follow the command) |
 | `-h, --help` | Show help message |
 
 ### Examples
@@ -138,7 +138,13 @@ judo-cli -m model.model server stop --force
 
 Output:
 ```
-Server stopped. 3 changes discarded.
+Server stopping...
+```
+
+Without `--force`, unsaved changes stop it:
+```
+error there are unsaved changes
+fix judo-cli -m /home/user/project/model/project.model save   # or: server stop --force
 ```
 
 ## Server Lifecycle
@@ -173,7 +179,7 @@ judo-cli -m model.model graphql '{ rdbms { count(type: "RdbmsTable") } }'
 
 Use `server status` to check which models are loaded:
 ```bash
-judo-cli -m model.model -v server status
+judo-cli -m model.model server status
 ```
 
 ### Idle Timeout

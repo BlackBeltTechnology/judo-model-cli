@@ -182,15 +182,16 @@ judo-cli -m ~/myproject/model/myproject.model graphql '{ _models { name } }'
 
 ### Derived Model Discovery
 
-From the source model path, the CLI automatically discovers:
+From the source model path (`model/myproject.model`), each derived model (`*-psm.model`,
+`*-asm.model`, `*-rdbms_<dialect>.model`, `*-ui.model`) is loaded on first use from the first
+directory that has one:
 
-| Model | Location |
-|-------|----------|
-| ESM | `model/myproject.model` (source) |
-| PSM | `application/model/target/generated-resources/model/myproject-psm.model` |
-| ASM | `application/model/target/generated-resources/model/myproject-asm.model` |
-| RDBMS | `application/model/target/generated-resources/model/myproject-rdbms_<dialect>.model` |
-| UI | `application/model/target/generated-resources/model/myproject-ui.model` |
+1. the directory given by `transform --load` or `discard --derived --force --from <dir>`
+2. `application/model/target/generated-resources/model/` (Maven build)
+3. `application/model/target/cli-generated/` (`transform` output)
+
+UI is looked for in `application/frontend-react/model/` first. A missing model is an error that
+lists the directories searched.
 
 ### Database Dialect
 

@@ -29,8 +29,8 @@ The `query` command provides a simplified syntax for common model queries. It's 
 | `-w, --where <FILTERS>` | Filter conditions as key=value pairs (e.g., name=Address,createable=true) |
 | `-l, --limit <N>` | Maximum number of results to return |
 | `-o, --offset <N>` | Number of results to skip (for pagination) |
-| `-q, --quiet` | Suppress log output (for piping) |
-| `-v, --verbose` | Enable verbose (DEBUG) logging |
+| `-q, --quiet` | Only warnings and errors in the log (logs go to stderr) |
+| `-v, --verbose` | DEBUG log lines from the CLI, libraries stay at INFO (logs go to stderr; may follow the command) |
 | `-V, --version` | Print version information and exit |
 | `-h, --help` | Show help message |
 
@@ -173,6 +173,20 @@ judo-cli -m model.model query esm TableOperation --select fqn,name,xmiId
 
 See [GraphQL Queries](../user-guide/graphql-queries.md#important-duplicate-fqns) for details.
 
+## Mermaid Diagrams
+
+`--mermaid` also prints the result as a Mermaid classDiagram (`-q`: only the diagram). For
+`query esm EntityType|TransferObjectType|EnumerationType|ActorType` without `--select`, each
+result is drawn with its typed attributes, relations (cardinality, composition) and the enums
+it uses; targets outside the result are `<<external>>`:
+
+```bash
+judo-cli -m model.model query esm EntityType --where fqn.startsWith=app::entities::Order -q --mermaid
+```
+
+With `--select` the selected fields are drawn. A result with errors is not drawn (exit 2). For
+whole-model diagrams see [mermaid](mermaid.md).
+
 ## Exit Codes
 
 | Code | Description |
@@ -183,6 +197,7 @@ See [GraphQL Queries](../user-guide/graphql-queries.md#important-duplicate-fqns)
 ## See Also
 
 - [graphql](graphql.md) - Full GraphQL query support
+- [mermaid](mermaid.md) - Model diagrams
 - [GraphQL Queries](../user-guide/graphql-queries.md) - User guide
 
 ---

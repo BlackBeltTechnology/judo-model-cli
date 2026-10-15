@@ -1,6 +1,7 @@
 package hu.blackbelt.judo.cli;
 
 import ch.qos.logback.classic.Level;
+import hu.blackbelt.judo.cli.util.RequestLogging;
 import hu.blackbelt.judo.cli.commands.*;
 import hu.blackbelt.judo.cli.server.ServerManager;
 import hu.blackbelt.judo.cli.util.SessionMetadata;
@@ -42,7 +43,7 @@ import picocli.CommandLine.Unmatched;
  */
 @Command(
     name = "judo-model-cli",
-    version = "1.0.0",
+    versionProvider = hu.blackbelt.judo.cli.util.ManifestVersion.class,
     description = "JUDO Model CLI - query and modify JUDO models",
     footer = {
         "",
@@ -93,13 +94,13 @@ public class JudoModelClient implements Callable<Integer> {
 
     @Option(
         names = { "-v", "--verbose" },
-        description = "Enable verbose (DEBUG) logging"
+        description = "DEBUG log lines from the CLI (libraries stay at INFO); logs go to stderr"
     )
     private boolean verbose;
 
     @Option(
         names = { "-q", "--quiet" },
-        description = "Suppress log output (WARN only)"
+        description = "Only warnings and errors in the log (logs go to stderr)"
     )
     private boolean quiet;
 
@@ -157,11 +158,17 @@ public class JudoModelClient implements Callable<Integer> {
         cmd.setStopAtUnmatched(true);
         // Configure logging before any command runs
         cmd.setExecutionStrategy(parseResult -> {
-            (
-                (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(
-                    org.slf4j.Logger.ROOT_LOGGER_NAME
-                )
-            ).setLevel(client.getLogLevel());
+            // -v/-q may follow the command (the server declares them ScopeType.INHERIT); parsing
+            // stops at the command name, so pick them up here. They are re-prepended on forward.
+            client.verbose |= RequestLogging.verbose(client.remainingArgs);
+            client.quiet |= RequestLogging.quiet(client.remainingArgs);
+            client.remainingArgs.removeAll(List.of("-v", "--verbose", "-q", "--quiet"));
+            if (client.verbose && client.quiet) {
+                System.err.println("error " + RequestLogging.conflict(List.of("-v", "-q")));
+                System.err.println("fix drop -q to see debug lines, or drop -v to keep only warnings");
+                return 2;
+            }
+            RequestLogging.applyProcessLevel(client.getLogLevel());
             return new CommandLine.RunLast().execute(parseResult);
         });
         int exitCode = cmd.execute(args);
@@ -171,6 +178,12 @@ public class JudoModelClient implements Callable<Integer> {
     @Override
     public Integer call() {
         try {
+            // `mermaid from <file|->` converts saved JSON: no model, no daemon, client's stdin/cwd.
+            if (remainingArgs.size() >= 2 && "mermaid".equals(remainingArgs.get(0)) && "from".equals(remainingArgs.get(1))) {
+                return new CommandLine(new hu.blackbelt.judo.cli.commands.MermaidCommand.From())
+                    .execute(remainingArgs.subList(2, remainingArgs.size()).toArray(new String[0]));
+            }
+
             // Discover model path if not specified
             Path modelFile = discoverModelPath();
 
@@ -186,10 +199,16 @@ public class JudoModelClient implements Callable<Integer> {
             }
 
             if (modelFile == null) {
-                LOG.error(
-                    "No model file found. Use -m <path> to specify the model file."
-                );
-                return 1;
+                return reportMissingModel();
+            }
+
+            // `<command> --help` is answered locally: help must not start the daemon or load
+            // the model (field report 12).
+            if (remainingArgs.contains("--help") || remainingArgs.contains("-h")) {
+                Integer local = localHelp(remainingArgs);
+                if (local != null) {
+                    return local;
+                }
             }
             LOG.debug("Using model file: {}", modelFile);
 
@@ -206,15 +225,18 @@ public class JudoModelClient implements Callable<Integer> {
             if (quiet) {
                 argsToForward.add("-q");
             }
-            argsToForward.addAll(remainingArgs);
+            argsToForward.addAll(absoluteDirArgs(remainingArgs));
 
             // Try to connect to server with retry
             // (handles race condition when server is shutting down)
             int maxRetries = 2;
             for (int attempt = 0; attempt < maxRetries; attempt++) {
                 LOG.debug("Checking if server is running... (attempt {})", attempt + 1);
-                Optional<SessionMetadata> session = ensureServerRunning(modelFile);
+                Optional<SessionMetadata> session = ensureServerRunning(modelFile, recoveryCommand(remainingArgs));
                 if (session.isEmpty()) {
+                    if (refusedOldBuild) {
+                        return 2; // error + fix lines already printed
+                    }
                     LOG.error("Failed to start or connect to server.");
                     return 1;
                 }
@@ -242,6 +264,55 @@ public class JudoModelClient implements Callable<Integer> {
             LOG.error("Error: {}", e.getMessage());
             LOG.debug("Stack trace:", e);
             return 1;
+        }
+    }
+
+    /** -m missing or wrong: fail fast with the .model files that could be meant. */
+    private Integer reportMissingModel() {
+        String what = modelPath != null ? "model file not found: " + modelPath : "no model file found";
+        System.err.println("error " + what);
+        List<Path> candidates = new ArrayList<>();
+        Path base = modelPath != null && Path.of(modelPath).getParent() != null
+            ? Path.of(modelPath).getParent() : Path.of("");
+        for (Path dir : List.of(base, base.resolve("model"), Path.of("model"))) {
+            try (var files = Files.list(dir.toAbsolutePath())) {
+                files.filter(p -> p.getFileName().toString().endsWith(".model"))
+                    .filter(p -> !p.getFileName().toString().startsWith("."))
+                    .forEach(p -> { if (!candidates.contains(p)) candidates.add(p); });
+            } catch (Exception ignored) {
+                // directory absent
+            }
+        }
+        if (candidates.isEmpty()) {
+            System.err.println("fix judo-cli -m <path/to/app.model> <command>");
+        } else {
+            candidates.stream().limit(10).forEach(p ->
+                System.err.println("fix judo-cli -m " + Path.of("").toAbsolutePath().relativize(p) + " <command>"));
+        }
+        return 2;
+    }
+
+    /**
+     * Prints a model command's help from the same command tree the daemon uses, without a
+     * daemon. Returns null when the command is unknown locally (the daemon then answers).
+     */
+    private static Integer localHelp(List<String> args) {
+        try {
+            CommandLine tree = new CommandLine(new JudoModelServer());
+            CommandLine target = tree;
+            for (String a : args) {
+                if (a.startsWith("-")) continue;
+                CommandLine sub = target.getSubcommands().get(a);
+                if (sub == null) break;
+                target = sub;
+            }
+            if (target == tree) {
+                return null;
+            }
+            target.usage(System.out);
+            return 0;
+        } catch (Exception e) {
+            return null;
         }
     }
 
@@ -295,13 +366,45 @@ public class JudoModelClient implements Callable<Integer> {
      * and commands wait for models to load. This method just ensures the server
      * process is running and responding to PING.
      */
-    private Optional<SessionMetadata> ensureServerRunning(Path modelFile) {
+    /** save / discard / server reach an old-build daemon so its unsaved edits can be recovered. */
+    private static boolean recoveryCommand(List<String> args) {
+        return args.stream().filter(a -> !a.startsWith("-")).findFirst()
+            .map(c -> c.equals("save") || c.equals("discard") || c.equals("server")).orElse(false);
+    }
+
+    private boolean refusedOldBuild;
+
+    private Optional<SessionMetadata> ensureServerRunning(Path modelFile, boolean recovery) {
         // Check if server is already running and get session in one call
         // (avoids TOCTOU race where server stops between isDaemonRunning and getRunningDaemon)
         Optional<SessionMetadata> existingSession = ServerManager.getRunningDaemon(modelFile);
         if (existingSession.isPresent()) {
-            LOG.debug("Server already running on port {}", existingSession.get().getPort());
-            return existingSession;
+            String daemonJar = existingSession.get().getJar();
+            String myJar = hu.blackbelt.judo.cli.util.ManifestVersion.jarIdentity();
+            if (recovery || (daemonJar != null && daemonJar.equals(myJar))) {
+                LOG.debug("Server already running on port {}", existingSession.get().getPort());
+                return existingSession;
+            }
+            // Daemon from another build (or an old one without identity): restart it (field report 12).
+            if (ServerManager.hasDirtyFile(modelFile)) {
+                System.err.println("error the running server was started from another judo-cli build ("
+                    + (daemonJar == null ? "unknown" : daemonJar) + ", this is " + myJar + ") and has unsaved edits");
+                System.err.println("fix judo-cli -m " + modelFile + " save   # then rerun; the server restarts on this build");
+                System.err.println("fix judo-cli -m " + modelFile + " server stop --force   # keeps unsaved edits in the overlay");
+                refusedOldBuild = true;
+                return Optional.empty();
+            }
+            LOG.info("Server runs another judo-cli build; restarting...");
+            ServerManager.sendShutdown(modelFile);
+            for (int i = 0; i < 100 && ServerManager.isServerAlive(existingSession.get()); i++) {
+                try {
+                    Thread.sleep(100);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return Optional.empty();
+                }
+            }
+            ServerManager.cleanupSession(modelFile);
         }
 
         // Start server in background
@@ -443,6 +546,8 @@ public class JudoModelClient implements Callable<Integer> {
                 }
                 if (line.startsWith("EXIT:")) {
                     exitCode = Integer.parseInt(line.substring(5).trim());
+                } else if (line.startsWith(RequestLogging.PREFIX)) {
+                    System.err.println(line.substring(RequestLogging.PREFIX.length()));
                 } else {
                     System.out.println(line);
                 }
@@ -457,6 +562,31 @@ public class JudoModelClient implements Callable<Integer> {
             LOG.error("Error communicating with server: {}", e.getMessage());
             return 1;
         }
+    }
+
+    /**
+     * The daemon resolves relative paths against its own working directory, not the caller's:
+     * make directory arguments ({@code --from}, and for transform {@code -o/--output-dir/--model-dir}) absolute before forwarding.
+     */
+    static List<String> absoluteDirArgs(List<String> args) {
+        List<String> out = new ArrayList<>(args);
+        // -o is --output-dir only for transform (graphql: --operation, query: --offset)
+        List<String> dirOptions = !out.isEmpty() && out.get(0).equals("transform")
+            ? List.of("--from", "--output-dir", "-o", "--model-dir")
+            : List.of("--from");
+        for (int i = 0; i < out.size(); i++) {
+            String a = out.get(i);
+            if (dirOptions.contains(a) && i + 1 < out.size()) {
+                out.set(i + 1, Path.of(out.get(i + 1)).toAbsolutePath().normalize().toString());
+            } else {
+                for (String opt : dirOptions) {
+                    if (opt.startsWith("--") && a.startsWith(opt + "=")) {
+                        out.set(i, opt + "=" + Path.of(a.substring(opt.length() + 1)).toAbsolutePath().normalize());
+                    }
+                }
+            }
+        }
+        return out;
     }
 
     /**
@@ -511,25 +641,23 @@ public class JudoModelClient implements Callable<Integer> {
     @Command(name = "status", description = "Show server and model status")
     public static class ServerStatusCommand implements Callable<Integer> {
 
-        private static final Logger LOG = LoggerFactory.getLogger(
-            ServerStatusCommand.class
-        );
-
         @ParentCommand
         ClientServerCommand parent;
+
+        @Option(names = { "--json" }, description = "Output as JSON")
+        boolean json;
 
         @Override
         public Integer call() {
             Path modelFile = parent.parent.discoverModelPath();
             if (modelFile == null) {
-                LOG.error(
-                    "No model file found. Use -m <path> to specify the model file."
-                );
+                System.out.println("error no model file found");
+                System.out.println("fix judo-cli -m <path/to/app.model> server status");
                 return 1;
             }
 
             if (!ServerManager.isDaemonRunning(modelFile)) {
-                LOG.info("Server: Not running");
+                System.out.println(json ? "{\"running\": false}" : "Server: Not running");
                 return 0;
             }
 
@@ -538,13 +666,13 @@ public class JudoModelClient implements Callable<Integer> {
                 modelFile
             );
             if (session.isEmpty()) {
-                LOG.info("Server: Not running");
+                System.out.println(json ? "{\"running\": false}" : "Server: Not running");
                 return 0;
             }
 
             return parent.parent.forwardToServer(
                 session.get(),
-                List.of("server", "status")
+                json ? List.of("server", "status", "--json") : List.of("server", "status")
             );
         }
     }
@@ -555,10 +683,6 @@ public class JudoModelClient implements Callable<Integer> {
      */
     @Command(name = "stop", description = "Stop the running server")
     public static class ServerStopCommand implements Callable<Integer> {
-
-        private static final Logger LOG = LoggerFactory.getLogger(
-            ServerStopCommand.class
-        );
 
         @Option(
             names = { "-f", "--force" },
@@ -573,29 +697,27 @@ public class JudoModelClient implements Callable<Integer> {
         public Integer call() {
             Path modelFile = parent.parent.discoverModelPath();
             if (modelFile == null) {
-                LOG.error(
-                    "No model file found. Use -m <path> to specify the model file."
-                );
+                System.out.println("error no model file found");
+                System.out.println("fix judo-cli -m <path/to/app.model> server stop");
                 return 1;
             }
 
             if (!ServerManager.isDaemonRunning(modelFile)) {
-                LOG.info("No server is running.");
+                System.out.println("No server is running.");
                 return 0;
             }
 
             if (!force && ServerManager.hasDirtyFile(modelFile)) {
-                LOG.warn(
-                    "There are unsaved changes. Use --force to stop anyway, or 'save' first."
-                );
+                System.out.println("error there are unsaved changes");
+                System.out.println("fix judo-cli -m " + modelFile + " save   # or: server stop --force");
                 return 1;
             }
 
             if (ServerManager.sendShutdown(modelFile)) {
-                LOG.info("Server stopping...");
+                System.out.println("Server stopping...");
                 return 0;
             } else {
-                LOG.error("Failed to stop server.");
+                System.out.println("error failed to stop server");
                 return 1;
             }
         }

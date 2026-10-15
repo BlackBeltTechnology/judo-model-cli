@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
+import picocli.CommandLine.Parameters;
 import picocli.CommandLine.Spec;
 
 /**
@@ -32,22 +33,36 @@ public class DeleteCommand implements Callable<Integer> {
     @Spec
     CommandSpec spec;
 
-    @Option(
-        names = { "--fqn", "-f" },
-        required = true,
-        description = "Fully Qualified Name of the element to delete (e.g., demo::types::Person)"
-    )
+    /** Element to edit; positional (spec) or the deprecated hidden {@code -f/--fqn} alias. */
     private String fqn;
 
+    @Parameters(index = "0", arity = "0..1", paramLabel = "<fqn>",
+        description = "FQN, id:<xmi:id> or unique short name of the element")
+    private void setFqn(String value) {
+        this.fqn = value;
+    }
+
+    @Option(names = { "--fqn", "-f" }, hidden = true)
+    private void setFqnOption(String value) {
+        this.fqn = value;
+    }
+
     @Option(
-        names = { "--force" },
-        description = "Force deletion even if the element is referenced by other elements"
+        names = { "--cascade", "--force" },
+        description = "Delete even if referenced; removes the inbound references (--force is a deprecated alias)"
     )
     private boolean force;
 
+    @Option(names = { "--empty-pages" },
+        description = "Remove the empty view/form/table of <fqn> (a TO, or every TO in a package/model); keeps <fqn>")
+    private boolean emptyPages;
+
+    @Option(names = { "--json" }, description = "Print the full JSON response")
+    private boolean json;
+
     @Option(
         names = { "--dry-run" },
-        description = "Validate the operation without actually deleting the element"
+        description = "Run the delete, report what it would remove, then undo it"
     )
     private boolean dryRun;
 
@@ -57,111 +72,29 @@ public class DeleteCommand implements Callable<Integer> {
     )
     private boolean brief;
 
-    @Option(names = { "--yes", "-y" }, description = "Skip confirmation prompt")
+    @Option(names = { "--yes", "-y" }, description = "Deprecated; deletes no longer need confirmation (use --dry-run to preview)")
     private boolean skipConfirmation;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Override
     public Integer call() {
-        try {
-            // Validate inputs
-            if (fqn == null || fqn.isBlank()) {
-                LOG.error("FQN is required");
-                return 1;
-            }
-
-            // Get the schema registry
-            ModelSchemaRegistry registry = getSchemaRegistry();
-            if (registry == null || !registry.hasSchema("esm")) {
-                LOG.error(
-                    "ESM model is not loaded. Please ensure the ESM model is available."
-                );
-                return 1;
-            }
-
-            // Build the GraphQL mutation
-            String mutation = buildDeleteMutation();
-
-            // Print GraphQL mutation (unless in brief mode)
-            if (!brief) {
-                spec.commandLine().getOut().println("# GraphQL: " + mutation);
-            }
-
-            if (dryRun) {
-                LOG.info("Dry run - would delete:");
-                LOG.info("  FQN: {}", fqn);
-                LOG.info("  Force: {}", force);
-                return 0;
-            }
-
-            // Confirm deletion if not skipped
-            if (!skipConfirmation && !brief) {
-                LOG.warn("Use --yes to confirm deletion of '{}'", fqn);
-                return 1;
-            }
-
-            // Execute GraphQL mutation
-            CrossModelSchema schema = getServer().getCrossModelSchema();
-            String result = schema.execute(mutation);
-
-            // Output the result
-            if (brief) {
-                // Parse result to check success
-                var jsonResult = objectMapper.readTree(result);
-                var data = jsonResult.get("data");
-                if (data != null && data.has("delete")) {
-                    var success = data.get("delete").get("success");
-                    if (success != null && success.asBoolean()) {
-                        spec.commandLine().getOut().println("OK");
-                    }
-                }
-            } else {
-                spec.commandLine().getOut().println(result);
-            }
-
-            // Check for errors
-            var jsonResult = objectMapper.readTree(result);
-            if (jsonResult.has("errors")) {
-                return 1;
-            }
-            var data = jsonResult.get("data");
-            if (data != null && data.has("delete")) {
-                var success = data.get("delete").get("success");
-                if (success != null && !success.asBoolean()) {
-                    return 1;
-                }
-            }
-
-            return 0;
-        } catch (Exception e) {
-            LOG.error("Delete failed: {}", e.getMessage());
-            LOG.debug("Stack trace:", e);
-            return 1;
+        java.io.PrintWriter out = spec.commandLine().getOut();
+        java.io.PrintWriter err = spec.commandLine().getErr();
+        if (fqn == null || fqn.isBlank()) {
+            err.println("error <fqn> is required");
+            err.println("fix delete <fqn> ...");
+            return FlatMutation.EXIT_REJECTED;
         }
+        String document = "mutation($fqn: String!, $cascade: Boolean, $emptyPages: Boolean) { delete(fqn: $fqn, "
+            + "cascade: $cascade, emptyPages: $emptyPages) { success deletedFqn message } }";
+        java.util.Map<String, Object> variables = new java.util.LinkedHashMap<>();
+        variables.put("fqn", fqn);
+        variables.put("cascade", force);
+        variables.put("emptyPages", emptyPages);
+        return FlatMutation.run(out, err, document, variables, "delete", dryRun, json, brief);
     }
 
-    /**
-     * Builds the GraphQL delete mutation.
-     */
-    private String buildDeleteMutation() {
-        StringBuilder mutation = new StringBuilder();
-        mutation
-            .append("mutation { delete(fqn: \"")
-            .append(escapeGraphQL(fqn))
-            .append("\"");
-        if (force) {
-            mutation.append(", force: true");
-        }
-        mutation.append(") { success deletedFqn message } }");
-        return mutation.toString();
-    }
-
-    /**
-     * Gets the FQN of the element to delete.
-     *
-     * @return the FQN
-     */
     public String getFqn() {
         return fqn;
     }

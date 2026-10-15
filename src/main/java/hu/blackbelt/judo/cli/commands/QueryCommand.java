@@ -5,11 +5,19 @@ import static hu.blackbelt.judo.cli.util.CommandUtils.escapeGraphQL;
 import hu.blackbelt.judo.cli.JudoModelServer;
 import hu.blackbelt.judo.cli.graphql.CrossModelSchema;
 import hu.blackbelt.judo.cli.graphql.ModelSchemaRegistry;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import hu.blackbelt.judo.cli.util.EsmClassDiagram;
+import hu.blackbelt.judo.cli.util.EsmClassDiagram.Kind;
+import hu.blackbelt.judo.cli.util.EsmClassDiagram.Members;
 import hu.blackbelt.judo.cli.util.MermaidFormatter;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.stream.Collectors;
+import org.eclipse.emf.ecore.EObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import picocli.CommandLine.Command;
@@ -118,6 +126,10 @@ public class QueryCommand implements Callable<Integer> {
     )
     private Integer offset;
 
+    /** Accepted on every command for a uniform surface (Slice 5e); this output is already JSON. */
+    @Option(names = { "--json" }, description = "Output is JSON already (accepted for uniformity)")
+    private boolean json;
+
     @Override
     public Integer call() {
         try {
@@ -159,13 +171,29 @@ public class QueryCommand implements Callable<Integer> {
                 return 1;
             }
 
+            // Unknown type / field / operator: error + valid, exit 2 — never a GraphQL dump or [] (Slice 5e)
+            String rejected = checkQuery(schema.getSchema(), modelType);
+            if (rejected != null) {
+                spec.commandLine().getErr().println(rejected);
+                return 2;
+            }
+
             // Build and execute GraphQL query
             String graphqlQuery = buildGraphQLQuery(modelType, typeName);
             String result = schema.execute(graphqlQuery);
 
             // Handle output based on --mermaid flag
             if (server.isMermaid()) {
-                String mermaidOutput = MermaidFormatter.toMermaid(result);
+                List<String> errors = MermaidFormatter.errors(result);
+                if (!errors.isEmpty()) {
+                    errors.forEach(m -> spec.commandLine().getErr().println("error " + m));
+                    return 2;
+                }
+                String mermaidOutput = "esm".equals(modelType) && selectFields == null
+                    ? esmDiagram(server, result) : null;
+                if (mermaidOutput == null) {
+                    mermaidOutput = MermaidFormatter.toMermaid(result);
+                }
                 if (server.isQuiet()) {
                     // Quiet mode: only Mermaid output (no JSON, no marker)
                     spec.commandLine().getOut().println(mermaidOutput);
@@ -185,6 +213,99 @@ public class QueryCommand implements Callable<Integer> {
             LOG.debug("Stack trace:", e);
             return 1;
         }
+    }
+
+    /**
+     * ESM classes drawn from the model itself (same generator as {@code mermaid model}): the
+     * result FQNs are resolved and drawn with members, relations and used enums. Null when the
+     * result holds no drawable element (the JSON formatter is used instead).
+     */
+    static String esmDiagram(JudoModelServer server, String result) {
+        try {
+            var esm = server.getModelSchemaRegistry().getOrThrow("esm");
+            List<EObject> elements = new ArrayList<>();
+            new ObjectMapper().readTree(result).findValues("fqn").forEach(f -> {
+                if (f.isTextual()) {
+                    esm.resolve(f.asText()).filter(o -> EsmClassDiagram.kindOf(o) != null)
+                        .ifPresent(elements::add);
+                }
+            });
+            if (elements.isEmpty()) return null;
+            var gen = new EsmClassDiagram(o -> esm.getFqn(o).orElse(o.eClass().getName()));
+            var kinds = EnumSet.of(Kind.ENTITY,
+                Kind.ENUM, Kind.TRANSFER,
+                Kind.ACTOR);
+            return gen.draw("query", new LinkedHashSet<>(elements), kinds,
+                Members.TYPES).text().stripTrailing();
+        } catch (Exception e) {
+            LOG.debug("ESM diagram failed, using the JSON formatter: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    /** Validates type, --select fields and --where field/operator against the live GraphQL schema. */
+    private String checkQuery(graphql.schema.GraphQLSchema gql, String modelType) {
+        var root = gql.getQueryType().getFieldDefinition(modelType);
+        if (root == null || !(graphql.schema.GraphQLTypeUtil.unwrapAll(root.getType())
+                instanceof graphql.schema.GraphQLObjectType modelQuery)) {
+            return null;
+        }
+        String fieldName = pluralize(typeName.toLowerCase());
+        var listField = modelQuery.getFieldDefinition(fieldName);
+        if (listField == null) {
+            List<String> types = modelQuery.getFieldDefinitions().stream()
+                .map(f -> graphql.schema.GraphQLTypeUtil.unwrapAll(f.getType()))
+                .filter(t -> t instanceof graphql.schema.GraphQLObjectType o && o.getFieldDefinition("items") != null)
+                .map(t -> ((graphql.schema.GraphQLObjectType) t).getFieldDefinition("items").getType())
+                .map(t -> graphql.schema.GraphQLTypeUtil.unwrapAll(t).getName())
+                .map(n -> n.replaceFirst("^" + modelType.toUpperCase() + "_", ""))
+                .sorted().distinct().toList();
+            return "error " + modelType + " type '" + typeName + "' does not exist\nvalid " + capped(types, 40);
+        }
+        var page = (graphql.schema.GraphQLObjectType) graphql.schema.GraphQLTypeUtil.unwrapAll(listField.getType());
+        var item = (graphql.schema.GraphQLObjectType) graphql.schema.GraphQLTypeUtil.unwrapAll(
+            page.getFieldDefinition("items").getType());
+        List<String> fields = item.getFieldDefinitions().stream().map(f -> f.getName()).sorted().toList();
+        if (selectFields != null) {
+            for (String s : selectFields) {
+                if (item.getFieldDefinition(s) == null) {
+                    return "error --select " + s + ": not a field of " + typeName + "\nvalid " + capped(fields, 60);
+                }
+            }
+        }
+        var whereArg = listField.getArgument("where");
+        if (whereConditions != null && whereArg != null
+                && graphql.schema.GraphQLTypeUtil.unwrapAll(whereArg.getType()) instanceof graphql.schema.GraphQLInputObjectType where) {
+            List<String> filterable = where.getFieldDefinitions().stream().map(f -> f.getName()).sorted().toList();
+            for (String key : whereConditions.keySet()) {
+                String field = key;
+                int dot = key.lastIndexOf('.');
+                if (dot > 0) {
+                    String op = key.substring(dot + 1);
+                    if (!FILTER_OPERATORS.contains(op)) {
+                        return "error --where " + key + ": unknown operator '" + op + "'\nvalid "
+                            + String.join(" \u00b7 ", new java.util.TreeSet<>(FILTER_OPERATORS));
+                    }
+                    field = key.substring(0, dot);
+                }
+                if (where.getFieldDefinition(field) == null) {
+                    return "error --where " + field + ": not a filterable field of " + typeName + "\nvalid "
+                        + capped(filterable, 60);
+                }
+                var ops = graphql.schema.GraphQLTypeUtil.unwrapAll(where.getFieldDefinition(field).getType());
+                String op = dot > 0 ? key.substring(dot + 1) : "eq";
+                if (ops instanceof graphql.schema.GraphQLInputObjectType opType && opType.getFieldDefinition(op) == null) {
+                    return "error --where " + key + ": operator '" + op + "' does not apply to " + field + "\nvalid "
+                        + capped(opType.getFieldDefinitions().stream().map(f -> f.getName()).sorted().toList(), 20);
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String capped(List<String> values, int cap) {
+        String head = String.join(" \u00b7 ", values.subList(0, Math.min(cap, values.size())));
+        return values.size() > cap ? head + " \u00b7 +" + (values.size() - cap) + " more" : head;
     }
 
     /**
