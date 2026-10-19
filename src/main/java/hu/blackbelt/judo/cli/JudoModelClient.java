@@ -571,12 +571,20 @@ public class JudoModelClient implements Callable<Integer> {
     static List<String> absoluteDirArgs(List<String> args) {
         List<String> out = new ArrayList<>(args);
         // -o is --output-dir only for transform (graphql: --operation, query: --offset)
-        List<String> dirOptions = !out.isEmpty() && out.get(0).equals("transform")
+        String command = out.isEmpty() ? "" : out.get(0);
+        List<String> dirOptions = command.equals("transform")
             ? List.of("--from", "--output-dir", "-o", "--model-dir")
-            : List.of("--from");
+            : command.equals("merge") ? List.of("--from", "--base") : List.of("--from");
+        // merge <theirs>: the first positional (no leading '-', not an option value) is a file
+        boolean mergeFileSeen = !command.equals("merge");
         for (int i = 0; i < out.size(); i++) {
             String a = out.get(i);
-            if (dirOptions.contains(a) && i + 1 < out.size()) {
+            boolean optionValue = i > 0 && out.get(i - 1).startsWith("-") && !out.get(i - 1).contains("=")
+                && !List.of("--dry-run", "--json").contains(out.get(i - 1));
+            if (!mergeFileSeen && i > 0 && !a.startsWith("-") && !optionValue) {
+                out.set(i, Path.of(a).toAbsolutePath().normalize().toString());
+                mergeFileSeen = true;
+            } else if (dirOptions.contains(a) && i + 1 < out.size()) {
                 out.set(i + 1, Path.of(out.get(i + 1)).toAbsolutePath().normalize().toString());
             } else {
                 for (String opt : dirOptions) {

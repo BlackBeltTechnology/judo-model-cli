@@ -103,6 +103,7 @@ import picocli.CommandLine.ScopeType;
         hu.blackbelt.judo.cli.commands.StatusCommand.class,
         hu.blackbelt.judo.cli.commands.MermaidCommand.class,
         SaveCommand.class,
+        hu.blackbelt.judo.cli.commands.MergeCommand.class,
         DiscardCommand.class,
         ValidateCommand.class,
         TransformCommand.class,
@@ -1085,6 +1086,11 @@ public class JudoModelServer implements Callable<Integer> {
 
     public ReentrantLock getModelLock() {
         return modelLock;
+    }
+
+    /** The ESM schema (FQN resolver + quick validation) of the loaded model. */
+    public GenericModelSchema getEsmSchema() {
+        return esmSchema;
     }
 
     public PersistenceThread getPersistenceThread() {

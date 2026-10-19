@@ -32,21 +32,31 @@ final class MutationFixture implements AutoCloseable {
     int afterMutationCalls;
 
     MutationFixture() {
-        esm = EsmModel.buildEsmModel().uri(URI.createURI("urn:fixture.model")).build();
-        model = NamespaceFactory.eINSTANCE.createModel();
-        model.setName("M");
-        Package types = NamespaceFactory.eINSTANCE.createPackage();
-        types.setName("types");
-        StringType string = TypeFactory.eINSTANCE.createStringType();
-        string.setName("String");
-        string.setMaxLength(255);
-        types.getElements().add(string);
-        Package entities = NamespaceFactory.eINSTANCE.createPackage();
-        entities.setName("entities");
-        model.getElements().add(types);
-        model.getElements().add(entities);
-        esm.addContent(model);
+        this(null);
+    }
 
+    /** A fixture over an independent copy of a saved state (another worktree copy of the model). */
+    static MutationFixture of(byte[] state) {
+        return new MutationFixture(state);
+    }
+
+    private MutationFixture(byte[] state) {
+        if (state != null) {
+            // Load into the fixture's own resource: xmi:ids live in the resource, not the objects.
+            try {
+                esm = EsmModel.loadEsmModel(EsmModel.LoadArguments.esmLoadArgumentsBuilder()
+                    .uri(URI.createURI("urn:fixture.model"))
+                    .inputStream(new java.io.ByteArrayInputStream(state))
+                    .validateModel(false));
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+            model = (Model) esm.getResource().getContents().get(0);
+        } else {
+            esm = EsmModel.buildEsmModel().uri(URI.createURI("urn:fixture.model")).build();
+            model = build();
+            esm.addContent(model);
+        }
         esmSchema = GenericModelSchema.builder()
             .modelType("esm")
             .namespaceUriPrefix("http://blackbelt.hu/judo/meta/esm")
@@ -64,6 +74,22 @@ final class MutationFixture implements AutoCloseable {
             afterMutationCalls++;
             EsmFqnResolverImpl.invalidateCurrentCache();
         });
+    }
+
+    private static Model build() {
+        Model model = NamespaceFactory.eINSTANCE.createModel();
+        model.setName("M");
+        Package types = NamespaceFactory.eINSTANCE.createPackage();
+        types.setName("types");
+        StringType string = TypeFactory.eINSTANCE.createStringType();
+        string.setName("String");
+        string.setMaxLength(255);
+        types.getElements().add(string);
+        Package entities = NamespaceFactory.eINSTANCE.createPackage();
+        entities.setName("entities");
+        model.getElements().add(types);
+        model.getElements().add(entities);
+        return model;
     }
 
     JsonNode run(String document, Map<String, Object> variables) throws Exception {

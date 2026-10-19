@@ -15,8 +15,11 @@ This skill provides runtime information for the JUDO Model CLI tool.
 
 ## CLI JAR Location
 
+`$JUDO_NG` = the judo-ng checkout root (the parent of `runtime/` and `models/`), e.g.
+`JUDO_NG=$(cd "$(git rev-parse --show-toplevel)/../.." && pwd)` from inside this repo.
+
 ```bash
-CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+CLI_JAR="$JUDO_NG/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
 ```
 
 ## Model Path
@@ -48,6 +51,10 @@ The CLI uses a **daemon architecture**:
 - Unsaved edits: `$MODEL_DIR/.{model}.dirty` (+ `.base` hash, `.intent` commands). If the model
   file changes on disk, commands are refused until `discard --force`.
 - `save` merges the unsaved edits into the model file and prints the EMF Compare summary.
+- **Parallel work = copies + `merge`.** One model = one session = one writer: never edit one model
+  from two processes at once. Copy the model per worker, edit + `save` each copy, then
+  `-m <mine> merge <theirs> --base <common ancestor>`; resolve each conflict with its printed
+  `fix` line (or `--take <key>`), re-run with `--dry-run` until `conflicts 0`, then `save`.
   **The CLI never runs git**: committing is the user's job.
 - `status` shows unsaved edits, intent and the unsaved changes (vs. the saved file).
 - The daemon restarts itself when the jar changes (refused while there are unsaved edits).
@@ -70,6 +77,7 @@ The CLI uses a **daemon architecture**:
 | `validate` | ESM EVL + esm2ui/UI EVL + transform dry-run on the in-memory model; `--skip esm2ui,transform` |
 | `transform` | Pipeline on the in-memory model (+ esm2ui) |
 | `save` | Write the unsaved edits into the model file (no git) |
+| `merge` | `merge <theirs> --base <base> [--take <key>,..] [--prefer mine\|theirs] [--dry-run] [--json]`: three-way merge of a model copy (worktree) into the loaded model; conflicts with `fix` commands, exit 4 on open conflicts |
 | `discard` | Drop unsaved edits; `--derived [--from]`, `--all` |
 | `server` | Server management (status, stop) |
 
@@ -80,7 +88,7 @@ Output lines: `created/changed/removed ...`, then `error` / `valid` / `fix` on r
 ## Quick Commands
 
 ```bash
-CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
+CLI_JAR="$JUDO_NG/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
 MODEL_PATH=~/demo/model/demo.model
 
 # Discover syntax
@@ -111,6 +119,10 @@ java -jar $CLI_JAR -m $MODEL_PATH fill "<toFqn>"
 java -jar $CLI_JAR -m $MODEL_PATH update "<viewFqn>" --add feature --feature code,name
 java -jar $CLI_JAR -m $MODEL_PATH status
 java -jar $CLI_JAR -m $MODEL_PATH save
+
+# Merge a parallel copy (worktree) into this model
+java -jar $CLI_JAR -m $MODEL_PATH merge ../wt-b/model/demo.model --base /tmp/demo-base.model --dry-run
+java -jar $CLI_JAR -m $MODEL_PATH merge ../wt-b/model/demo.model --base /tmp/demo-base.model --take <key>
 
 # Validation (full run takes minutes on a large model; edits only run quick ESM EVL)
 java -jar $CLI_JAR -m $MODEL_PATH validate --skip esm2ui,transform
@@ -152,13 +164,13 @@ java -jar $CLI_JAR -m $MODEL_PATH discard --force
 
 **Step 1: Build judo-cli-api**
 ```bash
-cd /home/botond/judo-ng/models
+cd $JUDO_NG/models
 mvn clean install -f judo-cli-api/pom.xml -DskipTests
 ```
 
 **Step 2: Build metamodels (parallel)**
 ```bash
-cd /home/botond/judo-ng/models
+cd $JUDO_NG/models
 mvn clean install -f judo-meta-psm/pom.xml -DskipTests &
 mvn clean install -f judo-meta-esm/pom.xml -DskipTests &
 mvn clean install -f judo-meta-asm/pom.xml -DskipTests &
@@ -170,7 +182,7 @@ wait
 **Step 3: Build judo-model-cli** (pass the judo-meta-esm version with the editing-session /
 EsmUtils extensions on the command line; the pom pin is not changed)
 ```bash
-cd /home/botond/judo-ng/runtime/judo-model-cli
+cd $JUDO_NG/runtime/judo-model-cli
 mvn clean install -DskipTests -Djudo-meta-esm-version=1.2.0-SNAPSHOT
 ```
 
@@ -179,7 +191,7 @@ refuses while there are unsaved edits; `save` or `server stop --force` first).
 
 ### Quick Rebuild (CLI only)
 ```bash
-cd /home/botond/judo-ng/runtime/judo-model-cli
+cd $JUDO_NG/runtime/judo-model-cli
 mvn install -DskipTests
 java -jar $CLI_JAR -m $MODEL_PATH server stop --force
 ```
@@ -216,6 +228,7 @@ For comprehensive guides, see the `docs/` folder:
 | Document | Description |
 |----------|-------------|
 | [commands/index.md](docs/commands/index.md) | Every command, element references, output contract |
+| [commands/merge.md](docs/commands/merge.md) | Merging worktree copies, conflict kinds, fix commands |
 | [commands/migration-authoring.md](docs/commands/migration-authoring.md) | What changed with the authoring commands |
 | [user-guide/model-mutations.md](docs/user-guide/model-mutations.md) | Editing workflow end to end |
 | [user-guide/core-concepts.md](docs/user-guide/core-concepts.md) | Server architecture, model discovery, session management |
