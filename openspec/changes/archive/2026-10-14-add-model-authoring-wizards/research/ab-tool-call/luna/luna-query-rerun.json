@@ -1,0 +1,51 @@
+{
+ "model": "openai-codex/gpt-5.6-luna",
+ "arm": "Q3",
+ "task": "qq_invoice_columns",
+ "rep": 99,
+ "pass": true,
+ "wall_s": 3.3363399505615234,
+ "llm_s": 3.297860622406006,
+ "turns": 2,
+ "calls": 1,
+ "rejected": 0,
+ "bad": 0,
+ "tokens": 131,
+ "arg_chars": 166,
+ "error": null,
+ "log": [
+  {
+   "args": "{\"document\":\"query { nodes(type: \\\"DataColumn\\\", ns: \\\"app::svc::Invoice::Invoice_Table\\\", select: [\\\"fqn\\\", \\\"type\\\", \\\"nullable\\\", \\\"label\\\"], orderBy: \\\"fqn\\\") }\"}",
+   "exit": 0,
+   "error": ""
+  }
+ ],
+ "got": [
+  {
+   "fqn": "app::svc::Invoice::Invoice_Table::number",
+   "type": "app::types::String",
+   "nullable": true,
+   "label": null
+  },
+  {
+   "fqn": "app::svc::Invoice::Invoice_Table::paid",
+   "type": "app::types::Boolean",
+   "nullable": false,
+   "label": null
+  }
+ ],
+ "expected": [
+  {
+   "fqn": "app::svc::Invoice::Invoice_Table::number",
+   "label": null,
+   "nullable": true,
+   "type": "app::types::String"
+  },
+  {
+   "fqn": "app::svc::Invoice::Invoice_Table::paid",
+   "label": null,
+   "nullable": false,
+   "type": "app::types::Boolean"
+  }
+ ]
+}

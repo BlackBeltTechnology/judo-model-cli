@@ -1,299 +1,153 @@
 # Cross-Model Tracing
 
-**Navigation**: [Documentation Hub](../index.md) > [User Guide](index.md) > Cross-Model Tracing
+Trace an element through the transformation pipeline:
 
-This guide covers how to trace elements across JUDO model transformations.
+```
+esm → psm → asm → rdbms
+esm → ui
+```
 
-## Overview
-
-Cross-model tracing allows you to:
-- Find the RDBMS table for an ESM entity
-- Find the PSM entity for an ESM entity
-- Trace any element through the transformation chain
-- Navigate between source and target model elements
+Tracing reads the **composite xmi:ids** the transformations write into every derived element, e.g.
+`(asm/(psm/(esm/_M-aBQArKEe602_7YsQhzNw)/EntityType)/EntityClass)/Table`. No trace files
+(`*-esm2psm.model`, …) are needed.
 
 ## Trace API
 
-The trace API provides two main operations:
+| Operation | Direction | Answers |
+|-----------|-----------|---------|
+| `forward(fqn, sourceModel, targetModel, includeInternal)` | downstream (esm → psm → asm → rdbms, esm → ui) | "what did this element generate?" |
+| `backward(fqn, sourceModel, targetModel)` | upstream (rdbms → asm → psm → esm, ui → esm) | "where does this generated element come from?" |
 
-| Operation | Description |
-|-----------|-------------|
-| `forward` | Find all elements derived from a source element in a target model |
-| `backward` | Extract transformation chain from element's composite xmi:id |
+- Model names are `esm`, `psm`, `asm`, `rdbms`, `ui` (case-insensitive).
+- Every model a trace needs is loaded on demand — no priming query.
+- `fqn` takes the full FQN in the **source model's style**, or a short name that is unique in that model.
 
 ## Forward Tracing
 
-The `forward` operation finds all elements in a target model that were derived from a source element.
-
-### Basic Forward Query
-
 ```bash
-judo-cli -m model.model graphql '{
+judo-cli -m model/demo.model graphql '{
   trace {
-    forward(fqn: "demo::entities::Person", sourceModel: "esm", targetModel: "psm") {
+    forward(fqn: "demo::entities::Address", sourceModel: "esm", targetModel: "rdbms") {
       sourceFqn
-      sourceModelType
-      targetModelType
-      derivedElements {
-        fqn
-        element {
-          fqn
-          _type
-          modelType
-        }
-      }
+      derivedElements { fqn type rule }
     }
   }
 }'
 ```
 
-Output:
 ```json
-{
-  "data": {
-    "trace": {
-      "forward": {
-        "sourceFqn": "demo::entities::Person",
-        "sourceModelType": "esm",
-        "targetModelType": "psm",
-        "derivedElements": [
-          {
-            "fqn": "demo::entities::Person",
-            "element": {
-              "fqn": "demo::entities::Person",
-              "_type": "EntityType",
-              "modelType": "psm"
-            }
-          },
-          {
-            "fqn": "demo::entities::Person._refreshInstance...",
-            "element": {
-              "fqn": "demo::entities::Person._refreshInstance...",
-              "_type": "BoundOperation",
-              "modelType": "psm"
-            }
-          }
-        ]
-      }
-    }
-  }
-}
+{ "data": { "trace": { "forward": {
+  "sourceFqn": "demo::entities::Address",
+  "derivedElements": [
+    { "fqn": "demo.entities.Address", "type": "RdbmsTable", "rule": "Table" },
+    { "fqn": "demo.entities.Address#demo.entities.Address#_id", "type": "RdbmsIdentifierField", "rule": "..." },
+    { "fqn": "demo.entities.Address#demo.entities.Address#city", "type": "RdbmsValueField", "rule": "..." }
+  ] } } } }
 ```
 
-### ForwardTraceResult Fields
+`derivedElements` is empty when nothing was derived in that model (for example an enumeration has no
+RDBMS table).
+
+### ForwardTraceResult
 
 | Field | Description |
 |-------|-------------|
-| `sourceFqn` | FQN of the source element |
-| `sourceXmiId` | XMI ID of the source element |
-| `sourceModelType` | Model type of source |
-| `targetModelType` | Target model being searched |
-| `derivedElements` | List of derived elements found |
+| `sourceFqn` | FQN of the source element (the full FQN when a short name was given) |
+| `sourceXmiId` | xmi:id of the source element |
+| `sourceModelType` / `targetModelType` | The two models |
+| `derivedElements` | `fqn`, `xmiId` (composite), `type` (EClass), `rule` (last transformation rule), `element { fqn _type modelType }` |
 
-Each derived element contains:
-- `fqn` - FQN in the target model
-- `xmiId` - Composite XMI ID showing transformation path
-- `element` - Resolved element with full details (see below)
+### `includeInternal`
 
-### Element Field
-
-The `element` field provides detailed information about each derived element:
-
-| Field | Description |
-|-------|-------------|
-| `fqn` | Fully qualified name of the element |
-| `_type` | EClass type name (e.g., "EntityType", "BoundOperation") |
-| `modelType` | Model this element belongs to (esm, psm, asm, rdbms, ui) |
-
-```bash
-# Get derived elements with full type information
-judo-cli -m model.model graphql '{
-  trace {
-    forward(fqn: "demo::entities::User", sourceModel: "esm", targetModel: "psm") {
-      derivedElements {
-        fqn
-        element {
-          fqn
-          _type
-          modelType
-        }
-      }
-    }
-  }
-}'
-```
+By default bookkeeping elements are left out: `EAnnotation`, `EStringToStringMapEntry`,
+`EGenericType` and PSM `Cardinality` holders (in ASM they are about 70% of the matches).
+Pass `includeInternal: true` to get them.
 
 ## Backward Tracing
 
-The `backward` operation traces an element backward through the transformation pipeline using composite xmi:ids.
-
-### Basic Backward Query
-
 ```bash
-judo-cli -m model.model graphql '{
+judo-cli -m model/demo.model graphql '{
   trace {
-    backward(fqn: "demo::entities::Person", sourceModel: "rdbms", targetModel: "esm") {
+    backward(fqn: "demo.entities.Address#country", sourceModel: "rdbms", targetModel: "esm") {
+      sourceFqn
       targetFqn
-      targetModelType
-      hops {
-        modelType
-        fqn
-        xmiId
-        element {
-          fqn
-          _type
-          modelType
-        }
-      }
+      hops { modelType fqn rule }
     }
   }
 }'
 ```
 
-### BackwardTraceResult Fields
+```json
+{ "data": { "trace": { "backward": {
+  "sourceFqn": "demo.entities.Address#country",
+  "targetFqn": "demo::entities::Address.country",
+  "hops": [
+    { "modelType": "esm",   "fqn": "demo::entities::Address.country" },
+    { "modelType": "psm",   "fqn": "demo::entities::Address.country" },
+    { "modelType": "asm",   "fqn": "demo.entities.Address#country" },
+    { "modelType": "rdbms", "fqn": "demo.entities.Address#country" }
+  ] } } } }
+```
+
+The chain stops at `targetModel`: with `targetModel: "psm"` the hops are psm → asm → rdbms.
+
+### ChainResult
 
 | Field | Description |
 |-------|-------------|
-| `targetFqn` | FQN of the resolved element |
-| `targetModelType` | Model type of the element |
-| `targetXmiId` | XMI ID of the element |
-| `hops` | List of transformation hops |
+| `sourceFqn` / `sourceModelType` / `sourceXmiId` | The queried (derived) element |
+| `targetFqn` / `targetModelType` / `targetXmiId` | Its origin in `targetModel` |
+| `hops` | `modelType`, `fqn`, `xmiId`, `rule`, `element { fqn _type modelType }` — from `targetModel` (first) to the queried element (last) |
 
-Each hop contains:
-- `modelType` - The model type at this hop
-- `fqn` - FQN at this hop (if resolvable)
-- `xmiId` - XMI ID at this hop
-- `element` - Resolved element with fqn, _type, modelType
+## FQN Style per Model
+
+| Model | Example |
+|-------|---------|
+| ESM, PSM | `demo::entities::Address.city` |
+| ASM | `demo.entities.Address#city` |
+| RDBMS | table `demo.entities.Address`, column `demo.entities.Address#demo.entities.Address#city`, foreign key `demo.entities.Address#country` |
+
+## Where Derived Models Come From
+
+Each derived model is taken from the first directory that has a matching file
+(`*-psm.model`, `*-asm.model`, `*-rdbms_<db>.model`, `*-ui.model`):
+
+1. the directory given by `transform --load` or `discard --derived --force --from <dir>`
+2. `application/model/target/generated-resources/model/` (Maven build)
+3. `application/model/target/cli-generated/` (`transform` output)
+
+UI is looked for in `application/frontend-react/model/` first.
+
+## Errors
+
+Every problem is a GraphQL error and exit code 2; the message says what to do.
+
+| Situation | Message |
+|-----------|---------|
+| Unknown FQN | `'demo::entities::Nope' not found in esm (esm FQN style: demo::entities::Customer.email)` |
+| Short name matches several | `'city' is ambiguous in esm; use one of: demo::entities::Address.city, …` |
+| Unknown model | `unknown model 'foo' (valid: esm, psm, asm, rdbms, ui)` |
+| Wrong direction | `forward goes from a model to one derived from it (…); for psm → esm use backward(…)` |
+| Model missing | `model 'ui' is not available: no *-ui.model in <dirs>; run transform, or discard --derived --force --from <dir>` |
+| Model fails to load | `model 'rdbms' is not available: failed to load <file>: <reason>` |
+| Element created by a transformation | `'…' in psm has no esm origin (…); it was created by the transformation itself` |
 
 ## Use Cases
 
-### Find Database Tables for Entity
-
 ```bash
-judo-cli -m model.model graphql '{
-  trace {
-    forward(fqn: "demo::entities::Person", sourceModel: "esm", targetModel: "rdbms") {
-      derivedElements {
-        fqn
-        element { _type }
-      }
-    }
-  }
-}'
+# Database columns of one attribute
+judo-cli -m model/demo.model graphql '{ trace { forward(fqn: "demo::entities::Address.city", sourceModel: "esm", targetModel: "rdbms") { derivedElements { fqn type } } } }'
+
+# PSM operations generated for an entity
+judo-cli -m model/demo.model graphql '{ trace { forward(fqn: "demo::entities::Address", sourceModel: "esm", targetModel: "psm") { derivedElements { fqn type } } } }'
+
+# Which ESM attribute a column comes from
+judo-cli -m model/demo.model graphql '{ trace { backward(fqn: "demo.entities.Address#demo.entities.Address#city", sourceModel: "rdbms", targetModel: "esm") { targetFqn } } }'
+
+# Trace the CLI's own transform output
+judo-cli -m model/demo.model transform
+judo-cli -m model/demo.model discard --derived --force --from application/model/target/cli-generated
 ```
-
-### Find PSM Operations for ESM Entity
-
-```bash
-judo-cli -m model.model graphql '{
-  trace {
-    forward(fqn: "demo::entities::User", sourceModel: "esm", targetModel: "psm") {
-      derivedElements {
-        element {
-          fqn
-          _type
-          modelType
-        }
-      }
-    }
-  }
-}'
-```
-
-### Debugging Transformations
-
-When a transformation produces unexpected results, trace the element:
-
-```bash
-judo-cli -m model.model -v graphql '{
-  trace {
-    backward(fqn: "demo::entities::ProblemEntity", sourceModel: "rdbms", targetModel: "esm") {
-      targetFqn
-      hops {
-        modelType
-        fqn
-        xmiId
-      }
-    }
-  }
-}'
-```
-
-### Understanding XMI ID Composition
-
-The composite xmi:id format reveals the transformation path:
-
-```
-(asm/(psm/(esm/_M-aBQArKEe602_7YsQhzNw)/EntityType)/EntityClass)/Table
-```
-
-This reads as:
-- `esm/_M-aBQArKEe602_7YsQhzNw` - Original ESM element
-- `psm/.../EntityType` - PSM transformation produced EntityType
-- `asm/.../EntityClass` - ASM transformation produced EntityClass
-- `.../Table` - RDBMS transformation produced Table
-
-## Trace Models
-
-### How Tracing Works
-
-During transformation, trace models are generated:
-- `myproject-esm2psm.model` - ESM to PSM mappings
-- `myproject-psm2asm.model` - PSM to ASM mappings
-- `myproject-asm2rdbms_postgresql.model` - ASM to RDBMS mappings
-
-These trace models enable bidirectional navigation.
-
-### Trace Model Location
-
-```
-~/myproject/application/model/target/generated-resources/model/
-├── myproject-esm.model
-├── myproject-psm.model
-├── myproject-asm.model
-├── myproject-rdbms_postgresql.model
-├── myproject-esm2psm.model          # Trace model
-├── myproject-psm2asm.model          # Trace model
-└── myproject-asm2rdbms_postgresql.model  # Trace model
-```
-
-## Troubleshooting
-
-### Trace Returns Null or Empty
-
-**Problem**: `forward` or `backward` returns null or empty `derivedElements`
-
-**Causes**:
-1. Element not found in source model
-2. Trace models not generated
-3. Element excluded from transformation
-4. Target model not loaded (loads on first query)
-
-**Solution**:
-```bash
-# Verify element exists
-judo-cli -m model.model graphql '{
-  esm { resolve(fqn: "demo::entities::Person") { fqn type } }
-}'
-
-# Ensure target model is loaded first
-judo-cli -m model.model graphql '{ psm { entitytypes { totalCount } } }'
-
-# Re-run transformation to regenerate traces
-judo-cli -m model.model transform
-
-# Reload all models to pick up new trace models (no server restart needed)
-judo-cli -m model.model discard --force --all
-```
-
-### Invalid FQN Format
-
-**Problem**: `Invalid FQN format`
-
-**Solution**: Use correct FQN format for each model:
-- ESM: `demo::entities::Person`
-- ASM: `demo.entities.Person`
-- RDBMS: `demo::entities::Person`
 
 ---
 

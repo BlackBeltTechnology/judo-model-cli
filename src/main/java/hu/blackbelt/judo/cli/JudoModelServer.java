@@ -1,10 +1,6 @@
 package hu.blackbelt.judo.cli;
 
 import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.LoggerContext;
-import ch.qos.logback.classic.encoder.PatternLayoutEncoder;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.OutputStreamAppender;
 import graphql.schema.idl.SchemaPrinter;
 import hu.blackbelt.judo.cli.commands.*;
 import hu.blackbelt.judo.cli.graphql.CrossModelSchema;
@@ -12,8 +8,11 @@ import hu.blackbelt.judo.cli.graphql.ModelSchemaRegistry;
 import hu.blackbelt.judo.cli.graphql.ModelTransformationTracer;
 import hu.blackbelt.judo.cli.server.DerivedModelWatcher;
 import hu.blackbelt.judo.cli.server.FileWatcher;
+import hu.blackbelt.judo.cli.mutation.EsmTransaction;
 import hu.blackbelt.judo.cli.server.PersistenceThread;
 import hu.blackbelt.judo.cli.server.ServerManager;
+import hu.blackbelt.judo.cli.util.RequestLogging;
+import hu.blackbelt.judo.cli.util.RequestOptions;
 import hu.blackbelt.judo.cli.util.SessionMetadata;
 import hu.blackbelt.judo.meta.asm.cli.AsmFqnResolverImpl;
 import hu.blackbelt.judo.meta.asm.cli.AsmValidatorImpl;
@@ -89,7 +88,7 @@ import picocli.CommandLine.ScopeType;
 @Command(
     name = "judo",
     mixinStandardHelpOptions = true,
-    version = "1.1.0",
+    versionProvider = hu.blackbelt.judo.cli.util.ManifestVersion.class,
     description = "JUDO Model CLI - unified interface for model operations",
     subcommands = {
         QueryCommand.class,
@@ -98,9 +97,13 @@ import picocli.CommandLine.ScopeType;
         UpdateCommand.class,
         DeleteCommand.class,
         MoveCommand.class,
-        MoveUpCommand.class,
-        MoveDownCommand.class,
+        RelocateCommand.class,
+        FillCommand.class,
+        hu.blackbelt.judo.cli.commands.SplitCommand.class,
+        hu.blackbelt.judo.cli.commands.StatusCommand.class,
+        hu.blackbelt.judo.cli.commands.MermaidCommand.class,
         SaveCommand.class,
+        hu.blackbelt.judo.cli.commands.MergeCommand.class,
         DiscardCommand.class,
         ValidateCommand.class,
         TransformCommand.class,
@@ -147,22 +150,21 @@ public class JudoModelServer implements Callable<Integer> {
     @Option(
         names = { "-v", "--verbose" },
         scope = ScopeType.INHERIT,
-        description = "Enable verbose (DEBUG) logging"
+        description = "DEBUG log lines from the CLI (libraries stay at INFO); logs go to stderr"
     )
     boolean verbose;
 
     @Option(
         names = { "-q", "--quiet" },
         scope = ScopeType.INHERIT,
-        description = "Suppress log output (for piping)"
+        description = "Only warnings and errors in the log (logs go to stderr)"
     )
     boolean quiet;
 
     @Option(
         names = { "--mermaid" },
         scope = ScopeType.INHERIT,
-        hidden = true,
-        description = "Output as Mermaid diagram syntax"
+        description = "query/graphql: also print the result as a Mermaid classDiagram (-q: only the diagram). Whole model: see 'mermaid model'"
     )
     boolean mermaid;
 
@@ -224,6 +226,7 @@ public class JudoModelServer implements Callable<Integer> {
         new ModelSchemaRegistry();
     private final ReentrantLock modelLock = new ReentrantLock();
     private EsmModel loadedEsmModel;
+    private EsmTransaction esmTransaction;
     private ResourceSet resourceSet;
     private CrossModelSchema crossModelSchema;
     private final AtomicBoolean schemaExported = new AtomicBoolean(false);
@@ -252,11 +255,7 @@ public class JudoModelServer implements Callable<Integer> {
                     @Override
                     public int execute(ParseResult parseResult) {
                         // Configure logging based on verbosity flags before command runs
-                        (
-                            (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(
-                                Logger.ROOT_LOGGER_NAME
-                            )
-                        ).setLevel(app.getLogLevel());
+                        RequestLogging.applyProcessLevel(app.getLogLevel());
                         return super.execute(parseResult);
                     }
                 }
@@ -276,11 +275,7 @@ public class JudoModelServer implements Callable<Integer> {
         }
 
         try {
-            (
-                (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(
-                    Logger.ROOT_LOGGER_NAME
-                )
-            ).setLevel(getLogLevel());
+            RequestLogging.applyProcessLevel(getLogLevel());
             LOG.info("Starting JUDO Model Server for: {}", modelPath);
 
             // EAGER SOCKET: Start server socket BEFORE loading models
@@ -351,10 +346,35 @@ public class JudoModelServer implements Callable<Integer> {
         return 0;
     }
 
+    /** Thrown when the .dirty overlay was made on a different model file (field report 0001). */
+    public static final class StaleOverlayException extends RuntimeException {
+        final Path modelPath;
+
+        StaleOverlayException(String message, Path modelPath) {
+            super(message);
+            this.modelPath = modelPath;
+        }
+    }
+
+    private static StaleOverlayException staleOverlay(Throwable t) {
+        for (Throwable c = t; c != null; c = c.getCause() == c ? null : c.getCause()) {
+            if (c instanceof StaleOverlayException s) return s;
+        }
+        return null;
+    }
+
+    /** discard and server management stay usable so the user can recover. */
+    private static boolean allowedOnStaleOverlay(String[] args) {
+        for (String a : args) {
+            if (a.startsWith("-")) continue;
+            return "discard".equals(a) || "server".equals(a);
+        }
+        return false;
+    }
+
     /**
      * Handles a client connection.
-     * All output (logs and command output) goes to the same socket.
-     * Use --quiet flag to suppress logs for piping.
+     * Logs (LOG: prefixed) and command output share the socket; the client splits them.
      */
     private void handleClient(Socket socket) {
         try (
@@ -422,53 +442,32 @@ public class JudoModelServer implements Callable<Integer> {
 
     /**
      * Executes a Picocli command.
-     * All output goes to the same stream. Use --quiet to suppress logs for piping.
+     * Log lines go out prefixed LOG: (the client prints them to stderr); the result is unprefixed.
      *
      * @param args         the command arguments
      * @param outputStream the output stream
      * @return the exit code
      */
     private int executeCommand(String[] args, OutputStream outputStream) {
-        // Check for -v/--verbose and -q/--quiet flags
-        boolean requestVerbose = java.util.Arrays.stream(args).anyMatch(
-            arg -> "-v".equals(arg) || "--verbose".equals(arg)
-        );
-        boolean requestQuiet = java.util.Arrays.stream(args).anyMatch(
-            arg -> "-q".equals(arg) || "--quiet".equals(arg)
-        );
-
-        ch.qos.logback.classic.Logger rootLogger =
-            (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(
-                Logger.ROOT_LOGGER_NAME
-            );
-
-        // Set root logger level: default=INFO, -q=WARN, -v=DEBUG
-        Level previousLevel = rootLogger.getLevel();
-        Level requestLevel;
-        if (requestQuiet) {
-            requestLevel = Level.WARN;
-        } else if (requestVerbose) {
-            requestLevel = Level.DEBUG;
-        } else {
-            requestLevel = Level.INFO;
+        // -v/-q may appear anywhere (picocli ScopeType.INHERIT). The level applies to this
+        // request only; log lines go out prefixed LOG: and the client prints them to stderr.
+        java.util.List<String> argList = java.util.Arrays.asList(args);
+        PrintWriter writer = new PrintWriter(outputStream, true, StandardCharsets.UTF_8);
+        String conflict = RequestLogging.conflict(argList);
+        if (conflict != null) {
+            writer.println("error " + conflict);
+            writer.println("fix drop -q to see debug lines, or drop -v to keep only warnings");
+            writer.flush();
+            return 2;
         }
-        rootLogger.setLevel(requestLevel);
+        RequestLogging requestLogging = RequestLogging.open(
+            writer,
+            RequestLogging.levelFor(RequestLogging.verbose(argList), RequestLogging.quiet(argList))
+        );
+        // -q / --mermaid per request: picocli writes them into this shared object (racy)
+        RequestOptions requestOptions = RequestOptions.open(argList);
 
-        // Only attach log appender if NOT quiet
-        OutputStreamAppender<ILoggingEvent> socketAppender = null;
-        if (!requestQuiet) {
-            socketAppender = createSocketAppender(outputStream, requestLevel);
-            rootLogger.addAppender(socketAppender);
-        }
-
-        PrintWriter writer = null;
         try {
-            writer = new PrintWriter(
-                outputStream,
-                true,
-                StandardCharsets.UTF_8
-            );
-
             // Wait for models if this command needs them
             if (requiresModels(args)) {
                 try {
@@ -480,7 +479,14 @@ public class JudoModelServer implements Callable<Integer> {
                 }
 
                 // Check if model loading failed
-                if (modelLoadError != null) {
+                StaleOverlayException stale = staleOverlay(modelLoadError);
+                if (stale != null && !allowedOnStaleOverlay(args)) {
+                    writer.println("error " + stale.getMessage());
+                    writer.println("fix judo-cli -m " + stale.modelPath + " discard --force   # drop the unsaved edits");
+                    writer.println("fix restore the model file the edits were made on, then save (save-and-rebase)");
+                    return 2;
+                }
+                if (stale == null && modelLoadError != null) {
                     LOG.error("Models failed to load: {}", modelLoadError.getMessage());
                     return 1;
                 }
@@ -490,6 +496,7 @@ public class JudoModelServer implements Callable<Integer> {
             // (picocli doesn't reset boolean fields when absent)
             this.mermaid = false;
             this.quiet = false;
+            this.verbose = false;
 
             // Create CommandLine with all output to same stream
             CommandLine cmd = new CommandLine(this)
@@ -498,60 +505,15 @@ public class JudoModelServer implements Callable<Integer> {
 
             return cmd.execute(args);
         } finally {
-            // Restore previous log level
-            rootLogger.setLevel(previousLevel);
-            // Remove socket appender if attached
-            if (socketAppender != null) {
-                rootLogger.detachAppender(socketAppender);
-            }
-            // Flush output
-            if (writer != null) {
-                writer.flush();
-            }
+            requestOptions.close();
+            requestLogging.close();
+            writer.flush();
             try {
                 outputStream.flush();
             } catch (Exception e) {
                 // Ignore flush errors
             }
         }
-    }
-
-    /**
-     * Creates a logback appender that writes to the socket output stream.
-     * Uses threshold filter to respect log level.
-     *
-     * @param outStream the output stream to write to
-     * @param minLevel  the minimum log level to output
-     * @return configured appender
-     */
-    private OutputStreamAppender<ILoggingEvent> createSocketAppender(
-        OutputStream outStream,
-        Level minLevel
-    ) {
-        LoggerContext context =
-            (LoggerContext) LoggerFactory.getILoggerFactory();
-
-        PatternLayoutEncoder encoder = new PatternLayoutEncoder();
-        encoder.setContext(context);
-        encoder.setPattern("[%level] %msg%n");
-        encoder.start();
-
-        // ThresholdFilter to accept messages at or above minLevel
-        ch.qos.logback.classic.filter.ThresholdFilter filter =
-            new ch.qos.logback.classic.filter.ThresholdFilter();
-        filter.setLevel(minLevel.toString());
-        filter.setContext(context);
-        filter.start();
-
-        OutputStreamAppender<ILoggingEvent> appender =
-            new OutputStreamAppender<>();
-        appender.setContext(context);
-        appender.setEncoder(encoder);
-        appender.setOutputStream(outStream);
-        appender.addFilter(filter);
-        appender.start();
-
-        return appender;
     }
 
     /**
@@ -670,6 +632,11 @@ public class JudoModelServer implements Callable<Integer> {
         Path dirtyPath = PersistenceThread.computeDirtyFilePath(modelPath);
         Path loadPath = modelPath;
         if (Files.exists(dirtyPath)) {
+            String stale = PersistenceThread.checkOverlayBase(modelPath);
+            if (stale != null) {
+                // Never apply edits to a different base (field report 0001).
+                throw new StaleOverlayException(stale, modelPath);
+            }
             LOG.info("Found dirty file - recovering from: {}", dirtyPath);
             loadPath = dirtyPath;
         }
@@ -682,6 +649,10 @@ public class JudoModelServer implements Callable<Integer> {
 
         // Create GraphQL schema
         crossModelSchema = new CrossModelSchema(modelSchemaRegistry);
+        crossModelSchema.setTransactionSupport(this::getEsmTransaction, () -> {
+            markDirty();
+            hu.blackbelt.judo.meta.esm.cli.EsmFqnResolverImpl.invalidateCurrentCache();
+        });
 
         // Set up transformation tracer
         setupTracer();
@@ -697,50 +668,9 @@ public class JudoModelServer implements Callable<Integer> {
      * Sets up the transformation tracer for cross-model tracing queries.
      */
     private void setupTracer() {
-        // Derive project name from ESM model filename (e.g., "rackinspect.model" -> "rackinspect")
-        String modelFileName = modelPath.getFileName().toString();
-        String projectName = modelFileName.replace(".model", "");
-
-        // Derived models are in application/model/target/generated-resources/model/
-        // ESM model is in ~/rackinspect/model/rackinspect.model
-        // Derived models are in ~/rackinspect/application/model/target/generated-resources/model/
-        Path projectRoot = modelPath.getParent().getParent();
-        if (projectRoot == null) {
-            LOG.debug(
-                "Cannot set up tracer: unable to determine project root from model path"
-            );
-            return;
-        }
-
-        Path derivedModelsPath = projectRoot.resolve(
-            "application/model/target/generated-resources/model"
-        );
-        if (!Files.isDirectory(derivedModelsPath)) {
-            LOG.debug(
-                "Cannot set up tracer: derived models directory does not exist: {}",
-                derivedModelsPath
-            );
-            return;
-        }
-
-        try {
-            ModelTransformationTracer tracer = new ModelTransformationTracer(
-                modelSchemaRegistry
-            );
-
-            // Always set the tracer so the 'trace' field exists in the schema
-            // Traces will be loaded on demand when first queried
-            crossModelSchema.setTracer(tracer);
-            LOG.debug(
-                "Transformation tracer configured (traces will load on first query)"
-            );
-        } catch (Exception e) {
-            LOG.warn(
-                "Failed to set up transformation tracer: {}",
-                e.getMessage()
-            );
-            LOG.debug("Tracer setup error:", e);
-        }
+        // Always present: models load when a trace needs them; a missing model is a trace error
+        // that says where it was looked for (derivedModelProblem).
+        crossModelSchema.setTracer(new ModelTransformationTracer(modelSchemaRegistry, this::derivedModelProblem));
     }
 
     /**
@@ -844,21 +774,43 @@ public class JudoModelServer implements Callable<Integer> {
             resourceSet = loadedEsmModel.getResourceSet();
             esmSchema.setSharedModel(loadedEsmModel);
             modelSchemaRegistry.bind("esm", resourceSet);
+            // Every ESM mutation runs as an EsmEditingSession step (DECISIONS [51]).
+            if (esmTransaction != null) {
+                esmTransaction.dispose();
+            }
+            esmTransaction = EsmTransaction.open(loadedEsmModel);
+            esmTransaction.setFqn(o -> esmSchema.getFqn(o).orElseGet(() -> "id:" + o.eResource().getURIFragment(o)));
+            // Intent of edits recovered from an overlay stays visible in `status`.
+            if (path.getFileName().toString().endsWith(PersistenceThread.DIRTY_FILE_SUFFIX)) {
+                esmTransaction.recoverComments(PersistenceThread.readIntent(modelPath));
+            }
+            // The persistence thread must track the current ResourceSet (field report #2).
+            if (persistenceThread != null) {
+                persistenceThread.stop();
+                persistenceThread = new PersistenceThread(resourceSet, modelPath, modelLock);
+                persistenceThread.setIntentSupplier(() -> esmTransaction.allComments());
+                persistenceThread.start();
+            }
         } catch (Exception e) {
             LOG.error("Failed to load ESM model: {}", e.getMessage());
             throw new RuntimeException("Failed to load ESM model", e);
         }
     }
 
+    /** Where each derived model was looked for, and why it is missing (for trace/query errors). */
+    private final java.util.Map<String, java.util.List<Path>> derivedSearchDirs = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Map<String, String> derivedLoadErrors = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Map<String, String> derivedSuffixes = new java.util.concurrent.ConcurrentHashMap<>();
+
     /**
-     * Sets up background model loaders for derived models.
-     * These loaders are executed in parallel when the first query is made.
-     * <p>
-     * Model loading strategy:
-     * - If customDerivedModelPath is set (experimental mode via transform --load):
-     *   Primary: customDerivedModelPath, Fallback: generated-resources/model/
-     * - If customDerivedModelPath is null (official mode):
-     *   Only: generated-resources/model/ (official Maven build output)
+     * Sets up on-demand loaders for derived models. Each model is taken from the first directory
+     * that has a matching file:
+     * <ol>
+     *   <li>{@code customDerivedModelPath} ({@code transform --load}, {@code discard --derived --from})</li>
+     *   <li>{@code application/model/target/generated-resources/model} (Maven build)</li>
+     *   <li>{@code application/model/target/cli-generated} ({@code transform} output)</li>
+     * </ol>
+     * UI first looks in {@code application/frontend-react/model}.
      */
     private void setupModelLoaders() {
         Path projectRoot =
@@ -867,109 +819,57 @@ public class JudoModelServer implements Callable<Integer> {
                 : null;
         if (projectRoot == null) return;
 
-        // Official derived models directory (Maven build output)
-        Path officialDerivedDir = projectRoot.resolve(
-            "application/model/target/generated-resources/model"
-        );
-
-        // Primary directory depends on whether we're in experimental mode
-        Path primaryDir;
+        java.util.List<Path> dirs = new java.util.ArrayList<>();
         if (customDerivedModelPath != null) {
-            // Experimental mode: use custom path as primary
-            primaryDir = customDerivedModelPath;
-            LOG.info("Using experimental derived model directory: {}", customDerivedModelPath);
-        } else {
-            // Official mode: only use generated-resources/model/
-            primaryDir = officialDerivedDir;
+            LOG.info("Using derived model directory: {}", customDerivedModelPath);
+            dirs.add(customDerivedModelPath);
         }
+        dirs.add(projectRoot.resolve("application/model/target/generated-resources/model"));
+        dirs.add(projectRoot.resolve("application/model/target/cli-generated"));
+        java.util.List<Path> uiDirs = new java.util.ArrayList<>();
+        uiDirs.add(projectRoot.resolve("application/frontend-react/model"));
+        uiDirs.addAll(dirs);
 
-        // Fallback is always the official directory
-        Path fallbackDir = officialDerivedDir;
+        derivedLoadErrors.clear();
+        registerDerivedLoader("psm", "-psm.model", dirs);
+        registerDerivedLoader("asm", "-asm.model", dirs);
+        registerDerivedLoader("rdbms", "-rdbms_" + dbProvider + ".model", dirs);
+        registerDerivedLoader("ui", "-ui.model", uiDirs);
+    }
 
-        Path frontendModelsDir = projectRoot.resolve(
-            "application/frontend-react/model"
-        );
-
-        modelSchemaRegistry.setModelLoader("psm", () -> {
-            try {
-                LOG.info("Loading PSM model...");
-                loadDerivedModelWithFallback(
-                    primaryDir,
-                    fallbackDir,
-                    "-psm.model",
-                    "psm"
-                );
-            } catch (Exception e) {
-                LOG.warn("Could not load PSM model: {}", e.getMessage());
-            }
-        });
-        modelSchemaRegistry.setModelLoader("asm", () -> {
-            try {
-                LOG.info("Loading ASM model...");
-                loadDerivedModelWithFallback(
-                    primaryDir,
-                    fallbackDir,
-                    "-asm.model",
-                    "asm"
-                );
-            } catch (Exception e) {
-                LOG.warn("Could not load ASM model: {}", e.getMessage());
-            }
-        });
-        modelSchemaRegistry.setModelLoader("rdbms", () -> {
-            try {
-                LOG.info("Loading RDBMS model...");
-                loadDerivedModelWithFallback(
-                    primaryDir,
-                    fallbackDir,
-                    "-rdbms_" + dbProvider + ".model",
-                    "rdbms"
-                );
-            } catch (Exception e) {
-                LOG.warn("Could not load RDBMS model: {}", e.getMessage());
-            }
-        });
-        modelSchemaRegistry.setModelLoader("ui", () -> {
-            try {
-                LOG.info("Loading UI model...");
-                // UI model can be in frontend-react/model, or derived models dir
-                if (Files.isDirectory(frontendModelsDir)) {
-                    loadDerivedModel(frontendModelsDir, "-ui.model", "ui");
-                } else {
-                    loadDerivedModelWithFallback(
-                        primaryDir,
-                        fallbackDir,
-                        "-ui.model",
-                        "ui"
-                    );
+    private void registerDerivedLoader(String type, String suffix, java.util.List<Path> dirs) {
+        derivedSearchDirs.put(type, java.util.List.copyOf(dirs));
+        derivedSuffixes.put(type, suffix);
+        modelSchemaRegistry.setModelLoader(type, () -> {
+            LOG.info("Loading {} model...", type.toUpperCase(java.util.Locale.ROOT));
+            for (Path dir : dirs) {
+                File[] files = Files.isDirectory(dir) ? dir.toFile().listFiles((d, name) -> name.endsWith(suffix)) : null;
+                if (files != null && files.length > 0) {
+                    loadDerivedModelFromFile(files[0], type);
+                    modelSchemaRegistry.registerFilePath(type, files[0].toPath());
+                    return;
                 }
-            } catch (Exception e) {
-                LOG.warn("Could not load UI model: {}", e.getMessage());
             }
+            LOG.debug("No *{} in {}", suffix, dirs);
         });
     }
 
     /**
-     * Loads a derived model, checking cli-generated first, then falling back to build output.
+     * Why a derived model is not available: its load error, or the directories searched.
+     * Model names are lower case (psm, asm, rdbms, ui).
      */
-    private void loadDerivedModelWithFallback(
-        Path primaryDir,
-        Path fallbackDir,
-        String suffix,
-        String type
-    ) {
-        // Check cli-generated first (newer CLI output takes precedence)
-        if (Files.isDirectory(primaryDir)) {
-            File[] files = primaryDir
-                .toFile()
-                .listFiles((d, name) -> name.endsWith(suffix));
-            if (files != null && files.length > 0) {
-                loadDerivedModelFromFile(files[0], type);
-                return;
-            }
+    public String derivedModelProblem(String type) {
+        String error = derivedLoadErrors.get(type);
+        if (error != null) {
+            return error;
         }
-        // Fallback to build output
-        loadDerivedModel(fallbackDir, suffix, type);
+        java.util.List<Path> dirs = derivedSearchDirs.get(type);
+        if (dirs == null) {
+            return "no " + type + " model is configured for " + modelPath;
+        }
+        return "no *" + derivedSuffixes.get(type) + " in " + dirs.stream().map(Path::toString)
+            .collect(java.util.stream.Collectors.joining(", "))
+            + "; run `transform`, or `discard --derived --force --from <dir>` to load another directory";
     }
 
     private void loadDerivedModelFromFile(File file, String type) {
@@ -997,6 +897,7 @@ public class JudoModelServer implements Callable<Integer> {
                     modelSchemaRegistry.bind("asm", model.getResourceSet());
                 }
                 case "rdbms" -> {
+                    registerRdbmsPackages(); // rdbms models reference namemapping/datatypes/rules
                     RdbmsModel model = RdbmsModel.loadRdbmsModel(
                         RdbmsModel.LoadArguments.rdbmsLoadArgumentsBuilder()
                             .file(file)
@@ -1010,6 +911,7 @@ public class JudoModelServer implements Callable<Integer> {
                     UiModel model = UiModel.loadUiModel(
                         UiModel.LoadArguments.uiLoadArgumentsBuilder()
                             .file(file)
+                            .name(file.getName().replace("-ui.model", ""))
                             .validateModel(false)
                             .build()
                     );
@@ -1024,68 +926,7 @@ public class JudoModelServer implements Callable<Integer> {
                 file,
                 e.getMessage()
             );
-        }
-    }
-
-    private void loadDerivedModel(Path dir, String suffix, String type) {
-        try {
-            File[] files = dir
-                .toFile()
-                .listFiles((d, name) -> name.endsWith(suffix));
-            if (files == null || files.length == 0) return;
-
-            File file = files[0];
-
-            switch (type) {
-                case "psm" -> {
-                    PsmModel model = PsmModel.loadPsmModel(
-                        PsmModel.LoadArguments.psmLoadArgumentsBuilder()
-                            .file(file)
-                            .validateModel(false)
-                            .build()
-                    );
-                    psmSchema.setSharedModel(model);
-                    modelSchemaRegistry.bind("psm", model.getResourceSet());
-                }
-                case "asm" -> {
-                    AsmModel model = AsmModel.loadAsmModel(
-                        AsmModel.LoadArguments.asmLoadArgumentsBuilder()
-                            .file(file)
-                            .validateModel(false)
-                            .build()
-                    );
-                    asmSchema.setSharedModel(model);
-                    modelSchemaRegistry.bind("asm", model.getResourceSet());
-                }
-                case "rdbms" -> {
-                    registerRdbmsPackages();
-                    RdbmsModel model = RdbmsModel.loadRdbmsModel(
-                        RdbmsModel.LoadArguments.rdbmsLoadArgumentsBuilder()
-                            .file(file)
-                            .validateModel(false)
-                            .build()
-                    );
-                    rdbmsSchema.setSharedModel(model);
-                    modelSchemaRegistry.bind("rdbms", model.getResourceSet());
-                }
-                case "ui" -> {
-                    String name = file.getName().replace("-ui.model", "");
-                    UiModel model = UiModel.loadUiModel(
-                        UiModel.LoadArguments.uiLoadArgumentsBuilder()
-                            .file(file)
-                            .name(name)
-                            .validateModel(false)
-                            .build()
-                    );
-                    uiSchema.setSharedModel(model);
-                    modelSchemaRegistry.bind("ui", model.getResourceSet());
-                }
-            }
-
-            // Register file path for watching - when regenerated, model will be invalidated
-            modelSchemaRegistry.registerFilePath(type, file.toPath());
-        } catch (Exception e) {
-            LOG.debug("Failed to load {} model: {}", type, e.getMessage());
+            derivedLoadErrors.put(type, "failed to load " + file + ": " + e.getMessage());
         }
     }
 
@@ -1111,6 +952,7 @@ public class JudoModelServer implements Callable<Integer> {
             .port(actualPort)
             .pid(pid)
             .timestamp(System.currentTimeMillis())
+            .jar(hu.blackbelt.judo.cli.util.ManifestVersion.jarIdentity())
             .build();
 
         ServerManager.writeSession(modelPath, metadata);
@@ -1161,6 +1003,7 @@ public class JudoModelServer implements Callable<Integer> {
                 modelPath,
                 modelLock
             );
+            persistenceThread.setIntentSupplier(() -> esmTransaction == null ? List.of() : esmTransaction.allComments());
             persistenceThread.start();
         }
     }
@@ -1232,12 +1075,22 @@ public class JudoModelServer implements Callable<Integer> {
         return loadedEsmModel;
     }
 
+    /** The editing session of the loaded ESM model; every mutation step runs through it. */
+    public EsmTransaction getEsmTransaction() {
+        return esmTransaction;
+    }
+
     public CrossModelSchema getCrossModelSchema() {
         return crossModelSchema;
     }
 
     public ReentrantLock getModelLock() {
         return modelLock;
+    }
+
+    /** The ESM schema (FQN resolver + quick validation) of the loaded model. */
+    public GenericModelSchema getEsmSchema() {
+        return esmSchema;
     }
 
     public PersistenceThread getPersistenceThread() {
@@ -1283,14 +1136,14 @@ public class JudoModelServer implements Callable<Integer> {
      * When enabled, commands output Mermaid classDiagram syntax instead of JSON.
      */
     public boolean isMermaid() {
-        return mermaid;
+        return RequestOptions.mermaid().orElse(mermaid);
     }
 
     /**
      * Returns true if quiet mode is enabled.
      */
     public boolean isQuiet() {
-        return quiet;
+        return RequestOptions.quiet().orElse(quiet);
     }
 
     public void markDirty() {
@@ -1323,6 +1176,21 @@ public class JudoModelServer implements Callable<Integer> {
     }
 
     /**
+     * {@code discard --force} on a stale overlay: delete the overlay and its base record,
+     * then load the model file and start the daemon components as a normal start would.
+     */
+    public synchronized void recoverFromStaleOverlay() throws Exception {
+        if (staleOverlay(modelLoadError) == null) {
+            throw new IllegalStateException("no stale overlay");
+        }
+        Files.deleteIfExists(PersistenceThread.computeBaseHashPath(modelPath));
+        Files.deleteIfExists(PersistenceThread.computeDirtyFilePath(modelPath));
+        loadModels();
+        startDaemonComponents();
+        modelLoadError = null;
+    }
+
+    /**
      * Reloads the ESM model from the original file.
      */
     public void reloadModel() {
@@ -1341,7 +1209,7 @@ public class JudoModelServer implements Callable<Integer> {
      * Use this to reset derived models to the official Maven build state.
      */
     public void reloadOfficialDerivedModels() {
-        LOG.info("Reloading official derived models from generated-resources/model/...");
+        LOG.info("Reloading derived models (generated-resources/model/, then cli-generated/)...");
 
         // Clear any experimental path - use official location only
         customDerivedModelPath = null;
@@ -1352,7 +1220,7 @@ public class JudoModelServer implements Callable<Integer> {
         // Re-setup model loaders (will use generated-resources/model/)
         setupModelLoaders();
 
-        LOG.info("Derived models reset to official Maven build output.");
+        LOG.info("Derived models reset.");
     }
 
     /**

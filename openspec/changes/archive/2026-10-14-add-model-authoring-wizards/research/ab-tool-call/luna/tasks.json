@@ -1,0 +1,1869 @@
+{
+ "version": 1,
+ "seed": "seed.json",
+ "tasks": [
+  {
+   "id": "add_attribute",
+   "prompt": "Add a String attribute named `email` to the entity `app::entities::Partner`.",
+   "assertions": [
+    {
+     "op": "exists",
+     "fqn": "app::entities::Partner::email"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::entities::Partner::email",
+     "eq": "DataMember"
+    },
+    {
+     "op": "field",
+     "fqn": "app::entities::Partner::email",
+     "key": "type",
+     "eq": "app::types::String"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::entities::Partner::email",
+     "eq": "app::entities::Partner"
+    }
+   ]
+  },
+  {
+   "id": "enum_with_members",
+   "prompt": "Create an enumeration `app::types::Priority` with three members: `LOW` (ordinal 0), `MEDIUM` (ordinal 10) and `HIGH`, which must automatically receive the next free ordinal.",
+   "assertions": [
+    {
+     "op": "exists",
+     "fqn": "app::types::Priority"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::types::Priority",
+     "eq": "EnumerationType"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::types::Priority::LOW",
+     "eq": "EnumerationMember"
+    },
+    {
+     "op": "field",
+     "fqn": "app::types::Priority::LOW",
+     "key": "ordinal",
+     "eq": 0
+    },
+    {
+     "op": "field",
+     "fqn": "app::types::Priority::MEDIUM",
+     "key": "ordinal",
+     "eq": 10
+    },
+    {
+     "op": "field",
+     "fqn": "app::types::Priority::HIGH",
+     "key": "ordinal",
+     "eq": 11
+    },
+    {
+     "op": "child_names",
+     "fqn": "app::types::Priority",
+     "eq": [
+      "LOW",
+      "MEDIUM",
+      "HIGH"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "one_way_relation",
+   "prompt": "Add a one-way relation named `address` from the entity `app::entities::Partner` to the entity `app::entities::Address`.",
+   "assertions": [
+    {
+     "op": "exists",
+     "fqn": "app::entities::Partner::address"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::entities::Partner::address",
+     "eq": "OneWayRelationMember"
+    },
+    {
+     "op": "field",
+     "fqn": "app::entities::Partner::address",
+     "key": "type",
+     "eq": "app::entities::Address"
+    }
+   ]
+  },
+  {
+   "id": "operation_with_input",
+   "prompt": "Create a transfer object `app::svc::CreatePartnerInput` mapped to the entity `app::entities::Partner`, then add an operation `createPartner` to `app::entities::Partner` that uses that transfer object as its input.",
+   "assertions": [
+    {
+     "op": "exists",
+     "fqn": "app::svc::CreatePartnerInput"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::CreatePartnerInput",
+     "eq": "TransferObjectType"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::CreatePartnerInput",
+     "key": "entity",
+     "eq": "app::entities::Partner"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::entities::Partner::createPartner"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::entities::Partner::createPartner",
+     "eq": "Operation"
+    },
+    {
+     "op": "field",
+     "fqn": "app::entities::Partner::createPartner",
+     "key": "input",
+     "eq": "app::svc::CreatePartnerInput"
+    }
+   ]
+  },
+  {
+   "id": "data_column_active",
+   "prompt": "Add a boolean column named `active` to the table `app::svc::Partner::Partner_Table`, appended after the existing columns.",
+   "assertions": [
+    {
+     "op": "exists",
+     "fqn": "app::svc::Partner::Partner_Table::active"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::Partner::Partner_Table::active",
+     "eq": "DataColumn"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::Partner_Table::active",
+     "key": "type",
+     "eq": "app::types::Boolean"
+    },
+    {
+     "op": "child_names",
+     "fqn": "app::svc::Partner::Partner_Table",
+     "eq": [
+      "name",
+      "vatId",
+      "active"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "datafield_label",
+   "prompt": "Set the label of the data field `app::svc::Partner::Partner_View_Edit::name` to `Partner name`.",
+   "assertions": [
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::Partner_View_Edit::name",
+     "key": "label",
+     "eq": "Partner name"
+    }
+   ]
+  },
+  {
+   "id": "rename_attribute",
+   "prompt": "Rename the attribute `app::entities::Partner::vatId` to `taxId`, keeping its position among the entity's members.",
+   "assertions": [
+    {
+     "op": "not_exists",
+     "fqn": "app::entities::Partner::vatId"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::entities::Partner::taxId"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::entities::Partner::taxId",
+     "eq": "DataMember"
+    },
+    {
+     "op": "child_names",
+     "fqn": "app::entities::Partner",
+     "eq": [
+      "mapping",
+      "name",
+      "taxId",
+      "active",
+      "toggleActive"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "unset_default",
+   "prompt": "Remove the default value from the attribute `app::entities::Partner::active`.",
+   "assertions": [
+    {
+     "op": "exists",
+     "fqn": "app::entities::Partner::active"
+    },
+    {
+     "op": "no_field",
+     "fqn": "app::entities::Partner::active",
+     "key": "default"
+    },
+    {
+     "op": "field",
+     "fqn": "app::entities::Partner::active",
+     "key": "type",
+     "eq": "app::types::Boolean"
+    }
+   ]
+  },
+  {
+   "id": "delete_column_cascade",
+   "prompt": "Delete the column `app::svc::Partner::Partner_Table::vatId`, removing every dependency on it as well.",
+   "assertions": [
+    {
+     "op": "not_exists",
+     "fqn": "app::svc::Partner::Partner_Table::vatId"
+    },
+    {
+     "op": "child_names",
+     "fqn": "app::svc::Partner::Partner_Table",
+     "eq": [
+      "name"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "reorder_column",
+   "prompt": "Move the column `app::svc::Partner::Partner_Table::vatId` so that it becomes the first child of its table.",
+   "assertions": [
+    {
+     "op": "child_names",
+     "fqn": "app::svc::Partner::Partner_Table",
+     "eq": [
+      "vatId",
+      "name"
+     ]
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::Partner_Table::vatId",
+     "key": "type",
+     "eq": "app::types::String"
+    }
+   ]
+  },
+  {
+   "id": "access_generic_user",
+   "prompt": "Create an access entry `PartnerAccess` on the actor `app::actors::GenericUser` targeting `app::svc::Partner` with upper cardinality -1.",
+   "assertions": [
+    {
+     "op": "exists",
+     "fqn": "app::actors::GenericUser::PartnerAccess"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::actors::GenericUser::PartnerAccess",
+     "eq": "Access"
+    },
+    {
+     "op": "field",
+     "fqn": "app::actors::GenericUser::PartnerAccess",
+     "key": "target",
+     "eq": "app::svc::Partner"
+    },
+    {
+     "op": "field",
+     "fqn": "app::actors::GenericUser::PartnerAccess",
+     "key": "upper",
+     "eq": -1
+    }
+   ]
+  },
+  {
+   "id": "to_for_address",
+   "prompt": "Create a transfer object `app::svc::Address` mapped to the entity `app::entities::Address`; its generated table and view must be created as well.",
+   "assertions": [
+    {
+     "op": "exists",
+     "fqn": "app::svc::Address"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::Address",
+     "eq": "TransferObjectType"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Address",
+     "key": "entity",
+     "eq": "app::entities::Address"
+    },
+    {
+     "op": "child_names",
+     "fqn": "app::svc::Address",
+     "eq": [
+      "Address_Table",
+      "Address_View_Edit"
+     ]
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::Address::Address_Table",
+     "eq": "Table"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::Address::Address_View_Edit",
+     "eq": "View"
+    }
+   ]
+  },
+  {
+   "id": "group_with_datafield",
+   "prompt": "Create a group `Main` inside the view `app::svc::Partner::Partner_View_Edit` whose members are the existing data field `name`.",
+   "assertions": [
+    {
+     "op": "exists",
+     "fqn": "app::svc::Partner::Partner_View_Edit::Main"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::Partner::Partner_View_Edit::Main",
+     "eq": "Group"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::Partner_View_Edit::Main",
+     "key": "members",
+     "eq": [
+      "app::svc::Partner::Partner_View_Edit::name"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "table_operation_row",
+   "prompt": "Add a ROW table operation `ToggleActive` to the table `app::svc::Partner::Partner_Table` that invokes the operation `app::entities::Partner::toggleActive`.",
+   "assertions": [
+    {
+     "op": "exists",
+     "fqn": "app::svc::Partner::Partner_Table::ToggleActive"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::Partner::Partner_Table::ToggleActive",
+     "eq": "TableOperation"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::Partner_Table::ToggleActive",
+     "key": "operation",
+     "eq": "app::entities::Partner::toggleActive"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::Partner_Table::ToggleActive",
+     "key": "type",
+     "eq": "ROW"
+    }
+   ]
+  },
+  {
+   "id": "multi_step",
+   "prompt": "Create an entity `app::entities::Category` with a String attribute `title` and an operation `archive`.",
+   "assertions": [
+    {
+     "op": "exists",
+     "fqn": "app::entities::Category"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::entities::Category",
+     "eq": "EntityType"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::entities::Category::title"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::entities::Category::title",
+     "eq": "DataMember"
+    },
+    {
+     "op": "field",
+     "fqn": "app::entities::Category::title",
+     "key": "type",
+     "eq": "app::types::String"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::entities::Category::archive"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::entities::Category::archive",
+     "eq": "Operation"
+    }
+   ]
+  },
+  {
+   "id": "quoted_value",
+   "prompt": "Set the description of the data field `app::svc::Partner::Partner_View_Edit::name` to exactly: He said \"hi\" - ok",
+   "assertions": [
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::Partner_View_Edit::name",
+     "key": "description",
+     "eq": "He said \"hi\" - ok"
+    }
+   ]
+  },
+  {
+   "id": "cx_order_domain",
+   "prompt": "Create an entity `app::entities::Order` with: a required String attribute `orderNo`; an Integer attribute `total`; an attribute `status` of the enumeration `app::types::Status` with default `OPEN`; a required one-way relation `customer` to `app::entities::Partner`; and an operation `cancel`.",
+   "assertions": [
+    {
+     "op": "exists",
+     "fqn": "app::entities::Order"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::entities::Order",
+     "eq": "EntityType"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::entities::Order",
+     "eq": "app::entities"
+    },
+    {
+     "op": "field",
+     "fqn": "app::entities::Order",
+     "key": "abstract",
+     "eq": false
+    },
+    {
+     "op": "exists",
+     "fqn": "app::entities::Order::cancel"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::entities::Order::cancel",
+     "eq": "Operation"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::entities::Order::cancel",
+     "eq": "app::entities::Order"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::entities::Order::customer"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::entities::Order::customer",
+     "eq": "OneWayRelationMember"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::entities::Order::customer",
+     "eq": "app::entities::Order"
+    },
+    {
+     "op": "field",
+     "fqn": "app::entities::Order::customer",
+     "key": "required",
+     "eq": true
+    },
+    {
+     "op": "field",
+     "fqn": "app::entities::Order::customer",
+     "key": "type",
+     "eq": "app::entities::Partner"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::entities::Order::mapping"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::entities::Order::mapping",
+     "eq": "Mapping"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::entities::Order::mapping",
+     "eq": "app::entities::Order"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::entities::Order::orderNo"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::entities::Order::orderNo",
+     "eq": "DataMember"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::entities::Order::orderNo",
+     "eq": "app::entities::Order"
+    },
+    {
+     "op": "field",
+     "fqn": "app::entities::Order::orderNo",
+     "key": "required",
+     "eq": true
+    },
+    {
+     "op": "field",
+     "fqn": "app::entities::Order::orderNo",
+     "key": "type",
+     "eq": "app::types::String"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::entities::Order::status"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::entities::Order::status",
+     "eq": "DataMember"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::entities::Order::status",
+     "eq": "app::entities::Order"
+    },
+    {
+     "op": "field",
+     "fqn": "app::entities::Order::status",
+     "key": "default",
+     "eq": "OPEN"
+    },
+    {
+     "op": "field",
+     "fqn": "app::entities::Order::status",
+     "key": "required",
+     "eq": false
+    },
+    {
+     "op": "field",
+     "fqn": "app::entities::Order::status",
+     "key": "type",
+     "eq": "app::types::Status"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::entities::Order::total"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::entities::Order::total",
+     "eq": "DataMember"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::entities::Order::total",
+     "eq": "app::entities::Order"
+    },
+    {
+     "op": "field",
+     "fqn": "app::entities::Order::total",
+     "key": "required",
+     "eq": false
+    },
+    {
+     "op": "field",
+     "fqn": "app::entities::Order::total",
+     "key": "type",
+     "eq": "app::types::Integer"
+    }
+   ],
+   "reference_steps": 6
+  },
+  {
+   "id": "cx_invoice_page",
+   "prompt": "Build an invoice feature: (1) entity `app::entities::Invoice` with String attribute `number` and Boolean attribute `paid`, plus an operation `markPaid`; (2) transfer object `app::svc::Invoice` mapped to that entity; (3) in its table add columns `number` (String) and `paid` (Boolean, not nullable); (4) in its edit view add field `number` (String, label `Invoice number`) and field `paid` (Boolean, widget CHECKBOX); (5) give the transfer object its own operation `markPaid` and expose it on the table as a ROW table operation named `markPaid` with label `Mark paid`; (6) on actor `app::actors::GenericUser` add an access `invoices` targeting `app::svc::Invoice` with create ALL and update OWNER.",
+   "assertions": [
+    {
+     "op": "exists",
+     "fqn": "app::actors::GenericUser::invoices"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::actors::GenericUser::invoices",
+     "eq": "Access"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::actors::GenericUser::invoices",
+     "eq": "app::actors::GenericUser"
+    },
+    {
+     "op": "field",
+     "fqn": "app::actors::GenericUser::invoices",
+     "key": "create",
+     "eq": "ALL"
+    },
+    {
+     "op": "field",
+     "fqn": "app::actors::GenericUser::invoices",
+     "key": "delete",
+     "eq": "NONE"
+    },
+    {
+     "op": "field",
+     "fqn": "app::actors::GenericUser::invoices",
+     "key": "lower",
+     "eq": 0
+    },
+    {
+     "op": "field",
+     "fqn": "app::actors::GenericUser::invoices",
+     "key": "target",
+     "eq": "app::svc::Invoice"
+    },
+    {
+     "op": "field",
+     "fqn": "app::actors::GenericUser::invoices",
+     "key": "update",
+     "eq": "OWNER"
+    },
+    {
+     "op": "field",
+     "fqn": "app::actors::GenericUser::invoices",
+     "key": "upper",
+     "eq": -1
+    },
+    {
+     "op": "exists",
+     "fqn": "app::entities::Invoice"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::entities::Invoice",
+     "eq": "EntityType"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::entities::Invoice",
+     "eq": "app::entities"
+    },
+    {
+     "op": "field",
+     "fqn": "app::entities::Invoice",
+     "key": "abstract",
+     "eq": false
+    },
+    {
+     "op": "exists",
+     "fqn": "app::entities::Invoice::mapping"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::entities::Invoice::mapping",
+     "eq": "Mapping"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::entities::Invoice::mapping",
+     "eq": "app::entities::Invoice"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::entities::Invoice::markPaid"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::entities::Invoice::markPaid",
+     "eq": "Operation"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::entities::Invoice::markPaid",
+     "eq": "app::entities::Invoice"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::entities::Invoice::number"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::entities::Invoice::number",
+     "eq": "DataMember"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::entities::Invoice::number",
+     "eq": "app::entities::Invoice"
+    },
+    {
+     "op": "field",
+     "fqn": "app::entities::Invoice::number",
+     "key": "required",
+     "eq": false
+    },
+    {
+     "op": "field",
+     "fqn": "app::entities::Invoice::number",
+     "key": "type",
+     "eq": "app::types::String"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::entities::Invoice::paid"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::entities::Invoice::paid",
+     "eq": "DataMember"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::entities::Invoice::paid",
+     "eq": "app::entities::Invoice"
+    },
+    {
+     "op": "field",
+     "fqn": "app::entities::Invoice::paid",
+     "key": "required",
+     "eq": false
+    },
+    {
+     "op": "field",
+     "fqn": "app::entities::Invoice::paid",
+     "key": "type",
+     "eq": "app::types::Boolean"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::svc::Invoice"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::Invoice",
+     "eq": "TransferObjectType"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::svc::Invoice",
+     "eq": "app::svc"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Invoice",
+     "key": "abstract",
+     "eq": false
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Invoice",
+     "key": "entity",
+     "eq": "app::entities::Invoice"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::svc::Invoice::Invoice_Table"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::Invoice::Invoice_Table",
+     "eq": "Table"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::svc::Invoice::Invoice_Table",
+     "eq": "app::svc::Invoice"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::svc::Invoice::Invoice_Table::markPaid"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::Invoice::Invoice_Table::markPaid",
+     "eq": "TableOperation"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::svc::Invoice::Invoice_Table::markPaid",
+     "eq": "app::svc::Invoice::Invoice_Table"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Invoice::Invoice_Table::markPaid",
+     "key": "label",
+     "eq": "Mark paid"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Invoice::Invoice_Table::markPaid",
+     "key": "operation",
+     "eq": "app::svc::Invoice::markPaid"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Invoice::Invoice_Table::markPaid",
+     "key": "type",
+     "eq": "ROW"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::svc::Invoice::Invoice_Table::number"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::Invoice::Invoice_Table::number",
+     "eq": "DataColumn"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::svc::Invoice::Invoice_Table::number",
+     "eq": "app::svc::Invoice::Invoice_Table"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Invoice::Invoice_Table::number",
+     "key": "nullable",
+     "eq": true
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Invoice::Invoice_Table::number",
+     "key": "type",
+     "eq": "app::types::String"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::svc::Invoice::Invoice_Table::paid"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::Invoice::Invoice_Table::paid",
+     "eq": "DataColumn"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::svc::Invoice::Invoice_Table::paid",
+     "eq": "app::svc::Invoice::Invoice_Table"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Invoice::Invoice_Table::paid",
+     "key": "nullable",
+     "eq": false
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Invoice::Invoice_Table::paid",
+     "key": "type",
+     "eq": "app::types::Boolean"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::svc::Invoice::Invoice_View_Edit"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::Invoice::Invoice_View_Edit",
+     "eq": "View"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::svc::Invoice::Invoice_View_Edit",
+     "eq": "app::svc::Invoice"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::svc::Invoice::Invoice_View_Edit::number"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::Invoice::Invoice_View_Edit::number",
+     "eq": "DataField"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::svc::Invoice::Invoice_View_Edit::number",
+     "eq": "app::svc::Invoice::Invoice_View_Edit"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Invoice::Invoice_View_Edit::number",
+     "key": "label",
+     "eq": "Invoice number"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Invoice::Invoice_View_Edit::number",
+     "key": "type",
+     "eq": "app::types::String"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Invoice::Invoice_View_Edit::number",
+     "key": "widget",
+     "eq": "TEXT"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::svc::Invoice::Invoice_View_Edit::paid"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::Invoice::Invoice_View_Edit::paid",
+     "eq": "DataField"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::svc::Invoice::Invoice_View_Edit::paid",
+     "eq": "app::svc::Invoice::Invoice_View_Edit"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Invoice::Invoice_View_Edit::paid",
+     "key": "type",
+     "eq": "app::types::Boolean"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Invoice::Invoice_View_Edit::paid",
+     "key": "widget",
+     "eq": "CHECKBOX"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::svc::Invoice::markPaid"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::Invoice::markPaid",
+     "eq": "Operation"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::svc::Invoice::markPaid",
+     "eq": "app::svc::Invoice"
+    }
+   ],
+   "reference_steps": 12
+  },
+  {
+   "id": "cx_refactor_vat",
+   "prompt": "Refactor the VAT id: rename attribute `app::entities::Partner::vatId` to `taxId`; rename the table column `app::svc::Partner::Partner_Table::vatId` to `taxId`, give it label `Tax ID`, and make it the first column of the table; then add a String field `taxId` with label `Tax ID` to `app::svc::Partner::Partner_View_Edit`.",
+   "assertions": [
+    {
+     "op": "not_exists",
+     "fqn": "app::entities::Partner::vatId"
+    },
+    {
+     "op": "not_exists",
+     "fqn": "app::svc::Partner::Partner_Table::vatId"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::entities::Partner::taxId"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::entities::Partner::taxId",
+     "eq": "DataMember"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::entities::Partner::taxId",
+     "eq": "app::entities::Partner"
+    },
+    {
+     "op": "field",
+     "fqn": "app::entities::Partner::taxId",
+     "key": "required",
+     "eq": false
+    },
+    {
+     "op": "field",
+     "fqn": "app::entities::Partner::taxId",
+     "key": "type",
+     "eq": "app::types::String"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::svc::Partner::Partner_Table::taxId"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::Partner::Partner_Table::taxId",
+     "eq": "DataColumn"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::svc::Partner::Partner_Table::taxId",
+     "eq": "app::svc::Partner::Partner_Table"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::Partner_Table::taxId",
+     "key": "label",
+     "eq": "Tax ID"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::Partner_Table::taxId",
+     "key": "nullable",
+     "eq": true
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::Partner_Table::taxId",
+     "key": "type",
+     "eq": "app::types::String"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::svc::Partner::Partner_View_Edit::taxId"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::Partner::Partner_View_Edit::taxId",
+     "eq": "DataField"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::svc::Partner::Partner_View_Edit::taxId",
+     "eq": "app::svc::Partner::Partner_View_Edit"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::Partner_View_Edit::taxId",
+     "key": "label",
+     "eq": "Tax ID"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::Partner_View_Edit::taxId",
+     "key": "type",
+     "eq": "app::types::String"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::Partner_View_Edit::taxId",
+     "key": "widget",
+     "eq": "TEXT"
+    },
+    {
+     "op": "child_names",
+     "fqn": "app::svc::Partner::Partner_Table",
+     "eq": [
+      "taxId",
+      "name"
+     ]
+    }
+   ],
+   "reference_steps": 4
+  },
+  {
+   "id": "cx_priority_enum",
+   "prompt": "Introduce priorities: create enumeration `app::types::Priority` with members LOW, MEDIUM, HIGH (in this order, ordinals 0,1,2); add attribute `priority` of that type with default `MEDIUM` to entity `app::entities::Partner`; add a table column `priority` of that type with label `Priority` to `app::svc::Partner::Partner_Table`; add a field `priority` of that type with widget SELECT to `app::svc::Partner::Partner_View_Edit`.",
+   "assertions": [
+    {
+     "op": "exists",
+     "fqn": "app::entities::Partner::priority"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::entities::Partner::priority",
+     "eq": "DataMember"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::entities::Partner::priority",
+     "eq": "app::entities::Partner"
+    },
+    {
+     "op": "field",
+     "fqn": "app::entities::Partner::priority",
+     "key": "default",
+     "eq": "MEDIUM"
+    },
+    {
+     "op": "field",
+     "fqn": "app::entities::Partner::priority",
+     "key": "required",
+     "eq": false
+    },
+    {
+     "op": "field",
+     "fqn": "app::entities::Partner::priority",
+     "key": "type",
+     "eq": "app::types::Priority"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::svc::Partner::Partner_Table::priority"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::Partner::Partner_Table::priority",
+     "eq": "DataColumn"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::svc::Partner::Partner_Table::priority",
+     "eq": "app::svc::Partner::Partner_Table"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::Partner_Table::priority",
+     "key": "label",
+     "eq": "Priority"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::Partner_Table::priority",
+     "key": "nullable",
+     "eq": true
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::Partner_Table::priority",
+     "key": "type",
+     "eq": "app::types::Priority"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::svc::Partner::Partner_View_Edit::priority"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::Partner::Partner_View_Edit::priority",
+     "eq": "DataField"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::svc::Partner::Partner_View_Edit::priority",
+     "eq": "app::svc::Partner::Partner_View_Edit"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::Partner_View_Edit::priority",
+     "key": "type",
+     "eq": "app::types::Priority"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::Partner_View_Edit::priority",
+     "key": "widget",
+     "eq": "SELECT"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::types::Priority"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::types::Priority",
+     "eq": "EnumerationType"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::types::Priority",
+     "eq": "app::types"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::types::Priority::HIGH"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::types::Priority::HIGH",
+     "eq": "EnumerationMember"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::types::Priority::HIGH",
+     "eq": "app::types::Priority"
+    },
+    {
+     "op": "field",
+     "fqn": "app::types::Priority::HIGH",
+     "key": "ordinal",
+     "eq": 2
+    },
+    {
+     "op": "exists",
+     "fqn": "app::types::Priority::LOW"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::types::Priority::LOW",
+     "eq": "EnumerationMember"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::types::Priority::LOW",
+     "eq": "app::types::Priority"
+    },
+    {
+     "op": "field",
+     "fqn": "app::types::Priority::LOW",
+     "key": "ordinal",
+     "eq": 0
+    },
+    {
+     "op": "exists",
+     "fqn": "app::types::Priority::MEDIUM"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::types::Priority::MEDIUM",
+     "eq": "EnumerationMember"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::types::Priority::MEDIUM",
+     "eq": "app::types::Priority"
+    },
+    {
+     "op": "field",
+     "fqn": "app::types::Priority::MEDIUM",
+     "key": "ordinal",
+     "eq": 1
+    },
+    {
+     "op": "child_names",
+     "fqn": "app::types::Priority",
+     "eq": [
+      "LOW",
+      "MEDIUM",
+      "HIGH"
+     ]
+    }
+   ],
+   "reference_steps": 7
+  },
+  {
+   "id": "cx_view_groups",
+   "prompt": "Lay out `app::svc::Partner::Partner_View_Edit`: add a String field `vatId` with label `VAT`, and a Boolean field `active` with widget CHECKBOX; then create a group `main` (label `Main`) whose members are the fields `name` and `vatId` of that view, and a group `flags` (label `Flags`) whose only member is the field `active`.",
+   "assertions": [
+    {
+     "op": "exists",
+     "fqn": "app::svc::Partner::Partner_View_Edit::active"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::Partner::Partner_View_Edit::active",
+     "eq": "DataField"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::svc::Partner::Partner_View_Edit::active",
+     "eq": "app::svc::Partner::Partner_View_Edit"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::Partner_View_Edit::active",
+     "key": "type",
+     "eq": "app::types::Boolean"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::Partner_View_Edit::active",
+     "key": "widget",
+     "eq": "CHECKBOX"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::svc::Partner::Partner_View_Edit::flags"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::Partner::Partner_View_Edit::flags",
+     "eq": "Group"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::svc::Partner::Partner_View_Edit::flags",
+     "eq": "app::svc::Partner::Partner_View_Edit"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::Partner_View_Edit::flags",
+     "key": "label",
+     "eq": "Flags"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::Partner_View_Edit::flags",
+     "key": "members",
+     "eq": [
+      "app::svc::Partner::Partner_View_Edit::active"
+     ]
+    },
+    {
+     "op": "exists",
+     "fqn": "app::svc::Partner::Partner_View_Edit::main"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::Partner::Partner_View_Edit::main",
+     "eq": "Group"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::svc::Partner::Partner_View_Edit::main",
+     "eq": "app::svc::Partner::Partner_View_Edit"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::Partner_View_Edit::main",
+     "key": "label",
+     "eq": "Main"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::Partner_View_Edit::main",
+     "key": "members",
+     "eq": [
+      "app::svc::Partner::Partner_View_Edit::name",
+      "app::svc::Partner::Partner_View_Edit::vatId"
+     ]
+    },
+    {
+     "op": "exists",
+     "fqn": "app::svc::Partner::Partner_View_Edit::vatId"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::Partner::Partner_View_Edit::vatId",
+     "eq": "DataField"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::svc::Partner::Partner_View_Edit::vatId",
+     "eq": "app::svc::Partner::Partner_View_Edit"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::Partner_View_Edit::vatId",
+     "key": "label",
+     "eq": "VAT"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::Partner_View_Edit::vatId",
+     "key": "type",
+     "eq": "app::types::String"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::Partner_View_Edit::vatId",
+     "key": "widget",
+     "eq": "TEXT"
+    }
+   ],
+   "reference_steps": 4
+  },
+  {
+   "id": "cx_cleanup",
+   "prompt": "Clean up: delete the column `name` from `app::svc::Partner::Partner_Table`; delete the entity `app::entities::Address`; make `app::entities::Partner::active` required with default `true`; and set the description of `app::entities::Partner::name` to exactly: Legal name, e.g. \"ACME, Inc.\" (with the double quotes and commas).",
+   "assertions": [
+    {
+     "op": "not_exists",
+     "fqn": "app::entities::Address"
+    },
+    {
+     "op": "not_exists",
+     "fqn": "app::entities::Address::mapping"
+    },
+    {
+     "op": "not_exists",
+     "fqn": "app::svc::Partner::Partner_Table::name"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::entities::Partner::active"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::entities::Partner::active",
+     "eq": "DataMember"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::entities::Partner::active",
+     "eq": "app::entities::Partner"
+    },
+    {
+     "op": "field",
+     "fqn": "app::entities::Partner::active",
+     "key": "default",
+     "eq": "true"
+    },
+    {
+     "op": "field",
+     "fqn": "app::entities::Partner::active",
+     "key": "required",
+     "eq": true
+    },
+    {
+     "op": "field",
+     "fqn": "app::entities::Partner::active",
+     "key": "type",
+     "eq": "app::types::Boolean"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::entities::Partner::name"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::entities::Partner::name",
+     "eq": "DataMember"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::entities::Partner::name",
+     "eq": "app::entities::Partner"
+    },
+    {
+     "op": "field",
+     "fqn": "app::entities::Partner::name",
+     "key": "description",
+     "eq": "Legal name, e.g. \"ACME, Inc.\""
+    },
+    {
+     "op": "field",
+     "fqn": "app::entities::Partner::name",
+     "key": "required",
+     "eq": false
+    },
+    {
+     "op": "field",
+     "fqn": "app::entities::Partner::name",
+     "key": "type",
+     "eq": "app::types::String"
+    }
+   ],
+   "reference_steps": 4
+  },
+  {
+   "id": "cx_admin_portal",
+   "prompt": "Set up an admin portal: create actor `app::actors::Admin`; create transfer object `app::svc::AdminPartner` mapped to `app::entities::Partner`; give Admin an access `partners` targeting AdminPartner with create, update and delete all set to ALL; and give actor `app::actors::GenericUser` an access `self` targeting `app::svc::Partner` with lower 1, upper 1 and update SELF.",
+   "assertions": [
+    {
+     "op": "exists",
+     "fqn": "app::actors::Admin"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::actors::Admin",
+     "eq": "ActorType"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::actors::Admin",
+     "eq": "app::actors"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::actors::Admin::partners"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::actors::Admin::partners",
+     "eq": "Access"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::actors::Admin::partners",
+     "eq": "app::actors::Admin"
+    },
+    {
+     "op": "field",
+     "fqn": "app::actors::Admin::partners",
+     "key": "create",
+     "eq": "ALL"
+    },
+    {
+     "op": "field",
+     "fqn": "app::actors::Admin::partners",
+     "key": "delete",
+     "eq": "ALL"
+    },
+    {
+     "op": "field",
+     "fqn": "app::actors::Admin::partners",
+     "key": "lower",
+     "eq": 0
+    },
+    {
+     "op": "field",
+     "fqn": "app::actors::Admin::partners",
+     "key": "target",
+     "eq": "app::svc::AdminPartner"
+    },
+    {
+     "op": "field",
+     "fqn": "app::actors::Admin::partners",
+     "key": "update",
+     "eq": "ALL"
+    },
+    {
+     "op": "field",
+     "fqn": "app::actors::Admin::partners",
+     "key": "upper",
+     "eq": -1
+    },
+    {
+     "op": "exists",
+     "fqn": "app::actors::GenericUser::self"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::actors::GenericUser::self",
+     "eq": "Access"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::actors::GenericUser::self",
+     "eq": "app::actors::GenericUser"
+    },
+    {
+     "op": "field",
+     "fqn": "app::actors::GenericUser::self",
+     "key": "create",
+     "eq": "NONE"
+    },
+    {
+     "op": "field",
+     "fqn": "app::actors::GenericUser::self",
+     "key": "delete",
+     "eq": "NONE"
+    },
+    {
+     "op": "field",
+     "fqn": "app::actors::GenericUser::self",
+     "key": "lower",
+     "eq": 1
+    },
+    {
+     "op": "field",
+     "fqn": "app::actors::GenericUser::self",
+     "key": "target",
+     "eq": "app::svc::Partner"
+    },
+    {
+     "op": "field",
+     "fqn": "app::actors::GenericUser::self",
+     "key": "update",
+     "eq": "SELF"
+    },
+    {
+     "op": "field",
+     "fqn": "app::actors::GenericUser::self",
+     "key": "upper",
+     "eq": 1
+    },
+    {
+     "op": "exists",
+     "fqn": "app::svc::AdminPartner"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::AdminPartner",
+     "eq": "TransferObjectType"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::svc::AdminPartner",
+     "eq": "app::svc"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::AdminPartner",
+     "key": "abstract",
+     "eq": false
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::AdminPartner",
+     "key": "entity",
+     "eq": "app::entities::Partner"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::svc::AdminPartner::AdminPartner_Table"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::AdminPartner::AdminPartner_Table",
+     "eq": "Table"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::svc::AdminPartner::AdminPartner_Table",
+     "eq": "app::svc::AdminPartner"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::svc::AdminPartner::AdminPartner_View_Edit"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::AdminPartner::AdminPartner_View_Edit",
+     "eq": "View"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::svc::AdminPartner::AdminPartner_View_Edit",
+     "eq": "app::svc::AdminPartner"
+    }
+   ],
+   "reference_steps": 4
+  },
+  {
+   "id": "cx_archive_operation",
+   "prompt": "Wire an archive operation: create transfer object `app::svc::ArchiveInput` mapped to `app::entities::Partner` with a required String attribute `reason`; create transfer object `app::svc::ArchiveResult` mapped to `app::entities::Partner` with a String attribute `archivedAt`; add operation `archive` to `app::svc::Partner` with input ArchiveInput, output ArchiveResult and implementation `custom`; expose it on `app::svc::Partner::Partner_Table` as a TOOLBAR table operation named `archive` with label `Archive\u2026` (with the ellipsis character).",
+   "assertions": [
+    {
+     "op": "exists",
+     "fqn": "app::svc::ArchiveInput"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::ArchiveInput",
+     "eq": "TransferObjectType"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::svc::ArchiveInput",
+     "eq": "app::svc"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::ArchiveInput",
+     "key": "abstract",
+     "eq": false
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::ArchiveInput",
+     "key": "entity",
+     "eq": "app::entities::Partner"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::svc::ArchiveInput::ArchiveInput_Table"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::ArchiveInput::ArchiveInput_Table",
+     "eq": "Table"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::svc::ArchiveInput::ArchiveInput_Table",
+     "eq": "app::svc::ArchiveInput"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::svc::ArchiveInput::ArchiveInput_View_Edit"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::ArchiveInput::ArchiveInput_View_Edit",
+     "eq": "View"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::svc::ArchiveInput::ArchiveInput_View_Edit",
+     "eq": "app::svc::ArchiveInput"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::svc::ArchiveInput::reason"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::ArchiveInput::reason",
+     "eq": "DataMember"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::svc::ArchiveInput::reason",
+     "eq": "app::svc::ArchiveInput"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::ArchiveInput::reason",
+     "key": "required",
+     "eq": true
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::ArchiveInput::reason",
+     "key": "type",
+     "eq": "app::types::String"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::svc::ArchiveResult"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::ArchiveResult",
+     "eq": "TransferObjectType"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::svc::ArchiveResult",
+     "eq": "app::svc"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::ArchiveResult",
+     "key": "abstract",
+     "eq": false
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::ArchiveResult",
+     "key": "entity",
+     "eq": "app::entities::Partner"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::svc::ArchiveResult::ArchiveResult_Table"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::ArchiveResult::ArchiveResult_Table",
+     "eq": "Table"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::svc::ArchiveResult::ArchiveResult_Table",
+     "eq": "app::svc::ArchiveResult"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::svc::ArchiveResult::ArchiveResult_View_Edit"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::ArchiveResult::ArchiveResult_View_Edit",
+     "eq": "View"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::svc::ArchiveResult::ArchiveResult_View_Edit",
+     "eq": "app::svc::ArchiveResult"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::svc::ArchiveResult::archivedAt"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::ArchiveResult::archivedAt",
+     "eq": "DataMember"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::svc::ArchiveResult::archivedAt",
+     "eq": "app::svc::ArchiveResult"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::ArchiveResult::archivedAt",
+     "key": "required",
+     "eq": false
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::ArchiveResult::archivedAt",
+     "key": "type",
+     "eq": "app::types::String"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::svc::Partner::Partner_Table::archive"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::Partner::Partner_Table::archive",
+     "eq": "TableOperation"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::svc::Partner::Partner_Table::archive",
+     "eq": "app::svc::Partner::Partner_Table"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::Partner_Table::archive",
+     "key": "label",
+     "eq": "Archive\u2026"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::Partner_Table::archive",
+     "key": "operation",
+     "eq": "app::svc::Partner::archive"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::Partner_Table::archive",
+     "key": "type",
+     "eq": "TOOLBAR"
+    },
+    {
+     "op": "exists",
+     "fqn": "app::svc::Partner::archive"
+    },
+    {
+     "op": "eclass",
+     "fqn": "app::svc::Partner::archive",
+     "eq": "Operation"
+    },
+    {
+     "op": "parent",
+     "fqn": "app::svc::Partner::archive",
+     "eq": "app::svc::Partner"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::archive",
+     "key": "implementation",
+     "eq": "custom"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::archive",
+     "key": "input",
+     "eq": "app::svc::ArchiveInput"
+    },
+    {
+     "op": "field",
+     "fqn": "app::svc::Partner::archive",
+     "key": "output",
+     "eq": "app::svc::ArchiveResult"
+    }
+   ],
+   "reference_steps": 6
+  }
+ ]
+}

@@ -5,7 +5,7 @@ package hu.blackbelt.judo.cli.graphql;
  * client-visible failure during a mutation. The handler at the top of
  * {@link EsmMutations#handleCreate(graphql.schema.DataFetchingEnvironment)
  * handleCreate} (and the equivalent handlers for {@code update},
- * {@code delete}, {@code move}, {@code moveUp}, {@code moveDown}) converts the
+ * {@code delete}, {@code move}) converts the
  * caught exception into a {@code MutationResult { success: false, message }}
  * payload.
  *
