@@ -8,7 +8,7 @@
 
 ## Test Environment
 - CLI JAR: `/home/botond/judo-ng/models/model-cli/model-cli-core/target/judo-model-cli-1.0.0-SNAPSHOT-standalone.jar`
-- Model: `~/rackinspect/application/model/target/generated-resources/model/rackinspect-esm.model`
+- Model: `~/demo/application/model/target/generated-resources/model/demo-esm.model`
 - Server Port: 45379
 
 ---

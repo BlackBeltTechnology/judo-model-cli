@@ -34,11 +34,11 @@
 ## Test 1204: Trace RDBMS Element to ESM
 - **Status**: PASS
 - **Date**: 2025-12-17 10:02
-- **Command**: `java -jar $CLI_JAR -m $MODEL_PATH graphql '{ trace { chain(fqn: "rackinspect.entities.Country", modelType: "rdbms") { targetFqn targetXmiId hops { modelType xmiId rule } } } }'`
+- **Command**: `java -jar $CLI_JAR -m $MODEL_PATH graphql '{ trace { chain(fqn: "demo.entities.Country", modelType: "rdbms") { targetFqn targetXmiId hops { modelType xmiId rule } } } }'`
 - **Output**:
   ```json
   {
-    "targetFqn": "rackinspect.entities.Country",
+    "targetFqn": "demo.entities.Country",
     "targetModelType": "rdbms",
     "targetXmiId": "(asm/(psm/(esm/_8PafIHHSEe-ioL1NC0oO1A)/EntityType)/EntityClass)/Table",
     "hops": [
@@ -94,11 +94,11 @@
 ## Test 1218: Trace ESM Element (No-Op)
 - **Status**: PASS
 - **Date**: 2025-12-17 10:03
-- **Command**: `java -jar $CLI_JAR -m $MODEL_PATH graphql '{ trace { chain(fqn: "rackinspect::entities::Country", modelType: "esm") { targetFqn targetModelType hops { modelType rule } } } }'`
+- **Command**: `java -jar $CLI_JAR -m $MODEL_PATH graphql '{ trace { chain(fqn: "demo::entities::Country", modelType: "esm") { targetFqn targetModelType hops { modelType rule } } } }'`
 - **Output**:
   ```json
   {
-    "targetFqn": "rackinspect::entities::Country",
+    "targetFqn": "demo::entities::Country",
     "targetModelType": "esm",
     "hops": [
       {

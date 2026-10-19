@@ -47,7 +47,7 @@ Server Status
 =============
 Running:      true
 Port:         36213
-Model Path:   /home/botond/rackinspect/model/rackinspect.model
+Model Path:   /home/botond/demo/model/demo.model
 Model State:  ready
 Unsaved Changes: no
 Models:
@@ -85,9 +85,9 @@ Models:
     "asm": {
       "eclasses": {
         "items": [
-          {"fqn": "rackinspect.entities.User", "_type": "EClass", "name": "User"},
-          {"fqn": "rackinspect.entities.User__Reference", "_type": "EClass", "name": "User__Reference"},
-          {"fqn": "rackinspect.entities.Address", "_type": "EClass", "name": "Address"}
+          {"fqn": "demo.entities.User", "_type": "EClass", "name": "User"},
+          {"fqn": "demo.entities.User__Reference", "_type": "EClass", "name": "User__Reference"},
+          {"fqn": "demo.entities.Address", "_type": "EClass", "name": "Address"}
         ],
         "totalCount": 1057
       }
@@ -231,16 +231,16 @@ Models:
 ### Test 4.4: Transformation Tracing (forward)
 - **Status**: PASS
 - **Date**: 2026-01-12 08:20
-- **Command**: `graphql '{ trace { forward(fqn: "rackinspect::entities::User", sourceModel: "esm", targetModel: "psm") { derivedElements { fqn element { fqn _type modelType } } } } }'`
+- **Command**: `graphql '{ trace { forward(fqn: "demo::entities::User", sourceModel: "esm", targetModel: "psm") { derivedElements { fqn element { fqn _type modelType } } } } }'`
 - **Expected**: Trace ESM User to derived PSM elements with element details
 - **Actual**: Returns 30 derived PSM elements with fqn, _type, modelType
 - **Output** (truncated):
 ```json
 {
   "derivedElements": [
-    {"fqn": "rackinspect::entities::User", "element": {"fqn": "rackinspect::entities::User", "_type": "EntityType", "modelType": "psm"}},
-    {"fqn": "rackinspect::entities::User._refreshInstance...", "element": {"_type": "BoundOperation", "modelType": "psm"}},
-    {"fqn": "rackinspect::_default_transferobjecttypes::entities::User", "element": {"_type": "MappedTransferObjectType", "modelType": "psm"}},
+    {"fqn": "demo::entities::User", "element": {"fqn": "demo::entities::User", "_type": "EntityType", "modelType": "psm"}},
+    {"fqn": "demo::entities::User._refreshInstance...", "element": {"_type": "BoundOperation", "modelType": "psm"}},
+    {"fqn": "demo::_default_transferobjecttypes::entities::User", "element": {"_type": "MappedTransferObjectType", "modelType": "psm"}},
     ...
   ]
 }

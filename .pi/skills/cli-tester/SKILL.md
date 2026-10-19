@@ -42,13 +42,75 @@ Tests are **abstract** - they describe WHAT to verify, not exact commands. This 
 | 1000-1099 | Concurrency | `tests/1000-concurrency.md` | File watchers, parallel |
 | 1100-1199 | Help & Discovery | `tests/1100-help.md` | --help, introspection |
 | 1200-1299 | Transformation Tracing | `tests/1200-transformation-tracing.md` | Cross-model tracing |
+| 1300-1349 | Merge (deterministic) | `tests/1300-merge.md` | Copies edited in parallel, `merge`, conflict reports, resolution via printed `fix` commands |
+| 1350-1399 | Merge (LLM scenarios) | `tests/1350-merge-scenarios.md` | Goal-level parallel runners on own copies; merge runner resolves conflicts with CLI only |
+
+## The Test Model is Always `demo`
+
+Tests run against an **anonymized copy** of a real project, never the real project itself.
+Results (and archived results) must only ever say `demo` — no real project name, path or FQN prefix.
+
+```bash
+# Once per run (or when the source project changed): build ~/demo from a real JUDO project
+.pi/skills/cli-tester/scripts/prepare-demo-model.sh <real-project-dir>
+# -> ~/demo/model/demo.model + ~/demo/application/model/target/generated-resources/model/demo-*.model
+# every occurrence of the project name (any case) is rewritten to demo/Demo/DEMO
+```
+
+The real name is stored in `~/demo/.redact`; `publish-results.sh` refuses a report that contains it.
+Mutation tests can never touch the real project: they edit the copy (still: always `discard --force`).
+
+## Never Share a Model Between Runners
+
+One model = one daemon session = one writer. Parallel edits on one model never work (that is by
+design, not a bug to test). **Every runner, and every side of a merge test, gets its own copy:**
+
+```bash
+MODEL_PATH=$(.pi/skills/cli-tester/scripts/clone-demo.sh <group-or-side>)   # ~/demo-runs/<name>/model/demo.model
+.pi/skills/cli-tester/scripts/clone-demo.sh --clean                          # after the run: stop copies' daemons, delete
+```
+
+`~/demo` itself is the pristine source of the copies; no runner uses it as `-m`.
+Parallel editing is tested the supported way: copies edited in parallel, then `merge`d
+(`tests/1300-merge.md`, `tests/1350-merge-scenarios.md`). Every merge test ends with all
+conflicts resolved through CLI commands; the report must show the `conflict` blocks, the `fix`
+chosen per conflict and the re-merge `--dry-run` result.
+
+## Results Lifecycle
+
+| Where | What |
+|-------|------|
+| `<repo>/TEST-RESULTS.md` | The **latest** run only |
+| `results/archive/` | Every earlier run (`<date>-test-results.md`) and legacy reports |
+| `results/runs/<date>/` | Scratch: per-group subagent reports of the run in progress (gitignored) |
+
+Publish a finished report (archives the previous `TEST-RESULTS.md` automatically):
+
+```bash
+.pi/skills/cli-tester/scripts/publish-results.sh results/runs/<date>/TEST-RESULTS.md
+```
+
+## Running as Subagents
+
+Each parallel-safe group runs in its own subagent: `subagent_type: "cli-test-runner"`
+(`.pi/agents/cli-test-runner.md`, model `@fast`). The orchestrator:
+
+1. Builds the jar if missing, runs `prepare-demo-model.sh`.
+2. Clones one demo copy per group (`clone-demo.sh <group>`) and passes its `MODEL_PATH` in the task.
+   Because no two groups share a model (or a daemon), **all groups may run concurrently**.
+3. Merge groups: 1300 runs as one runner with its own `-base/-a/-b` copies. For 1350 the
+   orchestrator clones base/a/b(/c), spawns the side runners in parallel (each gets one copy and
+   one goal), then one merge runner, then runs the scenario's Check itself.
+4. Each runner writes `results/runs/<date>/<group>.md`; the orchestrator merges them into
+   `results/runs/<date>/TEST-RESULTS.md` (summary table first) and calls `publish-results.sh`.
 
 ## Test Execution
 
 ### Before Running Tests
 1. Ensure CLI JAR exists (see `judo-cli` skill for build instructions)
-2. Ensure server is running or will auto-start
-3. Check current syntax with `--help`
+2. Ensure `~/demo/model/demo.model` exists (`prepare-demo-model.sh`) and clone one copy per runner
+3. Server auto-starts per copy
+4. Check current syntax with `--help`
 
 ### During Tests
 1. Use `-v` flag for verbose output
@@ -56,14 +118,14 @@ Tests are **abstract** - they describe WHAT to verify, not exact commands. This 
 3. For queries: verify counts match source files
 
 ### After Tests
-1. **Always discard** unsaved changes: `discard --force`
-2. Review auto-generated logs in `results/`
+1. **Always discard** unsaved changes: `discard --force`; then `clone-demo.sh --clean`
+2. Publish the merged report with `publish-results.sh` (see Results Lifecycle)
 
 ## Automatic Command Logging
 
 CLI commands are **automatically logged** by the `test-log.py` hook.
 
-**Log Location:** `results/YYYY-MM-DD-cli-commands.md`
+**Log Location:** `results/YYYY-MM-DD-cli-commands.md` (Claude Code only; pi runners record commands in their group report)
 
 The hook captures:
 - Timestamp of each command
@@ -78,21 +140,16 @@ When testing queries, verify counts against source files:
 
 ```bash
 # Count in file
-grep -c 'xsi:type="structure:EntityType"' ~/demo/model/demo.model
+grep -o 'xsi:type="structure:EntityType"' ~/demo/model/demo.model | wc -l
 
 # Count via CLI
 java -jar $CLI_JAR -m $MODEL_PATH graphql '{ esm { entitytypes { totalCount } } }'
 ```
 
-**Expected matches:**
-- EntityType: 72
-- Package: 18
-- EnumerationType: 17
-- TransferObjectType: 209
-- DataMember: 1086
-- OneWayRelationMember: 400
-- TwoWayRelationMember: 22
-- Operation: 152
+**Expected values are measured, not fixed:** the demo copy changes whenever it is rebuilt from
+the source project, so derive each expected count with `grep -c` on `~/demo/model/demo.model`
+at test time and compare it to the CLI count (EntityType, Package, EnumerationType,
+TransferObjectType, DataMember, OneWayRelationMember, TwoWayRelationMember, Operation).
 
 ## Critical Test Validations
 
@@ -110,16 +167,10 @@ java -jar $CLI_JAR -m $MODEL_PATH graphql '{ esm { entitytypes { totalCount } } 
 
 ## Parallel Testing Support
 
-Tests in different categories can run in parallel:
-- Query tests (400-499) - Read-only, safe to parallelize
-- Validation tests (950-959) - Read-only, safe to parallelize
-- Server tests (100-199) - Must run alone
-- Mutation tests (500-599) - Must run alone, cleanup between
-
-**Parallel-safe combinations:**
-- 400 + 950 + 1100 + 1200 (all read-only)
-- 100 alone
-- 500 + 600 + 700 + 800 (mutations, sequential with cleanup)
+Every group runs on its own demo copy (own daemon), so all groups can run in parallel.
+Within one group the order still matters: mutation specs (500-800) run sequentially with
+`discard --force` between files; server specs (100) may stop/start only their own copy's daemon.
+Never point two runners at the same `MODEL_PATH`.
 
 ## Important Notes
 

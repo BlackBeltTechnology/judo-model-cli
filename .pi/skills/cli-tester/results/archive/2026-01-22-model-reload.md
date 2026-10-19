@@ -73,7 +73,7 @@ Step 4: Query PSM (should load from /tmp/cli-test-750)
   "data" : {
     "psm" : {
       "entitytypes" : {
-        "items" : [ { "fqn" : "rackinspect::entities::Address" }, ... ],
+        "items" : [ { "fqn" : "demo::entities::Address" }, ... ],
         "totalCount" : 72
       }
     }

@@ -45,13 +45,13 @@ judo query esm EntityType --select fqn,name --limit 3 --mermaid
     "esm" : {
       "entitytypes" : {
         "items" : [ {
-          "fqn" : "rackinspect::entities::Address",
+          "fqn" : "demo::entities::Address",
           "name" : "Address"
         }, {
-          "fqn" : "rackinspect::entities::AssessmentSheet",
+          "fqn" : "demo::entities::AssessmentSheet",
           "name" : "AssessmentSheet"
         }, {
-          "fqn" : "rackinspect::entities::Attachment",
+          "fqn" : "demo::entities::Attachment",
           "name" : "Attachment"
         } ],
         "totalCount" : 72
@@ -438,9 +438,9 @@ judo graphql '{ asm { eclasses(limit: 2) { items { name eStructuralFeatures { it
           "name" : "User",
           "eStructuralFeatures" : {
             "items" : [
-              { "name" : "_email_rackinspect_services_partner_service_User", "_type" : "EAttribute" },
-              { "name" : "_name_rackinspect_services_partner_service_User", "_type" : "EAttribute" },
-              { "name" : "_roles_range_rackinspect_services_user_service_User", "_type" : "EReference", "eType" : { "name" : "Role" } },
+              { "name" : "_email_demo_services_partner_service_User", "_type" : "EAttribute" },
+              { "name" : "_name_demo_services_partner_service_User", "_type" : "EAttribute" },
+              { "name" : "_roles_range_demo_services_user_service_User", "_type" : "EReference", "eType" : { "name" : "Role" } },
               { "name" : "permissions", "_type" : "EReference", "eType" : { "name" : "Permission" } },
               { "name" : "tasks", "_type" : "EReference", "eType" : { "name" : "Task" } }
             ]
@@ -456,13 +456,13 @@ judo graphql '{ asm { eclasses(limit: 2) { items { name eStructuralFeatures { it
 ```mermaid
 classDiagram
     class User {
-        +unknown _email_rackinspect_services_partner_service_User
-        +unknown _name_rackinspect_services_partner_service_User
+        +unknown _email_demo_services_partner_service_User
+        +unknown _name_demo_services_partner_service_User
     }
     class Role
     class Permission
     class Task
-    User --> Role : _roles_range_rackinspect_services_user_service_User
+    User --> Role : _roles_range_demo_services_user_service_User
     User --> Permission : permissions
     User --> Task : tasks
 ```
@@ -487,7 +487,7 @@ judo graphql '{ esm { entitytypes(limit: 1, where: {name: {eq: "Address"}}) { it
     "esm" : {
       "entitytypes" : {
         "items" : [ {
-          "fqn" : "rackinspect::entities::Address",
+          "fqn" : "demo::entities::Address",
           "name" : "Address",
           "attributes" : {
             "items" : [
@@ -538,31 +538,31 @@ judo graphql '{ esm { onewayrelationmembers(limit: 3) { items { fqn name lower u
     "esm" : {
       "onewayrelationmembers" : {
         "items" : [ {
-          "fqn" : "rackinspect::entities::Address.country",
+          "fqn" : "demo::entities::Address.country",
           "name" : "country",
           "lower" : 1,
           "upper" : 1,
           "target" : {
             "name" : "Country",
-            "fqn" : "rackinspect::entities::Country"
+            "fqn" : "demo::entities::Country"
           }
         }, {
-          "fqn" : "rackinspect::entities::Address.container",
+          "fqn" : "demo::entities::Address.container",
           "name" : "container",
           "lower" : 0,
           "upper" : 1,
           "target" : {
             "name" : "Partner",
-            "fqn" : "rackinspect::entities::Partner"
+            "fqn" : "demo::entities::Partner"
           }
         }, {
-          "fqn" : "rackinspect::entities::Address.warehouses",
+          "fqn" : "demo::entities::Address.warehouses",
           "name" : "warehouses",
           "lower" : 0,
           "upper" : -1,
           "target" : {
             "name" : "Warehouse",
-            "fqn" : "rackinspect::entities::Warehouse"
+            "fqn" : "demo::entities::Warehouse"
           }
         } ]
       }
@@ -615,31 +615,31 @@ judo graphql '{ esm { twowayrelationmembers(limit: 3) { items { fqn name lower u
     "esm" : {
       "twowayrelationmembers" : {
         "items" : [ {
-          "fqn" : "rackinspect::entities::DimensionTemplateGroup.rackElementDimensionTemplateGroups",
+          "fqn" : "demo::entities::DimensionTemplateGroup.rackElementDimensionTemplateGroups",
           "name" : "rackElementDimensionTemplateGroups",
           "lower" : 0,
           "upper" : -1,
           "target" : {
             "name" : "DimensionTemplateGroup",
-            "fqn" : "rackinspect::entities::DimensionTemplateGroup"
+            "fqn" : "demo::entities::DimensionTemplateGroup"
           }
         }, {
-          "fqn" : "rackinspect::entities::DimensionTemplateGroup.rackDimensionTemplateGroup",
+          "fqn" : "demo::entities::DimensionTemplateGroup.rackDimensionTemplateGroup",
           "name" : "rackDimensionTemplateGroup",
           "lower" : 0,
           "upper" : 1,
           "target" : {
             "name" : "DimensionTemplateGroup",
-            "fqn" : "rackinspect::entities::DimensionTemplateGroup"
+            "fqn" : "demo::entities::DimensionTemplateGroup"
           }
         }, {
-          "fqn" : "rackinspect::entities::ElementFault.offerItems",
+          "fqn" : "demo::entities::ElementFault.offerItems",
           "name" : "offerItems",
           "lower" : 0,
           "upper" : -1,
           "target" : {
             "name" : "OfferItem",
-            "fqn" : "rackinspect::entities::OfferItem"
+            "fqn" : "demo::entities::OfferItem"
           }
         } ]
       }

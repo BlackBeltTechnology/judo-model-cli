@@ -8,7 +8,7 @@
 
 ## Test Environment
 - **CLI JAR**: `/home/botond/judo-ng/models/judo-model-cli/model-cli-core/target/judo-model-cli-1.0.0-SNAPSHOT-standalone.jar`
-- **Model**: `/home/botond/rackinspect/model/rackinspect.model`
+- **Model**: `/home/botond/demo/model/demo.model`
 - **Server Status**: Running (auto-started)
 - **Date**: 2025-12-17
 - **Test Focus**: Type-specific mutations, structured error handling, FQN bug fix
@@ -60,15 +60,15 @@ Added this code after setting the `type` field and before iterating over attribu
         "packages": {
           "items": [
             {
-              "fqn": "rackinspect::entities",
+              "fqn": "demo::entities",
               "name": "entities"
             },
             {
-              "fqn": "rackinspect::measures",
+              "fqn": "demo::measures",
               "name": "measures"
             },
             {
-              "fqn": "rackinspect::services",
+              "fqn": "demo::services",
               "name": "services"
             }
           ]
@@ -78,7 +78,7 @@ Added this code after setting the `type` field and before iterating over attribu
   }
   ```
 - **Notes**:
-  - ✅ FQN properly populated: `"fqn": "rackinspect::entities"`
+  - ✅ FQN properly populated: `"fqn": "demo::entities"`
   - ✅ No more null FQNs!
   - ✅ Format matches expected pattern: `namespace::element`
 
@@ -120,14 +120,14 @@ Added this code after setting the `type` field and before iterating over attribu
 ## Test 3: Type-Specific Mutation - Success
 - **Status**: ✅ PASS
 - **Date**: 2025-12-17 12:26
-- **Command**: `java -jar $CLI_JAR -m $MODEL_PATH graphql 'mutation { createEntityType(input: { name: "TestEntity", namespace: "rackinspect::entities", createable: true }) { success fqn message } }'`
+- **Command**: `java -jar $CLI_JAR -m $MODEL_PATH graphql 'mutation { createEntityType(input: { name: "TestEntity", namespace: "demo::entities", createable: true }) { success fqn message } }'`
 - **Output**:
   ```json
   {
     "data": {
       "createEntityType": {
         "success": true,
-        "fqn": "rackinspect::entities::TestEntity",
+        "fqn": "demo::entities::TestEntity",
         "message": "Created successfully"
       }
     }
@@ -135,7 +135,7 @@ Added this code after setting the `type` field and before iterating over attribu
   ```
 - **Notes**:
   - ✅ Mutation succeeded
-  - ✅ FQN properly returned: `"rackinspect::entities::TestEntity"`
+  - ✅ FQN properly returned: `"demo::entities::TestEntity"`
   - ✅ Element created in correct namespace
   - ✅ Validation ran (33 errors expected for incomplete entity)
   - ⚠️ Validation errors are expected (entity needs mapping, attributes, etc.)
@@ -188,8 +188,8 @@ Added this code after setting the `type` field and before iterating over attribu
 - **Command**: `java -jar $CLI_JAR -m $MODEL_PATH discard --force`
 - **Output**:
   ```
-  Deleted dirty file: /home/botond/rackinspect/model/.rackinspect.model.dirty
-  Changes discarded, model reloaded from: /home/botond/rackinspect/model/rackinspect.model
+  Deleted dirty file: /home/botond/demo/model/.demo.model.dirty
+  Changes discarded, model reloaded from: /home/botond/demo/model/demo.model
   ```
 - **Notes**:
   - ✅ Dirty file removed
@@ -311,7 +311,7 @@ Phase 2 features achieve agent-first design goals:
 
 ### 3. ✅ FQN Resolution
 - **Before**: `"fqn": null`
-- **After**: `"fqn": "rackinspect::entities::TestEntity"`
+- **After**: `"fqn": "demo::entities::TestEntity"`
 - **Benefit**: Agents can properly reference and link elements
 
 ### 4. ✅ Input Type Validation

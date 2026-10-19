@@ -39,7 +39,7 @@
 ### Test 4: Trace Forward with Element Field
 - **Status**: PASS
 - **Date**: 2026-01-11
-- **Command**: `graphql '{ trace { forward(fqn: "rackinspect::entities::Address", sourceModel: "esm", targetModel: "rdbms") { derivedElements { fqn type rule element { fqn _type modelType } } } } }'`
+- **Command**: `graphql '{ trace { forward(fqn: "demo::entities::Address", sourceModel: "esm", targetModel: "rdbms") { derivedElements { fqn type rule element { fqn _type modelType } } } } }'`
 - **Expected**: Derived elements include resolved EObject with fqn, _type, modelType fields
 - **Actual**: Returned 10 derived elements (RdbmsTable, RdbmsIdentifierField, RdbmsValueFields) with element field containing fqn, _type, modelType
 - **Notes**: TraceElement type works correctly, element field resolves properly
@@ -55,7 +55,7 @@
 ### Test 6: Backward Trace with Hops
 - **Status**: PASS
 - **Date**: 2026-01-11
-- **Command**: `graphql '{ trace { backward(fqn: "rackinspect.entities.Address", sourceModel: "rdbms", targetModel: "esm") { hops { modelType fqn element { fqn _type modelType } } } } }'`
+- **Command**: `graphql '{ trace { backward(fqn: "demo.entities.Address", sourceModel: "rdbms", targetModel: "esm") { hops { modelType fqn element { fqn _type modelType } } } } }'`
 - **Expected**: Trace backward through transformation chain with element resolution
 - **Actual**: Returned 4 hops (esm -> psm -> asm -> rdbms) with element field resolved for esm and rdbms hops
 - **Notes**: Backward trace API works correctly, element resolution returns null for intermediate models where element not found

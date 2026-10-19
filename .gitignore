@@ -22,3 +22,6 @@ build.log
 
 # pi dashboard kb index (local)
 .pi/dashboard/kb/
+
+# cli-tester scratch reports of the run in progress
+.pi/skills/cli-tester/results/runs/

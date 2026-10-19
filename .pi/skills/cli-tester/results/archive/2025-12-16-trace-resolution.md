@@ -34,7 +34,7 @@ Modified `ModelTransformationTracer.doLoadTraceFile()` to pass ALL ResourceSets 
 ## Test 1202: Trace RDBMS Element to ESM
 - **Status**: PARTIAL - Trace loads but query returns null
 - **Date**: 2025-12-16 19:25
-- **Command**: `java -jar $CLI_JAR -m $MODEL_PATH graphql '{ trace { toEsm(fqn: "rackinspect.entities.Country", modelType: "rdbms") { esmFqn } } }'`
+- **Command**: `java -jar $CLI_JAR -m $MODEL_PATH graphql '{ trace { toEsm(fqn: "demo.entities.Country", modelType: "rdbms") { esmFqn } } }'`
 - **Output**:
   ```
   19:25:07.820 Loading trace esm2psm with 4 ResourceSets available
@@ -66,7 +66,7 @@ Modified `ModelTransformationTracer.doLoadTraceFile()` to pass ALL ResourceSets 
 ## Test 1207: Get Descendants ESM→RDBMS
 - **Status**: PARTIAL - Trace loads but descendants empty
 - **Date**: 2025-12-16 19:44
-- **Command**: `java -jar $CLI_JAR -m $MODEL_PATH graphql '{ trace { descendants(esmFqn: "rackinspect::entities::Country") { esmFqn descendants { modelType fqns } } } }'`
+- **Command**: `java -jar $CLI_JAR -m $MODEL_PATH graphql '{ trace { descendants(esmFqn: "demo::entities::Country") { esmFqn descendants { modelType fqns } } } }'`
 - **Output**:
   ```
   19:44:04.103 Loading trace esm2psm with 4 ResourceSets available
@@ -82,7 +82,7 @@ Modified `ModelTransformationTracer.doLoadTraceFile()` to pass ALL ResourceSets 
     "data": {
       "trace": {
         "descendants": {
-          "esmFqn": "rackinspect::entities::Country",
+          "esmFqn": "demo::entities::Country",
           "descendants": []
         }
       }
@@ -125,5 +125,5 @@ This suggests **Option B** or **C** is preferred - using the embedded chain info
 
 ## Environment
 - CLI JAR: `/home/botond/judo-ng/models/judo-model-cli/model-cli-core/target/judo-model-cli-1.0.0-SNAPSHOT-standalone.jar`
-- Model: `~/rackinspect/model/rackinspect.model`
-- Derived models: `~/rackinspect/application/model/target/generated-resources/model/`
+- Model: `~/demo/model/demo.model`
+- Derived models: `~/demo/application/model/target/generated-resources/model/`

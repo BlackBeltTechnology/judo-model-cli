@@ -8,7 +8,7 @@
 
 ## Test Environment
 - CLI JAR: `/home/botond/judo-ng/models/model-cli/model-cli-core/target/judo-model-cli-1.0.0-SNAPSHOT-standalone.jar`
-- Model: `~/rackinspect/application/model/target/generated-resources/model/rackinspect-esm.model`
+- Model: `~/demo/application/model/target/generated-resources/model/demo-esm.model`
 - Date: 2024-12-15 10:56 CET
 
 ---
@@ -23,7 +23,7 @@
   =============
   Running:      true
   Port:         37169
-  Model Path:   /home/botond/rackinspect/application/model/target/generated-resources/model/rackinspect-esm.model
+  Model Path:   /home/botond/demo/application/model/target/generated-resources/model/demo-esm.model
   ```
 - **Notes**: Server auto-started on first command. Port dynamically assigned.
 
@@ -37,7 +37,7 @@
   ```json
   {"data":{"esm":{"entityTypes":59}}}
   ```
-- **Notes**: 59 EntityTypes in rackinspect model.
+- **Notes**: 59 EntityTypes in demo model.
 
 ---
 
@@ -60,7 +60,7 @@
 - **Output**:
   ```
   Unsaved Changes: YES
-  Dirty File: .rackinspect-esm.model.dirty (971454 bytes)
+  Dirty File: .demo-esm.model.dirty (971454 bytes)
   ```
 - **Notes**: Dirty flag set immediately, dirty file persisted within 500ms.
 
@@ -72,7 +72,7 @@
 - **Command**: `java -jar $CLI_JAR -m $MODEL_PATH discard --force`
 - **Output**:
   ```
-  Changes discarded, model reloaded from: .../rackinspect-esm.model
+  Changes discarded, model reloaded from: .../demo-esm.model
   ```
 - **Notes**: Entity was removed, dirty file deleted, dirty flag cleared.
 
@@ -90,7 +90,7 @@
   6. Query entity → NULL (lost)
 - **Output**:
   ```
-  Step 1: success: true, fqn: rackinspect::entities::ExternalChangeTestEntity
+  Step 1: success: true, fqn: demo::entities::ExternalChangeTestEntity
   Step 6: resolve: null
   ```
 - **Critical Finding**: External file changes cause mutation data loss. Client received "success" but mutation was discarded when file watcher reloaded model.

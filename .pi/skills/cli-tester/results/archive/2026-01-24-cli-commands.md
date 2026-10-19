@@ -67,7 +67,7 @@ Commands:
 
 ```bash
 CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
-MODEL_PATH=~/rackinspect/model/rackinspect.model
+MODEL_PATH=~/demo/model/demo.model
 java -jar $CLI_JAR -m $MODEL_PATH graphql --help 2>&1
 ```
 
@@ -132,7 +132,7 @@ targetModel: "rdbms") { derivedElements { fqn type } } } }'
 
 ```bash
 CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
-MODEL_PATH=~/rackinspect/model/rackinspect.model
+MODEL_PATH=~/demo/model/demo.model
 java -jar $CLI_JAR -m $MODEL_PATH query --help 2>&1
 ```
 
@@ -213,7 +213,7 @@ Note: Derived models (PSM, ASM, RDBMS, UI) are only available after building.
 
 ```bash
 CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
-MODEL_PATH=~/rackinspect/model/rackinspect.model
+MODEL_PATH=~/demo/model/demo.model
 java -jar $CLI_JAR -m $MODEL_PATH create --help 2>&1
 ```
 
@@ -253,7 +253,7 @@ Create a new ESM element
 
 ```bash
 CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
-MODEL_PATH=~/rackinspect/model/rackinspect.model
+MODEL_PATH=~/demo/model/demo.model
 java -jar $CLI_JAR -m $MODEL_PATH update --help 2>&1
 ```
 
@@ -295,7 +295,7 @@ Update an existing ESM element by FQN
 
 ```bash
 CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
-MODEL_PATH=~/rackinspect/model/rackinspect.model
+MODEL_PATH=~/demo/model/demo.model
 java -jar $CLI_JAR -m $MODEL_PATH delete --help 2>&1
 ```
 
@@ -328,7 +328,7 @@ Delete an ESM element by FQN
 
 ```bash
 CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
-MODEL_PATH=~/rackinspect/model/rackinspect.model
+MODEL_PATH=~/demo/model/demo.model
 java -jar $CLI_JAR -m $MODEL_PATH validate --help 2>&1
 ```
 
@@ -358,7 +358,7 @@ Validate JUDO models
 
 ```bash
 CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
-MODEL_PATH=~/rackinspect/model/rackinspect.model
+MODEL_PATH=~/demo/model/demo.model
 java -jar $CLI_JAR -m $MODEL_PATH transform --help 2>&1
 ```
 
@@ -427,7 +427,7 @@ Examples:
 
 ```bash
 CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
-MODEL_PATH=~/rackinspect/model/rackinspect.model
+MODEL_PATH=~/demo/model/demo.model
 java -jar $CLI_JAR -m $MODEL_PATH save --help 2>&1
 ```
 
@@ -451,7 +451,7 @@ Save in-memory model to the original file
 
 ```bash
 CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
-MODEL_PATH=~/rackinspect/model/rackinspect.model
+MODEL_PATH=~/demo/model/demo.model
 java -jar $CLI_JAR -m $MODEL_PATH discard --help 2>&1
 ```
 
@@ -479,7 +479,7 @@ Discard unsaved changes and reload from original file
 
 ```bash
 CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
-MODEL_PATH=~/rackinspect/model/rackinspect.model
+MODEL_PATH=~/demo/model/demo.model
 java -jar $CLI_JAR -m $MODEL_PATH server status --help 2>&1
 ```
 
@@ -490,11 +490,11 @@ java -jar $CLI_JAR -m $MODEL_PATH server status --help 2>&1
 [INFO] 
 [INFO] Running:      true
 [INFO] Port:         41701
-[INFO] Model Path:   /home/botond/rackinspect/model/rackinspect.model
+[INFO] Model Path:   /home/botond/demo/model/demo.model
 [INFO] Model State:  ready
 [INFO] 
 [INFO] Unsaved Changes: no
-[INFO] Dirty File:      /home/botond/rackinspect/model/.rackinspect.model.dirty
+[INFO] Dirty File:      /home/botond/demo/model/.demo.model.dirty
 [INFO] 
 [INFO] Models:
 [INFO]   ○ ASM (pending)
@@ -512,7 +512,7 @@ java -jar $CLI_JAR -m $MODEL_PATH server status --help 2>&1
 
 ```bash
 CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
-MODEL_PATH=~/rackinspect/model/rackinspect.model
+MODEL_PATH=~/demo/model/demo.model
 java -jar $CLI_JAR -m $MODEL_PATH server stop --help 2>&1
 ```
 
@@ -580,7 +580,7 @@ Use -m <model-path> or run from project root to access model commands
 
 ```bash
 CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
-MODEL_PATH=~/rackinspect/model/rackinspect.model
+MODEL_PATH=~/demo/model/demo.model
 java -jar "$CLI_JAR" -m $MODEL_PATH delete --help 2>&1
 ```
 
@@ -614,7 +614,7 @@ Delete an ESM element by FQN
 
 ```bash
 CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
-MODEL_PATH=~/rackinspect/model/rackinspect.model
+MODEL_PATH=~/demo/model/demo.model
 java -jar $CLI_JAR -m $MODEL_PATH server stop --force 2>/dev/null || true
 sleep 1
 java -jar $CLI_JAR -m $MODEL_PATH discard --help
@@ -647,7 +647,7 @@ Discard unsaved changes and reload from original file
 
 ```bash
 CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
-MODEL_PATH=~/rackinspect/model/rackinspect.model
+MODEL_PATH=~/demo/model/demo.model
 echo "=== Test: --from without --derived should fail ==="
 java -jar $CLI_JAR -m $MODEL_PATH discard --from /tmp/test --force 2>&1
 echo ""
@@ -676,14 +676,14 @@ java -jar $CLI_JAR -m $MODEL_PATH discard --derived --from /tmp/test --force 2>&
 
 ```bash
 CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
-MODEL_PATH=~/rackinspect/model/rackinspect.model
+MODEL_PATH=~/demo/model/demo.model
 
 echo "=== 1. Check initial state ==="
 java -jar "$CLI_JAR" -m "$MODEL_PATH" server status 2>&1
 
 echo ""
 echo "=== 2. Create an entity ==="
-java -jar "$CLI_JAR" -m "$MODEL_PATH" create -t EntityType --ns "rackinspect::entities" -n TestDerivedEntity 2>&1
+java -jar "$CLI_JAR" -m "$MODEL_PATH" create -t EntityType --ns "demo::entities" -n TestDerivedEntity 2>&1
 ```
 
 **Output:**
@@ -694,11 +694,11 @@ java -jar "$CLI_JAR" -m "$MODEL_PATH" create -t EntityType --ns "rackinspect::en
 [INFO] 
 [INFO] Running:      true
 [INFO] Port:         40261
-[INFO] Model Path:   /home/botond/rackinspect/model/rackinspect.model
+[INFO] Model Path:   /home/botond/demo/model/demo.model
 [INFO] Model State:  ready
 [INFO] 
 [INFO] Unsaved Changes: no
-[INFO] Dirty File:      /home/botond/rackinspect/model/.rackinspect.model.dirty
+[INFO] Dirty File:      /home/botond/demo/model/.demo.model.dirty
 [INFO] 
 [INFO] Models:
 [INFO]   ○ ASM (pending)
@@ -708,7 +708,7 @@ java -jar "$CLI_JAR" -m "$MODEL_PATH" create -t EntityType --ns "rackinspect::en
 [INFO]   ○ UI (pending)
 
 === 2. Create an entity ===
-# GraphQL: mutation { create(input: { entityType: { container: "rackinspect::entities", name: "TestDerivedEntity" } }) { success fqn type message } }
+# GraphQL: mutation { create(input: { entityType: { container: "demo::entities", name: "TestDerivedEntity" } }) { success fqn type message } }
 [INFO] Model loaded: ESM URI: esm.model (aliases: )
 [INFO] Running program: jar:file:/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar!/validations/esm.evl
 [ERROR] EVL validation failed: jar:file:/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar!/validations/esm.evl
@@ -746,9 +746,9 @@ java -jar "$CLI_JAR" -m "$MODEL_PATH" create -t EntityType --ns "rackinspect::en
 	Stored data member: reliability (in: Rating) should bind itself.
 	No transient attribute should be in creatable or updateable type: EmailAddress
 	Stored data member: euroNormNotes (in: Rating) should bind itself.
-	Reference Field rackinspect::services::partner_service::Partner::Partner_View_Edit::MainTabBar::ContactInformationGroup::ContactInformationTabBar::PhoneGroup::phoneNumbers should have a label or an icon defined.
+	Reference Field demo::services::partner_service::Partner::Partner_View_Edit::MainTabBar::ContactInformationGroup::ContactInformationTabBar::PhoneGroup::phoneNumbers should have a label or an icon defined.
 	Stored data member: number (in: CompanyAddress) should bind itself.
-	Reference Field rackinspect::services::user_service::User::User_View_Edit::tabBar::AddressGroup::userAddresses should have a label or an icon defined.
+	Reference Field demo::services::user_service::User::User_View_Edit::tabBar::AddressGroup::userAddresses should have a label or an icon defined.
 	There are two or more transfer object types of the same name: ErrorQualification
 	There are two or more transfer object types of the same name: Picture
 	There are two or more transfer object types of the same name: ReviewReport
@@ -772,14 +772,14 @@ java -jar "$CLI_JAR" -m "$MODEL_PATH" create -t EntityType --ns "rackinspect::en
 	Stored data member: staircase (in: Address) should bind itself.
 	There are two or more transfer object types of the same name: ErrorCode
 	No transient attribute should be in creatable or updateable type: CompanyPhone
-	Reference Field rackinspect::services::user_service::User::User_View_Edit::tabBar::EmailGroup::userEmails should have a label or an icon defined.
+	Reference Field demo::services::user_service::User::User_View_Edit::tabBar::EmailGroup::userEmails should have a label or an icon defined.
 	There are two or more transfer object types of the same name: RackType
 	No transient relation should be in creatable or updateable type: RepairCategory
 	No transient relation should be in creatable or updateable type: DimensionTemplateGroup
-	Reference Field rackinspect::services::company_data_service::CompanyData::CompanyData_View_Edit::tabBar::CompanyBankAccountsGroup::companyBankAccounts should have a label or an icon defined.
+	Reference Field demo::services::company_data_service::CompanyData::CompanyData_View_Edit::tabBar::CompanyBankAccountsGroup::companyBankAccounts should have a label or an icon defined.
 	Principal of actor GenericUser should not have relations and operations.
 	There are two or more transfer object types of the same name: ReviewReport
-	Reference Field rackinspect::services::user_service::User::User_View_Edit::tabBar::RolesGroup::roles should have a label or an icon defined.
+	Reference Field demo::services::user_service::User::User_View_Edit::tabBar::RolesGroup::roles should have a label or an icon defined.
 	No transient attribute should be in creatable or updateable type: UserEmail
 	No transient relation should be in creatable or updateable type: Rack
 	No transient attribute should be in creatable or updateable type: BankAccount
@@ -799,7 +799,7 @@ java -jar "$CLI_JAR" -m "$MODEL_PATH" create -t EntityType --ns "rackinspect::en
 
 ```bash
 CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
-MODEL_PATH=~/rackinspect/model/rackinspect.model
+MODEL_PATH=~/demo/model/demo.model
 
 echo "=== 3. Verify ESM is dirty ==="
 java -jar "$CLI_JAR" -m "$MODEL_PATH" server status 2>&1
@@ -813,11 +813,11 @@ java -jar "$CLI_JAR" -m "$MODEL_PATH" server status 2>&1
 [INFO] 
 [INFO] Running:      true
 [INFO] Port:         40261
-[INFO] Model Path:   /home/botond/rackinspect/model/rackinspect.model
+[INFO] Model Path:   /home/botond/demo/model/demo.model
 [INFO] Model State:  ready
 [INFO] 
 [INFO] Unsaved Changes: YES
-[INFO] Dirty File:      /home/botond/rackinspect/model/.rackinspect.model.dirty
+[INFO] Dirty File:      /home/botond/demo/model/.demo.model.dirty
 [INFO] 
 [INFO] Models:
 [INFO]   ○ ASM (pending)
@@ -835,7 +835,7 @@ java -jar "$CLI_JAR" -m "$MODEL_PATH" server status 2>&1
 
 ```bash
 CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
-MODEL_PATH=~/rackinspect/model/rackinspect.model
+MODEL_PATH=~/demo/model/demo.model
 
 echo "=== 5. Run discard --derived ==="
 java -jar "$CLI_JAR" -m "$MODEL_PATH" discard --derived --force 2>&1
@@ -859,11 +859,11 @@ java -jar "$CLI_JAR" -m "$MODEL_PATH" server status 2>&1
 [INFO] 
 [INFO] Running:      true
 [INFO] Port:         40261
-[INFO] Model Path:   /home/botond/rackinspect/model/rackinspect.model
+[INFO] Model Path:   /home/botond/demo/model/demo.model
 [INFO] Model State:  ready
 [INFO] 
 [INFO] Unsaved Changes: YES
-[INFO] Dirty File:      /home/botond/rackinspect/model/.rackinspect.model.dirty
+[INFO] Dirty File:      /home/botond/demo/model/.demo.model.dirty
 [INFO] 
 [INFO] Models:
 [INFO]   ○ ASM (pending)
@@ -881,7 +881,7 @@ java -jar "$CLI_JAR" -m "$MODEL_PATH" server status 2>&1
 
 ```bash
 CLI_JAR="/home/botond/judo-ng/runtime/judo-model-cli/target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar"
-MODEL_PATH=~/rackinspect/model/rackinspect.model
+MODEL_PATH=~/demo/model/demo.model
 
 echo "=== 7. Entity should still exist ==="
 java -jar "$CLI_JAR" -m "$MODEL_PATH" graphql '{ esm { entitytypes(where: {name: {eq: "TestDerivedEntity"}}) { totalCount items { fqn } } } }' 2>&1
@@ -904,7 +904,7 @@ java -jar "$CLI_JAR" -m "$MODEL_PATH" graphql '{ esm { entitytypes(where: {name:
       "entitytypes" : {
         "totalCount" : 1,
         "items" : [ {
-          "fqn" : "rackinspect::entities::TestDerivedEntity"
+          "fqn" : "demo::entities::TestDerivedEntity"
         } ]
       }
     }
@@ -912,8 +912,8 @@ java -jar "$CLI_JAR" -m "$MODEL_PATH" graphql '{ esm { entitytypes(where: {name:
 }
 
 === 8. Cleanup: discard ESM ===
-[INFO] Deleted dirty file: /home/botond/rackinspect/model/.rackinspect.model.dirty
-[INFO] Changes discarded, model reloaded from: /home/botond/rackinspect/model/rackinspect.model
+[INFO] Deleted dirty file: /home/botond/demo/model/.demo.model.dirty
+[INFO] Changes discarded, model reloaded from: /home/botond/demo/model/demo.model
 
 === 9. Verify entity gone ===
 {

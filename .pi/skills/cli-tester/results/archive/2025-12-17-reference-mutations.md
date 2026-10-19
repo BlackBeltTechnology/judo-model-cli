@@ -4,11 +4,11 @@
 - **Total Tests Run**: 12
 - **Passed**: 12
 - **Failed**: 0
-- **Skipped**: 20 (require multi-valued reference test data not available in rackinspect model)
+- **Skipped**: 20 (require multi-valued reference test data not available in demo model)
 
 ## Test Environment
 - **CLI JAR**: `/home/botond/judo-ng/models/judo-model-cli/model-cli-core/target/judo-model-cli-1.0.0-SNAPSHOT-standalone.jar`
-- **Model**: `/home/botond/rackinspect/model/rackinspect.model`
+- **Model**: `/home/botond/demo/model/demo.model`
 - **Date**: 2025-12-17 20:23-20:30
 
 ---
@@ -19,7 +19,7 @@
 - **Status**: PASS
 - **Command**:
 ```graphql
-mutation { setReference(fqn: "rackinspect::testRefPkg::TestRefEntity.testAttr", reference: "dataType", targetFqn: "rackinspect::types::String") { success message fqn updatedCount } }
+mutation { setReference(fqn: "demo::testRefPkg::TestRefEntity.testAttr", reference: "dataType", targetFqn: "demo::types::String") { success message fqn updatedCount } }
 ```
 - **Output**:
 ```json
@@ -27,8 +27,8 @@ mutation { setReference(fqn: "rackinspect::testRefPkg::TestRefEntity.testAttr", 
   "data": {
     "setReference": {
       "success": true,
-      "message": "Reference set to rackinspect::types::String",
-      "fqn": "rackinspect::testRefPkg::TestRefEntity.testAttr",
+      "message": "Reference set to demo::types::String",
+      "fqn": "demo::testRefPkg::TestRefEntity.testAttr",
       "updatedCount": 1
     }
   }
@@ -42,7 +42,7 @@ mutation { setReference(fqn: "rackinspect::testRefPkg::TestRefEntity.testAttr", 
 - **Status**: PASS
 - **Command**:
 ```graphql
-mutation { setReference(fqn: "rackinspect::testRefPkg::TestRefEntity.testAttr", reference: "dataType", targetFqn: null) { success message updatedCount } }
+mutation { setReference(fqn: "demo::testRefPkg::TestRefEntity.testAttr", reference: "dataType", targetFqn: null) { success message updatedCount } }
 ```
 - **Output**:
 ```json
@@ -66,7 +66,7 @@ mutation { setReference(fqn: "rackinspect::testRefPkg::TestRefEntity.testAttr", 
 - **Status**: PASS
 - **Command**:
 ```graphql
-mutation { setReference(fqn: "NonExistent::Element", reference: "dataType", targetFqn: "rackinspect::types::String") { success message errors { code message } } }
+mutation { setReference(fqn: "NonExistent::Element", reference: "dataType", targetFqn: "demo::types::String") { success message errors { code message } } }
 ```
 - **Output**:
 ```json
@@ -88,7 +88,7 @@ mutation { setReference(fqn: "NonExistent::Element", reference: "dataType", targ
 - **Status**: PASS
 - **Command**:
 ```graphql
-mutation { setReference(fqn: "rackinspect::testRefPkg::TestRefEntity.testAttr", reference: "nonExistentRef", targetFqn: "rackinspect::types::String") { success message errors { code message } } }
+mutation { setReference(fqn: "demo::testRefPkg::TestRefEntity.testAttr", reference: "nonExistentRef", targetFqn: "demo::types::String") { success message errors { code message } } }
 ```
 - **Output**:
 ```json
@@ -110,7 +110,7 @@ mutation { setReference(fqn: "rackinspect::testRefPkg::TestRefEntity.testAttr", 
 - **Status**: PASS
 - **Command**:
 ```graphql
-mutation { setReference(fqn: "rackinspect::testRefPkg::TestRefEntity.testAttr", reference: "dataType", targetFqn: "NonExistent::Type") { success message errors { code message } } }
+mutation { setReference(fqn: "demo::testRefPkg::TestRefEntity.testAttr", reference: "dataType", targetFqn: "NonExistent::Type") { success message errors { code message } } }
 ```
 - **Output**:
 ```json
@@ -132,7 +132,7 @@ mutation { setReference(fqn: "rackinspect::testRefPkg::TestRefEntity.testAttr", 
 - **Status**: PASS
 - **Command**:
 ```graphql
-mutation { setReference(fqn: "rackinspect::testRefPkg::TestRefEntity.testAttr", reference: "dataType", targetFqn: "rackinspect::testRefPkg::TestRefEntity") { success message errors { code message } } }
+mutation { setReference(fqn: "demo::testRefPkg::TestRefEntity.testAttr", reference: "dataType", targetFqn: "demo::testRefPkg::TestRefEntity") { success message errors { code message } } }
 ```
 - **Output**:
 ```json
@@ -154,7 +154,7 @@ mutation { setReference(fqn: "rackinspect::testRefPkg::TestRefEntity.testAttr", 
 - **Status**: PASS
 - **Command**:
 ```graphql
-mutation { addToReference(fqn: "rackinspect::testRefPkg::TestRefEntity.testAttr", reference: "dataType", targetFqn: "rackinspect::types::String") { success message errors { code message } } }
+mutation { addToReference(fqn: "demo::testRefPkg::TestRefEntity.testAttr", reference: "dataType", targetFqn: "demo::types::String") { success message errors { code message } } }
 ```
 - **Output**:
 ```json
@@ -176,7 +176,7 @@ mutation { addToReference(fqn: "rackinspect::testRefPkg::TestRefEntity.testAttr"
 - **Status**: PASS
 - **Command**:
 ```graphql
-mutation { setReference(fqn: "rackinspect::testRefPkg", reference: "elements", targetFqn: "rackinspect::testRefPkg::TestRefEntity") { success message errors { code message } } }
+mutation { setReference(fqn: "demo::testRefPkg", reference: "elements", targetFqn: "demo::testRefPkg::TestRefEntity") { success message errors { code message } } }
 ```
 - **Output**:
 ```json
@@ -198,7 +198,7 @@ mutation { setReference(fqn: "rackinspect::testRefPkg", reference: "elements", t
 - **Status**: PASS
 - **Command**:
 ```graphql
-mutation { removeFromReference(fqn: "rackinspect::testRefPkg::TestRefEntity.testAttr", reference: "dataType", targetFqn: "rackinspect::types::String") { success message errors { code message } } }
+mutation { removeFromReference(fqn: "demo::testRefPkg::TestRefEntity.testAttr", reference: "dataType", targetFqn: "demo::types::String") { success message errors { code message } } }
 ```
 - **Output**:
 ```json
@@ -220,7 +220,7 @@ mutation { removeFromReference(fqn: "rackinspect::testRefPkg::TestRefEntity.test
 - **Status**: PASS
 - **Command**:
 ```graphql
-mutation { clearReference(fqn: "rackinspect::testRefPkg::TestRefEntity.testAttr", reference: "dataType") { success message errors { code message } } }
+mutation { clearReference(fqn: "demo::testRefPkg::TestRefEntity.testAttr", reference: "dataType") { success message errors { code message } } }
 ```
 - **Output**:
 ```json
@@ -246,7 +246,7 @@ mutation { clearReference(fqn: "rackinspect::testRefPkg::TestRefEntity.testAttr"
 - **Output**:
 ```
 Unsaved Changes: YES
-Dirty File:      /home/botond/rackinspect/model/.rackinspect.model.dirty
+Dirty File:      /home/botond/demo/model/.demo.model.dirty
 ```
 - **Notes**: Model correctly marked as dirty after reference mutations
 
@@ -256,7 +256,7 @@ Dirty File:      /home/botond/rackinspect/model/.rackinspect.model.dirty
 - **Status**: PASS
 - **Command**:
 ```graphql
-mutation { setReference(fqn: "rackinspect::testRefPkg::TestRefEntity.testAttr", reference: "dataType", targetFqn: "") { success message } }
+mutation { setReference(fqn: "demo::testRefPkg::TestRefEntity.testAttr", reference: "dataType", targetFqn: "") { success message } }
 ```
 - **Output**:
 ```json
@@ -275,7 +275,7 @@ mutation { setReference(fqn: "rackinspect::testRefPkg::TestRefEntity.testAttr", 
 
 ## Skipped Tests (Require Multi-Valued Reference)
 
-The following tests require a multi-valued reference to test properly. The rackinspect model's test elements don't have easily accessible multi-valued non-containment references:
+The following tests require a multi-valued reference to test properly. The demo model's test elements don't have easily accessible multi-valued non-containment references:
 
 - Test 521: addToReference - Add to Multi-Valued Reference
 - Test 522: removeFromReference - Remove from Multi-Valued Reference

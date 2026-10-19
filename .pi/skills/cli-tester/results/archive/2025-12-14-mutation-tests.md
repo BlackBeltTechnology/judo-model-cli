@@ -16,7 +16,7 @@
 - **Stack trace**: `java.util.ConcurrentModificationException` at `EsmFqnResolverImpl.java:238`
 - **Reproduction**:
   ```graphql
-  mutation { create(type: "EntityType", input: { namespace: "rackinspect::entities" }) { success fqn message } }
+  mutation { create(type: "EntityType", input: { namespace: "demo::entities" }) { success fqn message } }
   ```
 
 ### BUG #2: UPDATE Description Returns "No attributes were updated"
@@ -26,7 +26,7 @@
 - **Possible Cause**: `description` field not properly mapped in update handler
 - **Reproduction**:
   ```graphql
-  mutation { update(fqn: "rackinspect::entities::TestEntity", input: { description: "Updated description" }) { success fqn message } }
+  mutation { update(fqn: "demo::entities::TestEntity", input: { description: "Updated description" }) { success fqn message } }
   ```
 
 ---
@@ -35,24 +35,24 @@
 
 ### Test 501: CREATE - Basic Entity
 - **Status**: PASS
-- **Command**: `mutation { create(type: "EntityType", input: { name: "TestEntity", namespace: "rackinspect::entities" }) { success fqn message type } }`
-- **Output**: `success: true, fqn: "rackinspect::entities::TestEntity"`
+- **Command**: `mutation { create(type: "EntityType", input: { name: "TestEntity", namespace: "demo::entities" }) { success fqn message type } }`
+- **Output**: `success: true, fqn: "demo::entities::TestEntity"`
 - **Notes**: Works correctly, triggers validation warnings (expected for incomplete entity)
 
 ### Test 502: CREATE - With Description
 - **Status**: PASS
-- **Command**: `mutation { create(type: "EntityType", input: { name: "TestEntityFull", namespace: "rackinspect::entities", description: "A test entity" }) { success fqn message } }`
-- **Output**: `success: true, fqn: "rackinspect::entities::TestEntityFull"`
+- **Command**: `mutation { create(type: "EntityType", input: { name: "TestEntityFull", namespace: "demo::entities", description: "A test entity" }) { success fqn message } }`
+- **Output**: `success: true, fqn: "demo::entities::TestEntityFull"`
 
 ### Test 503: CREATE - Missing Name (Edge Case)
 - **Status**: FAIL - BUG
-- **Command**: `mutation { create(type: "EntityType", input: { namespace: "rackinspect::entities" }) { success fqn message } }`
+- **Command**: `mutation { create(type: "EntityType", input: { namespace: "demo::entities" }) { success fqn message } }`
 - **Output**: `ConcurrentModificationException`, `success: false, message: "Create failed: null"`
 - **Notes**: Leaves corrupted entity in memory
 
 ### Test 504: CREATE - Invalid Type (Edge Case)
 - **Status**: PASS
-- **Command**: `mutation { create(type: "NonExistentType", input: { name: "Test", namespace: "rackinspect::entities" }) { success fqn message } }`
+- **Command**: `mutation { create(type: "NonExistentType", input: { name: "Test", namespace: "demo::entities" }) { success fqn message } }`
 - **Output**: `success: false, message: "Unknown type: NonExistentType"`
 
 ### Test 505: CREATE - Invalid Namespace (Edge Case)
@@ -66,19 +66,19 @@
 
 ### Test 507: UPDATE - Change Description
 - **Status**: FAIL - BUG
-- **Command**: `mutation { update(fqn: "rackinspect::entities::TestEntity", input: { description: "Updated description" }) { success fqn message } }`
+- **Command**: `mutation { update(fqn: "demo::entities::TestEntity", input: { description: "Updated description" }) { success fqn message } }`
 - **Output**: `success: true, message: "No attributes were updated"`
 - **Notes**: Returns success but doesn't update description
 
 ### Test 508: UPDATE - Rename Entity
 - **Status**: PASS
-- **Command**: `mutation { update(fqn: "rackinspect::entities::TestEntity", input: { name: "RenamedEntity" }) { success fqn message } }`
-- **Output**: `success: true, fqn: "rackinspect::entities::RenamedEntity", message: "Updated 1 attribute(s)"`
+- **Command**: `mutation { update(fqn: "demo::entities::TestEntity", input: { name: "RenamedEntity" }) { success fqn message } }`
+- **Output**: `success: true, fqn: "demo::entities::RenamedEntity", message: "Updated 1 attribute(s)"`
 
 ### Test 510: UPDATE - Non-Existent FQN (Edge Case)
 - **Status**: PASS
-- **Command**: `mutation { update(fqn: "rackinspect::entities::DoesNotExist", input: { description: "test" }) { success fqn message } }`
-- **Output**: `success: false, message: "Element not found: rackinspect::entities::DoesNotExist"`
+- **Command**: `mutation { update(fqn: "demo::entities::DoesNotExist", input: { description: "test" }) { success fqn message } }`
+- **Output**: `success: false, message: "Element not found: demo::entities::DoesNotExist"`
 
 ---
 
@@ -86,18 +86,18 @@
 
 ### Test 511: DELETE - Simple Delete
 - **Status**: PASS
-- **Command**: `mutation { delete(fqn: "rackinspect::entities::RenamedEntity") { success deletedFqn message } }`
-- **Output**: `success: true, deletedFqn: "rackinspect::entities::RenamedEntity"`
+- **Command**: `mutation { delete(fqn: "demo::entities::RenamedEntity") { success deletedFqn message } }`
+- **Output**: `success: true, deletedFqn: "demo::entities::RenamedEntity"`
 
 ### Test 512: DELETE - With Force Flag
 - **Status**: PASS
-- **Command**: `mutation { delete(fqn: "rackinspect::entities::TestEntityFull", force: true) { success deletedFqn message } }`
-- **Output**: `success: true, deletedFqn: "rackinspect::entities::TestEntityFull"`
+- **Command**: `mutation { delete(fqn: "demo::entities::TestEntityFull", force: true) { success deletedFqn message } }`
+- **Output**: `success: true, deletedFqn: "demo::entities::TestEntityFull"`
 
 ### Test 513: DELETE - Non-Existent FQN (Edge Case)
 - **Status**: PASS
-- **Command**: `mutation { delete(fqn: "rackinspect::entities::DoesNotExist") { success deletedFqn message } }`
-- **Output**: `success: false, message: "Element not found: rackinspect::entities::DoesNotExist"`
+- **Command**: `mutation { delete(fqn: "demo::entities::DoesNotExist") { success deletedFqn message } }`
+- **Output**: `success: false, message: "Element not found: demo::entities::DoesNotExist"`
 
 ### Test 514: DELETE - Empty FQN (Edge Case)
 - **Status**: PASS

@@ -17,7 +17,7 @@
 java -jar $CLI_JAR -m $MODEL_PATH graphql 'mutation {
   create(input: {
     entityType: {
-      container: "rackinspect::entities",
+      container: "demo::entities",
       name: "TestElementReturn"
     }
   }) {
@@ -41,9 +41,9 @@ java -jar $CLI_JAR -m $MODEL_PATH graphql 'mutation {
   "data" : {
     "create" : {
       "success" : true,
-      "fqn" : "rackinspect::entities::TestElementReturn",
+      "fqn" : "demo::entities::TestElementReturn",
       "element" : {
-        "fqn" : "rackinspect::entities::TestElementReturn",
+        "fqn" : "demo::entities::TestElementReturn",
         "name" : "TestElementReturn",
         "_type" : "EntityType"
       }
@@ -63,9 +63,9 @@ java -jar $CLI_JAR -m $MODEL_PATH graphql 'mutation {
 java -jar $CLI_JAR -m $MODEL_PATH graphql 'mutation {
   create(input: {
     oneWayRelationMember: {
-      container: "rackinspect::entities::Partner",
+      container: "demo::entities::Partner",
       name: "testRelationKindReturn",
-      target: "rackinspect::entities::Address",
+      target: "demo::entities::Address",
       relationKind: "ASSOCIATION"
     }
   }) {
@@ -123,7 +123,7 @@ java -jar $CLI_JAR -m $MODEL_PATH graphql 'mutation {
 java -jar $CLI_JAR -m $MODEL_PATH graphql 'mutation {
   create(input: {
     entityType: {
-      container: "rackinspect::entities",
+      container: "demo::entities",
       name: "TestUpdateReturn"
     }
   }) { success fqn }
@@ -132,7 +132,7 @@ java -jar $CLI_JAR -m $MODEL_PATH graphql 'mutation {
 # Step 2: Update and verify element return
 java -jar $CLI_JAR -m $MODEL_PATH graphql 'mutation {
   update(
-    fqn: "rackinspect::entities::TestUpdateReturn",
+    fqn: "demo::entities::TestUpdateReturn",
     input: { documentation: "Updated documentation" }
   ) {
     success

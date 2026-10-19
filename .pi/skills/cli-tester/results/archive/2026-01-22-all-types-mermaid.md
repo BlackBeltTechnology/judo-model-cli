@@ -274,7 +274,7 @@ judo query asm EPackage --select fqn,name --limit 3 --mermaid -q
 ```
 ```mermaid
 classDiagram
-    class rackinspect
+    class demo
     class entities
     class services
 ```
@@ -285,9 +285,9 @@ judo query asm EReference --select fqn,name --limit 3 --mermaid -q
 ```
 ```mermaid
 classDiagram
-    class _roles_range_rackinspect_services_user_service_User
-    class _faultRegisters_rackinspect_services_fault_registry_services_FaultRegistryPanel
-    class _myFaultRegisters_rackinspect_services_fault_registry_services_MyTaskPanel
+    class _roles_range_demo_services_user_service_User
+    class _faultRegisters_demo_services_fault_registry_services_FaultRegistryPanel
+    class _myFaultRegisters_demo_services_fault_registry_services_MyTaskPanel
 ```
 
 #### ASM EOperation
@@ -298,7 +298,7 @@ judo query asm EOperation --select fqn,name --limit 3 --mermaid -q
 classDiagram
     class createExchangeRate
     class updateExchangeRateForDateInterval
-    class _instanceOperationCreateFaultRegistryForRackinspect_services_fault_registry_services_FaultRegistryPanel
+    class _instanceOperationCreateFaultRegistryForDemo_services_fault_registry_services_FaultRegistryPanel
 ```
 
 #### ASM EEnum
@@ -322,9 +322,9 @@ judo query rdbms RdbmsTable --select fqn,sqlName --limit 3 --mermaid -q
 ```
 ```mermaid
 classDiagram
-    class rackinspect_entities_User
-    class rackinspect_entities_Address
-    class rackinspect_entities_Task
+    class demo_entities_User
+    class demo_entities_Address
+    class demo_entities_Task
 ```
 
 #### RDBMS RdbmsValueField
@@ -333,9 +333,9 @@ judo query rdbms RdbmsValueField --select fqn,sqlName --limit 3 --mermaid -q
 ```
 ```mermaid
 classDiagram
-    class rackinspect_entities_User_rackinspect_entities_User__type
-    class rackinspect_entities_User_rackinspect_entities_User__version
-    class rackinspect_entities_User_rackinspect_entities_User__create_username
+    class demo_entities_User_demo_entities_User__type
+    class demo_entities_User_demo_entities_User__version
+    class demo_entities_User_demo_entities_User__create_username
 ```
 
 #### RDBMS RdbmsForeignKey
@@ -344,9 +344,9 @@ judo query rdbms RdbmsForeignKey --select fqn,sqlName --limit 3 --mermaid -q
 ```
 ```mermaid
 classDiagram
-    class rackinspect_entities_User_primaryUserAddress
-    class rackinspect_entities_User_primaryUserEmail
-    class rackinspect_entities_User_primaryUserPhone
+    class demo_entities_User_primaryUserAddress
+    class demo_entities_User_primaryUserEmail
+    class demo_entities_User_primaryUserPhone
 ```
 
 #### RDBMS RdbmsJunctionTable
@@ -355,9 +355,9 @@ judo query rdbms RdbmsJunctionTable --select fqn,sqlName --limit 3 --mermaid -q
 ```
 ```mermaid
 classDiagram
-    class rackinspect_entities_User_roles_to_rackinspect_entities_Role
-    class rackinspect_entities_DimensionTemplateParameter_selectableValues_to_rackinspect_entities_SelectableValue
-    class rackinspect_entities_Item_priceModifiers_to_rackinspect_entities_PriceModifier
+    class demo_entities_User_roles_to_demo_entities_Role
+    class demo_entities_DimensionTemplateParameter_selectableValues_to_demo_entities_SelectableValue
+    class demo_entities_Item_priceModifiers_to_demo_entities_PriceModifier
 ```
 
 ---
@@ -456,11 +456,11 @@ judo graphql '{ asm { eclasses(limit: 1, where: {name: {eq: "User"}}) { items { 
 ```mermaid
 classDiagram
     class User {
-        +unknown _email_rackinspect_services_partner_service_User
-        +unknown _name_rackinspect_services_partner_service_User
-        +unknown _primaryAddress_rackinspect_services_user_service_User
-        +unknown _emailR_rackinspect_services_user_service_User
-        +unknown _primaryEmail_rackinspect_services_user_service_User
+        +unknown _email_demo_services_partner_service_User
+        +unknown _name_demo_services_partner_service_User
+        +unknown _primaryAddress_demo_services_user_service_User
+        +unknown _emailR_demo_services_user_service_User
+        +unknown _primaryEmail_demo_services_user_service_User
     }
 ```
 

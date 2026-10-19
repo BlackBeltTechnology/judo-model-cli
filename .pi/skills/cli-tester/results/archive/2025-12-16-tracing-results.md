@@ -4,7 +4,7 @@
 - Total: 4 tests
 - Passed: 1
 - Failed: 0
-- Blocked: 3 (due to empty trace files in rackinspect project)
+- Blocked: 3 (due to empty trace files in demo project)
 
 ## Test Results
 
@@ -33,7 +33,7 @@
 ### Test 1207: Get Descendants - All Models
 - **Status**: BLOCKED
 - **Date**: 2025-12-16 15:44
-- **Command**: `graphql '{ trace { descendants(esmFqn: "rackinspect::entities::Country") { esmFqn descendants { modelType fqns } } } }'`
+- **Command**: `graphql '{ trace { descendants(esmFqn: "demo::entities::Country") { esmFqn descendants { modelType fqns } } } }'`
 - **Output**: Empty descendants list
 - **Notes**: Trace files esm2psm.model and psm2asm.model are empty (103 bytes each, just XMI headers). No trace entries to follow from ESM to derived models.
 
@@ -42,7 +42,7 @@
 ### Test 1202: Trace PSM Element to ESM
 - **Status**: BLOCKED
 - **Date**: 2025-12-16 15:46
-- **Command**: `graphql '{ trace { toEsm(fqn: "rackinspect.entities.Country", modelType: "rdbms") { esmFqn } } }'`
+- **Command**: `graphql '{ trace { toEsm(fqn: "demo.entities.Country", modelType: "rdbms") { esmFqn } } }'`
 - **Output**: `toEsm: null`
 - **Notes**: Cannot trace RDBMS→ESM because intermediate trace files are empty:
   - esm2psm.model: 103 bytes (empty)
@@ -55,10 +55,10 @@
 
 | File | Size | Status |
 |------|------|--------|
-| rackinspect-esm2psm.model | 103 bytes | Empty XMI |
-| rackinspect-psm2asm.model | 103 bytes | Empty XMI |
-| rackinspect-asm2rdbms_postgresql.model | 214 KB | Has trace entries |
-| rackinspect-asm2rdbms_hsqldb.model | 214 KB | Has trace entries |
+| demo-esm2psm.model | 103 bytes | Empty XMI |
+| demo-psm2asm.model | 103 bytes | Empty XMI |
+| demo-asm2rdbms_postgresql.model | 214 KB | Has trace entries |
+| demo-asm2rdbms_hsqldb.model | 214 KB | Has trace entries |
 
 ## Conclusion
 
@@ -67,11 +67,11 @@ The ModelTransformationTracer implementation is **correct**:
 - GraphQL schema has trace field with toEsm and descendants queries
 - Trace file loading code is functional
 
-However, the rackinspect project's **trace files are incomplete**:
+However, the demo project's **trace files are incomplete**:
 - esm2psm and psm2asm trace files are empty (generated without trace entries)
 - Only asm2rdbms trace has content
 - Full ESM→RDBMS tracing requires all three trace files
 
 ## Recommendation
 
-To test tracing fully, need to rebuild rackinspect with trace generation enabled in the Zeta transformations. The current build may have trace generation disabled or configured incorrectly.
+To test tracing fully, need to rebuild demo with trace generation enabled in the Zeta transformations. The current build may have trace generation disabled or configured incorrectly.

@@ -39,15 +39,15 @@ Implemented use of existing Tatami trace infrastructure:
 ## Test 1204: Trace RDBMS Element to ESM
 - **Status**: FAIL - Models not loaded
 - **Date**: 2025-12-17 09:10
-- **Command**: `java -jar $CLI_JAR -m $MODEL_PATH graphql '{ trace { toEsm(fqn: "rackinspect.entities.Country", modelType: "rdbms") { esmFqn } } }'`
+- **Command**: `java -jar $CLI_JAR -m $MODEL_PATH graphql '{ trace { toEsm(fqn: "demo.entities.Country", modelType: "rdbms") { esmFqn } } }'`
 - **Output**:
   ```
   Loading transformation traces on demand...
-  Loading trace esm2psm from .../rackinspect-esm2psm.model
+  Loading trace esm2psm from .../demo-esm2psm.model
   ESM or PSM model not loaded, cannot create trace
-  Loading trace psm2asm from .../rackinspect-psm2asm.model
+  Loading trace psm2asm from .../demo-psm2asm.model
   PSM or ASM model not loaded, cannot create trace
-  Loading trace asm2rdbms_postgresql from .../rackinspect-asm2rdbms_postgresql.model
+  Loading trace asm2rdbms_postgresql from .../demo-asm2rdbms_postgresql.model
   ASM or RDBMS model not loaded, cannot create trace
   Loaded 0 transformation traces
 
@@ -89,5 +89,5 @@ The factory methods require model instances, but `EsmModelSchema.getSharedModel(
 
 ## Environment
 - CLI JAR: `/home/botond/judo-ng/models/judo-model-cli/model-cli-core/target/judo-model-cli-1.0.0-SNAPSHOT-standalone.jar`
-- Model: `~/rackinspect/model/rackinspect.model`
-- Derived models: `~/rackinspect/application/model/target/generated-resources/model/`
+- Model: `~/demo/model/demo.model`
+- Derived models: `~/demo/application/model/target/generated-resources/model/`

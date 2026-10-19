@@ -13,25 +13,25 @@
 
 ### Test 501: CREATE without name
 - **Status**: PASS
-- **Command**: `mutation { create(type: "EntityType", input: { namespace: "rackinspect::entities" }) { success fqn message } }`
+- **Command**: `mutation { create(type: "EntityType", input: { namespace: "demo::entities" }) { success fqn message } }`
 - **Expected**: Validation error before element creation
 - **Output**: `success: false, message: "Required field 'name' is missing or empty"`
 - **Notes**: BUG #1 FIXED - no more ConcurrentModificationException
 
 ### Test 502: CREATE with empty name
 - **Status**: PASS
-- **Command**: `mutation { create(type: "EntityType", input: { name: "", namespace: "rackinspect::entities" }) { success fqn message } }`
+- **Command**: `mutation { create(type: "EntityType", input: { name: "", namespace: "demo::entities" }) { success fqn message } }`
 - **Output**: `success: false, message: "Required field 'name' is missing or empty"`
 
 ### Test 503: CREATE with whitespace name
 - **Status**: PASS
-- **Command**: `mutation { create(type: "EntityType", input: { name: "   ", namespace: "rackinspect::entities" }) { success fqn message } }`
+- **Command**: `mutation { create(type: "EntityType", input: { name: "   ", namespace: "demo::entities" }) { success fqn message } }`
 - **Output**: `success: false, message: "Required field 'name' is missing or empty"`
 
 ### Test 504: CREATE with valid name
 - **Status**: PASS
-- **Command**: `mutation { create(type: "EntityType", input: { name: "TestEntity", namespace: "rackinspect::entities" }) { success fqn message type } }`
-- **Output**: `success: true, fqn: "rackinspect::entities::TestEntity", type: "EntityType"`
+- **Command**: `mutation { create(type: "EntityType", input: { name: "TestEntity", namespace: "demo::entities" }) { success fqn message type } }`
+- **Output**: `success: true, fqn: "demo::entities::TestEntity", type: "EntityType"`
 
 ---
 
@@ -39,12 +39,12 @@
 
 ### Test 505: Verify created entity via resolve
 - **Status**: PASS
-- **Output**: `fqn: "rackinspect::entities::TestEntity", type: "EntityType"`
+- **Output**: `fqn: "demo::entities::TestEntity", type: "EntityType"`
 
 ### Test 506: UPDATE - rename entity
 - **Status**: PASS
-- **Command**: `mutation { update(fqn: "rackinspect::entities::TestEntity", input: { name: "RenamedEntity" }) { success fqn message } }`
-- **Output**: `success: true, fqn: "rackinspect::entities::RenamedEntity", message: "Updated 1 attribute(s)"`
+- **Command**: `mutation { update(fqn: "demo::entities::TestEntity", input: { name: "RenamedEntity" }) { success fqn message } }`
+- **Output**: `success: true, fqn: "demo::entities::RenamedEntity", message: "Updated 1 attribute(s)"`
 
 ### Test 507: Verify old FQN no longer exists
 - **Status**: PASS
@@ -52,12 +52,12 @@
 
 ### Test 508: Verify new FQN exists
 - **Status**: PASS
-- **Output**: `fqn: "rackinspect::entities::RenamedEntity"`
+- **Output**: `fqn: "demo::entities::RenamedEntity"`
 
 ### Test 509: DELETE entity
 - **Status**: PASS
-- **Command**: `mutation { delete(fqn: "rackinspect::entities::RenamedEntity") { success deletedFqn message } }`
-- **Output**: `success: true, deletedFqn: "rackinspect::entities::RenamedEntity"`
+- **Command**: `mutation { delete(fqn: "demo::entities::RenamedEntity") { success deletedFqn message } }`
+- **Output**: `success: true, deletedFqn: "demo::entities::RenamedEntity"`
 
 ### Test 510: Verify deleted entity no longer exists
 - **Status**: PASS
@@ -65,11 +65,11 @@
 
 ### Test 511: DELETE non-existent entity (edge case)
 - **Status**: PASS
-- **Output**: `success: false, message: "Element not found: rackinspect::entities::NonExistent"`
+- **Output**: `success: false, message: "Element not found: demo::entities::NonExistent"`
 
 ### Test 512: UPDATE non-existent entity (edge case)
 - **Status**: PASS
-- **Output**: `success: false, message: "Element not found: rackinspect::entities::NonExistent"`
+- **Output**: `success: false, message: "Element not found: demo::entities::NonExistent"`
 
 ### Test 513: CREATE with invalid type (edge case)
 - **Status**: PASS
@@ -137,7 +137,7 @@
 
 ### Test 707: Dirty file exists
 - **Status**: PASS
-- **Output**: File created at `.rackinspect-esm.model.dirty`
+- **Output**: File created at `.demo-esm.model.dirty`
 
 ### Test 708: Entity count after mutation
 - **Status**: PASS
@@ -204,6 +204,6 @@ private String validateRequiredAttributes(EClass eClass, Map<String, Object> inp
 ## Test Environment
 
 - **CLI Version**: 1.0.0
-- **Model**: rackinspect-esm.model
+- **Model**: demo-esm.model
 - **Baseline Entity Count**: 59
 - **Date**: 2025-12-15

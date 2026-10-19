@@ -8,7 +8,7 @@
 
 ## Test Environment
 - **CLI JAR**: `/home/botond/judo-ng/models/judo-model-cli/model-cli-core/target/judo-model-cli-1.0.0-SNAPSHOT-standalone.jar`
-- **Model**: `/home/botond/rackinspect/model/rackinspect.model`
+- **Model**: `/home/botond/demo/model/demo.model`
 - **Server Status**: Running (auto-started)
 - **Date**: 2025-12-17
 - **Test Focus**: New GraphQL schema features (type-specific queries, filtering, pagination, introspection)
@@ -194,16 +194,16 @@
 ## Test 6: Auto-Generated Schema File
 - **Status**: ✅ PASS
 - **Date**: 2025-12-17 11:30
-- **Command**: `ls -la /home/botond/rackinspect/model/.judo-schema.graphql`
+- **Command**: `ls -la /home/botond/demo/model/.judo-schema.graphql`
 - **Output**:
   ```
-  -rw-rw-r-- 1 botond botond 257356 Dec 17 11:30 /home/botond/rackinspect/model/.judo-schema.graphql
+  -rw-rw-r-- 1 botond botond 257356 Dec 17 11:30 /home/botond/demo/model/.judo-schema.graphql
   ```
 - **File Contents** (first 40 lines):
   ```graphql
   # JUDO Model CLI GraphQL Schema
   # Generated: 2025-12-17T11:30:43.838958448
-  # Model: rackinspect.model
+  # Model: demo.model
   #
   # This schema provides type-specific queries for all loaded JUDO models.
   # Use _modelInfo(model: "esm") query for runtime type discovery.
