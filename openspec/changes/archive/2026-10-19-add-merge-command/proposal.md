@@ -23,9 +23,8 @@ of XMI.
   writes it and `discard --force` drops it.
 - No git anywhere: inputs are plain files. Decision [52] still holds, and only the merge driver stays
   removed. Adds DECISIONS [53].
-- judo-meta-esm: `EsmModelCompare.MergeResult` gains structured conflict details (element FQN,
-  feature, kind, base/mine/theirs values) next to the existing summary strings, plus a
-  `prefer`-theirs variant.
+- Depends on judo-meta-esm change `add-merge-conflict-details` (structured merge conflicts,
+  selective resolution for theirs, merge fixes), specified and implemented in that repo.
 - cli-tester: parallel runners always work on their own copy of the demo model. New merge test
   specs: deterministic (1300) and LLM scenarios (1350). Every scenario ends in a clean merge
   with all conflicts resolved through CLI commands.
@@ -43,13 +42,12 @@ of XMI.
 
 - New `MergeCommand` (daemon side) + client registration; `--help` and `docs/commands/merge.md`;
   `docs/commands/index.md` row.
-- judo-meta-esm (`feature/JNG-6380_cli_guidance`): `EsmModelCompare` structured conflicts +
-  prefer-theirs; new tests in `EsmModelCompareTest`. The CLI build keeps passing
-  `-Djudo-meta-esm-version=1.2.0-SNAPSHOT`.
+- Requires judo-meta-esm with change `add-merge-conflict-details` (same branch,
+  `feature/JNG-6380_cli_guidance`); the CLI build keeps passing `-Djudo-meta-esm-version=1.2.0-SNAPSHOT`.
 - `.pi/skills/judo-cli` (command table) and `.pi/skills/cli-tester` (copy-per-runner rule,
   tests 1300/1350, concurrency tests 1003/1005/1006/1009 retired).
 
 ## Discipline Skills
 
-`doubt-driven-review` (new public CLI command and cross-repo API change in judo-meta-esm),
+`doubt-driven-review` (new public CLI command),
 `systematic-debugging` (if merge results diverge from EMF Compare expectations).

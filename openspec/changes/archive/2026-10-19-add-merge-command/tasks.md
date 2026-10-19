@@ -1,8 +1,6 @@
-## 1. judo-meta-esm: structured merge result
+## 1. Dependency
 
-- [x] 1.1 Add `MergeConflict(kind, element, feature, baseValue, mineValue, theirsValue, summary)` and `MergeResult.details()` (keep `conflicts()` strings); verify with `EsmModelCompareTest` cases for change-change, delete-change and change-delete
-- [x] 1.2 Add `merge(base, mine, theirs, Prefer)` with `Prefer.THEIRS` applying conflicting RIGHT diffs; verify with a test where the conflicting rename ends as theirs and `details()` still lists it
-- [x] 1.3 `mvn install` judo-meta-esm on `feature/JNG-6380_cli_guidance`; verify the CLI compiles with `-Djudo-meta-esm-version=1.2.0-SNAPSHOT`
+- [x] 1.1 judo-meta-esm change `add-merge-conflict-details` (owned and tracked in judo-meta-esm) installed as 1.2.0-SNAPSHOT; verify the CLI compiles with `-Djudo-meta-esm-version=1.2.0-SNAPSHOT`
 
 ## 2. CLI merge command
 

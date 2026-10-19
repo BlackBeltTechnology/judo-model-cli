@@ -35,13 +35,11 @@ session, the overlay, `status` and `save`, and needs a reload.
 Undo, `--dry-run` (execute + undo) and intent all reuse the edit path. The result lines
 come from the same pre/post `EsmModelCompare.diff` as other edits.
 
-**D3. Structured conflicts in judo-meta-esm, not in the CLI.** Extend `MergeResult` with
-`List<MergeConflict> details`, where `MergeConflict(kind, element, feature, baseValue, mineValue,
-theirsValue, summary)` maps `Conflict`/`Diff` to element + feature. `MergeConflict` holds the
-`EObject`s (or `xmi:id` + FQN), and the CLI renders values and FQNs. Also add
-`merge(base, mine, theirs, Prefer)`: with `THEIRS`, the conflicting RIGHT diffs are merged too.
-Rejected alternative: re-running EMF Compare in the CLI, which duplicates the matcher and goes
-against [51] (the CLI implements no compare/merge logic).
+**D3. Conflict structure comes from judo-meta-esm.** The CLI implements no compare or merge
+logic ([51]). It uses `MergeResult.details()` and `merge(…, Predicate<MergeConflict>)` from
+judo-meta-esm change `add-merge-conflict-details`, which specifies them and the merge fixes found
+while testing this command (implicit delete-vs-change conflicts, complete restore of deleted
+elements, shared changes not counted).
 
 **D4. Fix commands come from conflict kind + feature** (in `ModelMerge`). *Revised while
 implementing:* every conflict gets `merge <theirs> --base <base> --take <key>` as its exact
@@ -73,19 +71,6 @@ unrelated models do not. Cheap and avoids nonsense merges.
 **D7. DECISIONS [53].** "Parallel editing = copies + `merge`; one session = one writer."
 Supersedes the merge-driver removal in [52] only for the merge function: no git still holds.
 
-**D8. Findings from implementing (judo-meta-esm `EsmModelCompare`).**
-- *Implicit delete conflicts:* EMF Compare treats "deleted vs. changed to the default value" as
-  compatible and raises no conflict. Then theirs' edit was silently dropped, or theirs' delete
-  silently merged over mine's change. `addImplicitDeleteConflicts` groups every containment delete
-  with the other side's non-conflicting edits inside the deleted subtree (only where the element
-  still exists on the editing side, so a delete on both sides is no conflict).
-- *Shared changes:* diffs in PSEUDO conflicts (both sides did the same) are not merged or counted,
-  so a repeated merge reports `merged 0`.
-- *Revert order:* when theirs wins, containment deletes are reverted first, so theirs' feature
-  changes land on the restored element.
-- API: `MergeConflict`, `MergeConflictKind`, `MergeResult.details()`, `Prefer`,
-  `merge(base, mine, theirs, Predicate<MergeConflict>)`.
-
 ## Risks / Trade-offs
 
 - [EMF Compare reports a conflict as several diffs (e.g. containment + attribute)] → group by
@@ -101,5 +86,5 @@ Supersedes the merge-driver removal in [52] only for the merge function: no git 
 
 ## Migration Plan
 
-Additive command. Ship judo-meta-esm first (SNAPSHOT), then the CLI with
+Additive command. Ship judo-meta-esm (`add-merge-conflict-details`) first (SNAPSHOT), then the CLI with
 `-Djudo-meta-esm-version=1.2.0-SNAPSHOT`. Rollback = drop the command; no data format changes.
