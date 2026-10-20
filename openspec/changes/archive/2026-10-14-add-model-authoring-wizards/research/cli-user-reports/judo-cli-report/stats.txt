@@ -1,0 +1,8 @@
+judo-cli audit log aggregates (calls.jsonl, 2026-09-08 .. 2026-10-05, 25 active days)
+total invocations : 5806
+by kind           : query 5238, mutation 235, pipeline 214, server 71, other 48
+by outcome        : ok 5737, error 62, misleading 4, unsupported 3
+error exit codes  : exit 1 = 25, exit 2 = 37
+top subcommands   : graphql 5079 ok / 20 error; save 161 ok / 6 error; validate 122 ok;
+                    transform 74 ok / 10 error; discard 39 ok / 1 error
+note: graphql mutations are logged as 'query' (finding 0013) -> real mutation count is higher
