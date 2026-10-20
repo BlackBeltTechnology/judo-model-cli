@@ -43,6 +43,7 @@ Tests are **abstract** - they describe WHAT to verify, not exact commands. This 
 | 1100-1199 | Help & Discovery | `tests/1100-help.md` | --help, introspection |
 | 1200-1299 | Transformation Tracing | `tests/1200-transformation-tracing.md` | Cross-model tracing |
 | 1300-1349 | Merge (deterministic) | `tests/1300-merge.md` | Copies edited in parallel, `merge`, conflict reports, resolution via printed `fix` commands |
+| 1330-1339 | Merge designer .aird | `tests/1330-merge-aird.md` | `merge --aird` on copies: layout conflicts, `aird:` keys, noise, dry run, model cause, missing .aird |
 | 1350-1399 | Merge (LLM scenarios) | `tests/1350-merge-scenarios.md` | Goal-level parallel runners on own copies; merge runner resolves conflicts with CLI only |
 
 ## The Test Model is Always `demo`

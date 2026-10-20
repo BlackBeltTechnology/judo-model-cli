@@ -2,5 +2,5 @@
 
 | File | Purpose |
 |---|---|
-| `JudoModelClient.java` | Thin client: parses args, starts/finds daemon, forwards. `absoluteDirArgs`: makes path args absolute before forwarding (daemon cwd differs): `--from`; transform `-o/--output-dir/--model-dir`; merge `<theirs>` (first positional) + `--base`. See change: add-merge-command. |
+| `JudoModelClient.java` | Thin client: parses args, starts/finds daemon, forwards. `absoluteDirArgs`: makes path args absolute before forwarding (daemon cwd differs): `--from`; transform `-o/--output-dir/--model-dir`; merge `<theirs>` (first positional) + `--base`. See change: add-merge-command. merge also absolutizes `--mine-aird/--theirs-aird/--base-aird`; `--aird` is a flag (never takes a value). See change: add-aird-merge |
 | `JudoModelServer.java` | Daemon: holds ESM + derived models, `EsmTransaction`, `PersistenceThread`, `modelLock`; registers daemon picocli subcommands (incl. `MergeCommand`); `getEsmSchema()` (FQN resolver + quick validation) for commands. See change: add-merge-command. |

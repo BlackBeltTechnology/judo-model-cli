@@ -4,11 +4,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import hu.blackbelt.judo.cli.GenericModelSchema;
 import hu.blackbelt.judo.cli.JudoModelServer;
 import hu.blackbelt.judo.cli.api.CliValidationException;
+import hu.blackbelt.judo.cli.mutation.AirdMerge;
 import hu.blackbelt.judo.cli.mutation.EsmTransaction;
 import hu.blackbelt.judo.cli.mutation.ModelMerge;
 import hu.blackbelt.judo.cli.mutation.ModelSnapshots;
 import hu.blackbelt.judo.cli.mutation.MutationResult;
 import hu.blackbelt.judo.meta.esm.namespace.Model;
+import hu.blackbelt.judo.meta.esm.runtime.EsmRepresentationMerge;
 import java.io.PrintWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -51,7 +53,9 @@ import picocli.CommandLine.Spec;
         "  merge ../wt-b/model/app.model --base /tmp/app-base.model --dry-run",
         "  merge ../wt-b/model/app.model --base /tmp/app-base.model --take <key>[,<key>...]",
         "  merge ../wt-b/model/app.model --base /tmp/app-base.model --prefer theirs",
+        "  merge ../wt-b/model/app.model --base /tmp/base/model/app.model --aird --dry-run",
         "",
+        "--aird also merges the designer .aird files (written to mine's .aird at once; discard does not revert it).",
         "Exit codes: 0 merged, no open conflicts | 4 merged, open conflicts (mine kept) | 2 rejected",
     }
 )
@@ -92,6 +96,21 @@ public class MergeCommand implements Callable<Integer> {
     @Option(names = "--json", description = "One JSON object on stdout")
     boolean json;
 
+    @Option(names = "--aird", description = "Also merge the designer .aird files of the three copies")
+    boolean aird;
+
+    @Option(names = "--mine-aird", paramLabel = "<file.aird>",
+        description = "Mine's .aird (default: the .aird next to the loaded model that links to it)")
+    String mineAird;
+
+    @Option(names = "--theirs-aird", paramLabel = "<file.aird>",
+        description = "Theirs' .aird (default: the .aird next to <theirs> that links to it)")
+    String theirsAird;
+
+    @Option(names = "--base-aird", paramLabel = "<file.aird>",
+        description = "Base's .aird (default: the .aird next to <base> that links to it)")
+    String baseAird;
+
     @Override
     public Integer call() {
         PrintWriter out = spec.commandLine().getOut();
@@ -126,7 +145,9 @@ public class MergeCommand implements Callable<Integer> {
         server.getModelLock().lock();
         try {
             int stepsBefore = tx.comments().size();
-            int exit = execute(out, err, tx, theirs, base, mode, Set.copyOf(take), dryRun, json, fqn, validator);
+            AirdMerge.Args airdArgs = aird || mineAird != null || theirsAird != null || baseAird != null
+                ? new AirdMerge.Args(server.getModelPath(), mineAird, theirsAird, baseAird) : null;
+            int exit = execute(out, err, tx, theirs, base, mode, Set.copyOf(take), dryRun, json, fqn, validator, airdArgs);
             if (!dryRun && tx.comments().size() != stepsBefore) {
                 server.markDirty();
             }
@@ -141,6 +162,14 @@ public class MergeCommand implements Callable<Integer> {
     public static int execute(PrintWriter out, PrintWriter err, EsmTransaction tx, String theirsArg,
                               String baseArg, Mode mode, Set<String> take, boolean dryRun, boolean json,
                               Function<EObject, String> fqn, Supplier<List<String>> validator) {
+        return execute(out, err, tx, theirsArg, baseArg, mode, take, dryRun, json, fqn, validator, null);
+    }
+
+    /** As above; with {@code aird} also merges the three copies' {@code .aird} files (aird-merge spec). */
+    public static int execute(PrintWriter out, PrintWriter err, EsmTransaction tx, String theirsArg,
+                              String baseArg, Mode mode, Set<String> take, boolean dryRun, boolean json,
+                              Function<EObject, String> fqn, Supplier<List<String>> validator,
+                              AirdMerge.Args aird) {
         if (theirsArg == null || theirsArg.isBlank()) {
             err.println("error <theirs> is required (the other copy of the model)");
             err.println("fix merge <theirs.model> --base <base.model>");
@@ -169,21 +198,84 @@ public class MergeCommand implements Callable<Integer> {
             }
         }
 
-        ModelMerge.Options options = new ModelMerge.Options(theirsArg, baseArg, mode == Mode.THEIRS, take, dryRun);
-        ModelMerge.Report report;
+        AirdMerge.Files3 airds = null;
+        Path mineModelState = null;
+        if (aird != null) {
+            try {
+                if (aird.mineModel() == null && aird.mineAird() == null) {
+                    throw new IllegalArgumentException("error the loaded model has no file to find its .aird from"
+                        + "\nfix pass it with --mine-aird <file.aird>");
+                }
+                airds = new AirdMerge.Files3(
+                    AirdMerge.find(Path.of(baseArg), aird.baseAird(), "--base-aird"),
+                    AirdMerge.find(aird.mineModel() == null ? Path.of(".") : aird.mineModel(), aird.mineAird(), "--mine-aird"),
+                    AirdMerge.find(Path.of(theirsArg), aird.theirsAird(), "--theirs-aird"));
+                // mine's model as the session holds it before the merge (incl. unsaved edits), for model causes
+                mineModelState = Files.createTempFile("judo-merge-mine", ".model");
+                Files.write(mineModelState, ModelSnapshots.bytes(tx.model().getResource()));
+            } catch (IllegalArgumentException e) {
+                err.println(e.getMessage());
+                return EXIT_REJECTED;
+            } catch (java.io.IOException e) {
+                err.println("error cannot snapshot the loaded model: " + rootMessage(e));
+                err.println("fix nothing was changed; retry");
+                return EXIT_REJECTED;
+            }
+        }
         try {
-            report = ModelMerge.run(tx, baseRes, theirsRes, options, fqn, validator);
-        } catch (RuntimeException e) {
-            err.println("error merge failed: " + rootMessage(e));
-            err.println("fix nothing was changed; check both files with validate and retry");
-            return EXIT_REJECTED;
+            Set<String> modelTake = aird == null ? take : AirdMerge.modelKeys(take);
+            ModelMerge.Options options = new ModelMerge.Options(theirsArg, baseArg, mode == Mode.THEIRS, modelTake, dryRun);
+            int stepsBefore = tx.comments().size();
+            ModelMerge.Report report;
+            try {
+                report = ModelMerge.run(tx, baseRes, theirsRes, options, fqn, validator);
+            } catch (RuntimeException e) {
+                err.println("error merge failed: " + rootMessage(e));
+                err.println("fix nothing was changed; check both files with validate and retry");
+                return EXIT_REJECTED;
+            }
+            EsmRepresentationMerge.RepresentationMergeReport airdReport = null;
+            Set<String> mineModelIds = Set.of();
+            if (airds != null) {
+                try {
+                    mineModelIds = AirdMerge.modelIds(mineModelState);
+                    airdReport = AirdMerge.run(airds,
+                        new EsmRepresentationMerge.ModelFiles(Path.of(baseArg), mineModelState, Path.of(theirsArg)),
+                        mode == Mode.THEIRS, take, dryRun);
+                } catch (java.io.IOException | RuntimeException e) {
+                    if (tx.comments().size() > stepsBefore) {
+                        tx.session().undo(); // keep "2 = nothing changed"
+                    }
+                    err.println("error aird merge failed: " + rootMessage(e));
+                    err.println("fix nothing was changed; open and save the .aird files in the designer, or merge without --aird");
+                    return EXIT_REJECTED;
+                }
+            }
+            String takePrefix = "merge " + theirsArg + " --base " + baseArg + " --aird"
+                + (aird == null ? "" : aird.explicitOptions());
+            if (json) {
+                Map<String, Object> root = jsonMap(report, theirsArg);
+                if (airdReport != null) {
+                    root.put("aird", AirdMerge.json(airdReport, airds.mine(), takePrefix, mineModelIds));
+                }
+                out.println(write(root));
+            } else {
+                print(out, report, theirsArg);
+                if (airdReport != null) {
+                    AirdMerge.print(out, airdReport, airds.mine(), takePrefix, dryRun, mineModelIds);
+                }
+            }
+            boolean open = report.open() > 0 || (airdReport != null && airdReport.open() > 0);
+            return open ? EXIT_CONFLICTS : EXIT_OK;
+        } finally {
+            if (mineModelState != null) {
+                try {
+                    Files.deleteIfExists(mineModelState);
+                } catch (java.io.IOException e) {
+                    // temp file; the OS cleans it up
+                }
+            }
         }
-        if (json) {
-            out.println(json(report, theirsArg));
-        } else {
-            print(out, report, theirsArg);
-        }
-        return report.open() > 0 ? EXIT_CONFLICTS : EXIT_OK;
     }
 
     // --- output --------------------------------------------------------------------------
@@ -227,7 +319,7 @@ public class MergeCommand implements Callable<Integer> {
         out.flush();
     }
 
-    private static String json(ModelMerge.Report report, String theirsArg) {
+    private static Map<String, Object> jsonMap(ModelMerge.Report report, String theirsArg) {
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("from", theirsArg);
         root.put("dryRun", report.result().isDryRun());
@@ -252,6 +344,10 @@ public class MergeCommand implements Callable<Integer> {
         }
         root.put("conflicts", conflicts);
         root.put("open", report.open());
+        return root;
+    }
+
+    private static String write(Map<String, Object> root) {
         try {
             return MAPPER.writeValueAsString(root);
         } catch (Exception e) {

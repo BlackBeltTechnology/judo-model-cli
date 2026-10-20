@@ -24,5 +24,11 @@ anon "$MODEL" "$DST/model/demo.model"
 for f in "$GEN"/*.model; do
   b=$(basename "$f"); anon "$f" "$DST/application/model/target/generated-resources/model/${b/$NAME/demo}"
 done
+# designer .aird files at the project root (model links become model/demo.model) for merge --aird tests
+AIRDS=0
+for f in "$SRC"/*.aird; do
+  [ -f "$f" ] || continue
+  b=$(basename "$f"); anon "$f" "$DST/${b/$NAME/demo}"; AIRDS=$((AIRDS + 1))
+done
 echo "$LOWER" > "$DST/.redact"   # names publish-results.sh must never let through
-echo "created $DST/model/demo.model (from $NAME, $(ls "$DST"/application/model/target/generated-resources/model | wc -l | tr -d ' ') derived models)"
+echo "created $DST/model/demo.model (from $NAME, $(ls "$DST"/application/model/target/generated-resources/model | wc -l | tr -d ' ') derived models, $AIRDS .aird)"

@@ -1006,3 +1006,35 @@ PASS 28 / FAIL 8 / SKIP 4 / BLOCKED 0
 
 ## Totals
 PASS 19 / FAIL 1 / SKIP 1 / BLOCKED 1
+
+---
+
+## Group 1330 - merge --aird (add-aird-merge), 2026-10-20
+
+- **CLI**: judo-model-cli 1.1.0-SNAPSHOT @ 6fa179e + uncommitted add-aird-merge; judo-meta-esm 1.2.0.20261020_125348_74fc78a1 (branch build with EsmRepresentationMerge).
+- **Runner**: cli-test-runner subagent on @fast (inception/mercury-3); own 1330-base/a/b copies with the anonymized demo .aird (38 MB).
+
+### Merge — Designer .aird (1330–1339)
+
+Runner: CLI test runner. Model under test is always `demo`. CLI_JAR = target/judo-model-cli-1.1.0-SNAPSHOT-standalone.jar. Fresh copies per test via `clone-demo.sh 1330-base|1330-a|1330-b` (BASE = common ancestor, never edited; A = mine `-m`; B = theirs).
+
+| Test | Name | Status | Notes |
+|------|------|--------|-------|
+| 1330 | Clean Merge of Disjoint Layout Changes | PASS | exit 0; `merged 1 aird changes (noise 0, generated 0, user 1)`; `aird saved`; `aird conflicts 0`; A N1=4242, A N2=4343 |
+| 1331 | Layout Conflict, Take Theirs via the Fix Line | PASS | first run exit 4, conflict mine 100/theirs 200, `key aird:$N1.x`, model id; A keeps 100; after `--take aird:$N1.x`: exit 0, `resolved theirs 1`, `aird conflicts 0`, A N1=200 |
+| 1332 | Layout Conflict, Keep Mine | PASS | same conflict reappears (`--dry-run`), same `aird:` key; `aird not written (dry run)`; A N1=100 |
+| 1333 | Prefer Theirs | PASS | `--prefer theirs` exit 0; `resolved theirs`; A N1=200 |
+| 1334 | Dry Run Writes Nothing | PASS | exit 4, conflict reported; shasum of A's `.aird` equal before/after; `aird not written (dry run)` |
+| 1335 | Only Mine's .aird Is Written | PASS | BASE's and B's `.aird` checksums unchanged; all three `model/demo.model` checksums unchanged; only A's `.aird` is the merged output |
+| 1336 | changeId Noise Is No Conflict | PASS | exit 0; no conflict; `merged 1 aird changes (noise 1, ...)`; A `.aird` changeId = 1800000000009 (larger wins) |
+| 1337 | Model Cause From Unsaved Edits | PASS | rename `demo::entities`→`entitiesA` in A (unsaved) + `entitiesB` in B (saved) + 1331 layout; model `conflict 1 change-change demo::entitiesA name` AND aird conflict on N1 with `cause CHANGE_CHANGE: changed demo::entitiesA.name <> changed demo::entitiesB.name` |
+| 1338 | Missing .aird Is Rejected | PASS | `rm` B's `.aird`; exit 2; `error no .aird links to ...` + `fix pass it with --theirs-aird <file.aird>`; A status unchanged (nothing merged) |
+| 1339 | Repeated Merge and JSON | PASS | 1330 setup → M (exit 0) → `M --dry-run --json` exit 0; JSON `aird.merged` 0, `aird.open` 0, `aird.saved` false, `aird.mergedByOrigin` has noise/generated/user, `aird.dangling[].new` all false (7319 entries) |
+
+## Failures
+
+None.
+
+## Totals
+
+PASS 10 / FAIL 0 / SKIP 0 / BLOCKED 0

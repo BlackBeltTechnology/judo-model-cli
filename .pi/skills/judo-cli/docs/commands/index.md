@@ -36,7 +36,7 @@ leaves the model unchanged. Each command reports `created` / `changed` / `remove
 | Command | Description |
 |---------|-------------|
 | [save](save.md) | Merge the unsaved edits into the model file (prints the EMF Compare summary; never runs git) |
-| [merge](merge.md) | `merge <theirs> --base <base>`: three-way merge of a model copy (worktree) into the loaded model; conflicts with `fix` commands, `--take`/`--prefer theirs`; exit 4 on open conflicts |
+| [merge](merge.md) | `merge <theirs> --base <base>`: three-way merge of a model copy (worktree) into the loaded model; conflicts with `fix` commands, `--take`/`--prefer theirs`; exit 4 on open conflicts; `--aird` also merges the designer `.aird` files |
 | [discard](discard.md) | Drop unsaved edits; reload derived models |
 
 ### Transformation Commands

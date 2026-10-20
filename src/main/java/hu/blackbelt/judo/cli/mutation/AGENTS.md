@@ -2,6 +2,7 @@
 
 | File | Purpose |
 |---|---|
+| `AirdMerge.java` | `merge --aird` core over judo-meta-esm `EsmRepresentationMerge`. `find(modelFile, explicit, option)` = the `.aird` in model dir or 2 parents whose first `href="….model#"` resolves to the model (none/2+ → `IllegalArgumentException` "error…\nfix…"). `airdKeys`/`modelKeys` split `--take` by prefix `aird:`. `run(Files3, ModelFiles, preferTheirs, take, dryRun)` writes ONLY mine `.aird`. `print`/`json` render conflicts (`aird:<key>`, fix `merge … --aird --take aird:<key>`), `refresh`, new `dangling` (old ones counted via `modelIds` of mine pre-merge). See change: add-aird-merge |
 | `EsmMutator.java` | Maps (verb, EClass, field) to EsmUtils calls. `createWithEsmUtils`, `createWithTarget` (relation/access/mapped TO/function), `createWithFactory` (no-Designer classes), connector fields (`mapping`, `principal`, `input`/`output`, `superTypes`, `faults`), `autoTypeFix` rejects auto types, `deleteCascade` = `EsmUtils.deleteAndCleanUp`, `move`/`relocate`/`fill`. See change: add-model-authoring-wizards. |
 | `EsmTransaction.java` | Owns the `EsmEditingSession` of the loaded ESM model. `run(comment, dryRun, work)` = one EMF transaction; exception or `Rejected` rolls back the whole step; dry-run executes then undoes; result from `EsmModelCompare`. No raw ChangeRecorder. See change: add-model-authoring-wizards. |
 | `ModelChanges.java` | `sinceSaved(modelFile, working)`: EMF Compare of saved file vs. in-memory model, folded summary for `save`/`status`. No git (DECISIONS [52]). See change: add-model-authoring-wizards. |

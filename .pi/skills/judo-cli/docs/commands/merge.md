@@ -9,6 +9,7 @@ reported with CLI commands that resolve them.
 
 ```bash
 judo-cli -m <mine> merge <theirs> --base <base> [--take <key>[,<key>...]] [--prefer mine|theirs] [--dry-run] [--json]
+         [--aird [--mine-aird <f>] [--theirs-aird <f>] [--base-aird <f>]]
 ```
 
 | Argument / option | Meaning |
@@ -20,6 +21,8 @@ judo-cli -m <mine> merge <theirs> --base <base> [--take <key>[,<key>...]] [--pre
 | `--prefer theirs` | Resolve every conflict for theirs (default `mine`: report, keep mine) |
 | `--dry-run` | Print the report, change nothing |
 | `--json` | One JSON object on stdout |
+| `--aird` | Also merge the designer `.aird` files of the three copies ([below](#designer-aird-files---aird)) |
+| `--mine-aird`, `--theirs-aird`, `--base-aird` | Explicit `.aird` paths (default: the `.aird` that links to that copy's model) |
 
 ## Why
 
@@ -74,18 +77,59 @@ Conflicts you kept as mine are reported again, because base and theirs did not c
 
 `--take` resolved conflicts are listed as `resolved theirs <n> <kind> <fqn> [<feature>]`.
 
+## Designer .aird files (`--aird`)
+
+With `--aird`, the merge also three-way merges the designer's `representations.aird` of the three
+copies (judo-meta-esm `EsmRepresentationMerge`), after the model. Each copy's `.aird` is the one in
+the model's directory or up to two parents whose model links point to that copy's model file;
+none or more than one is exit 2 with the option to pass instead.
+
+```
+$ judo-cli -m A/model/app.model merge B/model/app.model --base base/model/app.model --aird
+...
+conflicts 0
+merged 1 aird changes (noise 0, generated 0, user 1)
+conflict 1 change-change Measure Diagram Bounds x
+  base   2616
+  mine   100
+  theirs 200
+  model  _oNT8IB1REemwg4NgOjaKeA
+  key    aird:_S6E1Yj0iEeqIVaQvnDI9DA.x
+  fix    keep mine:   nothing to do
+  fix    take theirs: merge B/model/app.model --base base/model/app.model --aird --take aird:_S6E1Yj0iEeqIVaQvnDI9DA.x
+already dangling 14 (links to model elements mine did not have before this merge)
+aird saved A/representations.aird (discard does not revert it)
+aird conflicts 1
+```
+
+- **Written at once.** Unlike the model (an unsaved session step), mine's `.aird` is written when
+  the merge runs (atomically). `discard` does not revert it; run `--dry-run` first, git has the
+  previous version. Base's and theirs' files and every `.model` are never written.
+- **Keys** of aird conflicts start with `aird:`; `--take` and `--prefer` apply to both parts.
+- **Only user changes conflict** (layout, style, expanded state, hand-made representations).
+  `changeId` and tooltip text are noise (larger `changeId` wins); content the designer generates
+  from the model keeps mine and is listed as `refresh <representation>`: open it in the designer.
+- `cause` names the model conflict or change behind an aird conflict (mine's unsaved edits included).
+- `dangling <representation> <element> -> <xmi:id>` lists elements whose model element this merge
+  removed; links that already pointed nowhere are only counted (`already dangling <n>`).
+- Large files: about 1.5 s per `.aird` to read (38 MB real-world file); give the daemon enough heap.
+- `.aird` files written by Sirius before 7 are rejected (exit 2): open and save them in the designer.
+
 ## Exit Codes
 
 | Code | Meaning |
 |------|---------|
-| 0 | Merged, no open conflicts |
-| 4 | Merged, open conflicts (mine kept), see the `fix` lines |
-| 2 | Rejected, nothing changed: missing `--base`/file, not an ESM model, not a copy of the loaded model (root `xmi:id` differs) |
+| 0 | Merged, no open conflicts (model and, with `--aird`, aird) |
+| 4 | Merged, open conflicts (mine kept) in the model or the aird, see the `fix` lines |
+| 2 | Rejected, nothing changed: missing `--base`/file, not an ESM model, not a copy of the loaded model (root `xmi:id` differs), no or ambiguous `.aird`, unreadable `.aird` |
 
 ## JSON
 
 `--json` prints `{from, dryRun, merged, changes[], open, conflicts[]}`; each conflict has
 `id, key, kind, fqn, feature, base, mine, theirs, fixKeepMine[], fixTakeTheirs[], resolved`.
+With `--aird` it adds `aird: {file, merged, mergedByOrigin{noise,generated,user}, conflicts[], refresh[],
+dangling[{representation, element, modelElement, modelCause, new}], saved, open}`; aird conflicts
+have `key` (with `aird:`), `representation`, `elementType`, `modelElement`, `modelCause` and the fix arrays.
 
 ## See Also
 

@@ -574,13 +574,14 @@ public class JudoModelClient implements Callable<Integer> {
         String command = out.isEmpty() ? "" : out.get(0);
         List<String> dirOptions = command.equals("transform")
             ? List.of("--from", "--output-dir", "-o", "--model-dir")
-            : command.equals("merge") ? List.of("--from", "--base") : List.of("--from");
+            : command.equals("merge") ? List.of("--from", "--base", "--mine-aird", "--theirs-aird", "--base-aird")
+            : List.of("--from");
         // merge <theirs>: the first positional (no leading '-', not an option value) is a file
         boolean mergeFileSeen = !command.equals("merge");
         for (int i = 0; i < out.size(); i++) {
             String a = out.get(i);
             boolean optionValue = i > 0 && out.get(i - 1).startsWith("-") && !out.get(i - 1).contains("=")
-                && !List.of("--dry-run", "--json").contains(out.get(i - 1));
+                && !List.of("--dry-run", "--json", "--aird").contains(out.get(i - 1));
             if (!mergeFileSeen && i > 0 && !a.startsWith("-") && !optionValue) {
                 out.set(i, Path.of(a).toAbsolutePath().normalize().toString());
                 mergeFileSeen = true;

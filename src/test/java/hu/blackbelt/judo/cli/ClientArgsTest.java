@@ -30,6 +30,17 @@ class ClientArgsTest {
     }
 
     @Test
+    void mergeAirdFilesBecomeAbsoluteAndAirdIsAFlag() {
+        String theirs = Path.of("../b/model/demo.model").toAbsolutePath().normalize().toString();
+        String mine = Path.of("a/representations.aird").toAbsolutePath().normalize().toString();
+        String other = Path.of("b/representations.aird").toAbsolutePath().normalize().toString();
+        String base = Path.of("base/representations.aird").toAbsolutePath().normalize().toString();
+        assertEquals(List.of("merge", "--aird", theirs, "--mine-aird", mine, "--theirs-aird=" + other, "--base-aird", base),
+            JudoModelClient.absoluteDirArgs(List.of("merge", "--aird", "../b/model/demo.model", "--mine-aird", "a/representations.aird",
+                "--theirs-aird=b/representations.aird", "--base-aird", "base/representations.aird")));
+    }
+
+    @Test
     void transformOutputDirsBecomeAbsoluteButOtherCommandsKeepDashO() {
         String abs = Path.of("out/gen").toAbsolutePath().normalize().toString();
         assertEquals(List.of("transform", "-o", abs, "--model-dir=" + abs),
