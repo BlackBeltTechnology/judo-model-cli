@@ -121,18 +121,14 @@ public final class ModelMerge {
     // --- EMF Compare conflicts ------------------------------------------------------------
 
     static String key(MergeConflict c) {
-        EObject element = c.mineElement() != null ? c.mineElement()
-            : c.theirsElement() != null ? c.theirsElement() : c.baseElement();
-        String id = id(element);
+        String id = id(shown(c));
         return c.feature() == null ? id : id + "." + c.feature();
     }
 
     private static Conflict describe(MergeConflict c, Options options, Function<EObject, String> fqn) {
         String key = key(c);
         String take = options.takeCommand(key);
-        EObject shown = c.mineElement() != null ? c.mineElement()
-            : c.theirsElement() != null ? c.theirsElement() : c.baseElement();
-        String target = fqn.apply(shown);
+        String target = fqn.apply(shown(c));
         List<String> takeTheirs = new ArrayList<>();
         String kind;
         switch (c.kind()) {
@@ -288,6 +284,14 @@ public final class ModelMerge {
         Set<String> ids = new HashSet<>();
         resource.getAllContents().forEachRemaining(o -> ids.add(id(o)));
         return ids;
+    }
+
+    /** Mine's, else theirs', else base's element, skipping one a taken delete has detached. */
+    private static EObject shown(MergeConflict c) {
+        for (EObject e : new EObject[] {c.mineElement(), c.theirsElement(), c.baseElement()}) {
+            if (e != null && e.eResource() != null) return e;
+        }
+        return c.baseElement();
     }
 
     private static String id(EObject o) {

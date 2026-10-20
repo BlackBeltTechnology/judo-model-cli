@@ -204,6 +204,30 @@ class ModelMergeTest {
     }
 
     @Test
+    void changeDeleteOfAttributeTakeTheirsDeletesIt() throws Exception {
+        try (MutationFixture origin = MutationFixture.of(base)) {
+            ok(create(origin, "DataMember", in("container", "M::entities::Address", "name", "label",
+                "dataType", "M::types::String")));
+            base = origin.bytes();
+        }
+        mine.close();
+        theirs.close();
+        theirs = MutationFixture.of(base);
+        mine = MutationFixture.of(base);
+        ok(update(mine, "DataMember", "M::entities::Address.label", in("required", true)));
+        ok(theirs.run(DELETE, Map.of("fqn", "M::entities::Address.label")), "delete");
+        ModelMerge.Conflict open = merge(opts()).conflicts().get(0);
+        assertEquals("change-delete", open.kind());
+
+        ModelMerge.Report r = merge(opts().take(Set.of(open.key())));
+
+        assertEquals(0, r.open(), r.conflicts().toString());
+        assertTrue(r.conflicts().get(0).resolvedTheirs());
+        assertEquals("M::entities::Address.label", r.conflicts().get(0).fqn());
+        assertTrue(entity(mine, "Address").getAttributes().isEmpty(), "deleted as in theirs");
+    }
+
+    @Test
     void addAddKeepsBothUnderDistinctNames() throws Exception {
         ok(create(mine, "EntityType", in("container", "M::entities", "name", "Gamma")));
         ok(create(theirs, "EntityType", in("container", "M::entities", "name", "Gamma")));

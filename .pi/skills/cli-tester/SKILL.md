@@ -39,7 +39,7 @@ Tests are **abstract** - they describe WHAT to verify, not exact commands. This 
 | 800-899 | Dry-Run Mode | `tests/800-dry-run.md` | --dry-run on mutations |
 | 900-999 | Error Handling | `tests/900-error-handling.md` | Invalid inputs, errors |
 | 950-969 | Validation | `tests/950-validation.md` | ESM EVL, esm2ui/UI EVL and transform dry-run on the in-memory model |
-| 1000-1099 | Concurrency | `tests/1000-concurrency.md` | File watchers, parallel |
+| 1000-1099 | Concurrency | `tests/1000-concurrency.md` | Parallel reads, save/discard during query, start/stop |
 | 1100-1199 | Help & Discovery | `tests/1100-help.md` | --help, introspection |
 | 1200-1299 | Transformation Tracing | `tests/1200-transformation-tracing.md` | Cross-model tracing |
 | 1300-1349 | Merge (deterministic) | `tests/1300-merge.md` | Copies edited in parallel, `merge`, conflict reports, resolution via printed `fix` commands |
@@ -48,7 +48,7 @@ Tests are **abstract** - they describe WHAT to verify, not exact commands. This 
 ## The Test Model is Always `demo`
 
 Tests run against an **anonymized copy** of a real project, never the real project itself.
-Results (and archived results) must only ever say `demo` — no real project name, path or FQN prefix.
+Results must only ever say `demo` — no real project name, path or FQN prefix.
 
 ```bash
 # Once per run (or when the source project changed): build ~/demo from a real JUDO project
@@ -81,10 +81,9 @@ chosen per conflict and the re-merge `--dry-run` result.
 | Where | What |
 |-------|------|
 | `<repo>/TEST-RESULTS.md` | The **latest** run only |
-| `results/archive/` | Every earlier run (`<date>-test-results.md`) and legacy reports |
 | `results/runs/<date>/` | Scratch: per-group subagent reports of the run in progress (gitignored) |
 
-Publish a finished report (archives the previous `TEST-RESULTS.md` automatically):
+Publish a finished report (overwrites `TEST-RESULTS.md`; git history keeps earlier runs):
 
 ```bash
 .pi/skills/cli-tester/scripts/publish-results.sh results/runs/<date>/TEST-RESULTS.md

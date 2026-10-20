@@ -1,7 +1,7 @@
 # Concurrency Tests (1000-1099)
 
 Tests for parallel operations and thread safety. Use `--help` to discover exact command syntax.
-Parallel **reads** on one model are supported; parallel **edits** are not (1003/1005/1006/1009 retired).
+Parallel **reads** on one model are supported; parallel **edits** are not (by design; parallel editing = copies + `merge`, see 1300/1350).
 Run this group on its own demo copy (`clone-demo.sh 1000-concurrency`).
 
 ---
@@ -41,29 +41,6 @@ Query different types in parallel
 
 ---
 
-## Test 1003: Parallel Mutations - Serialized
-
-**RETIRED** - parallel edits on one model are not supported (one model = one session = one writer, DECISIONS [53]). Parallel editing = separate copies + `merge`: see `1300-merge.md` / `1350-merge-scenarios.md`. Do not run.
-
-### Purpose
-Verify mutations are properly serialized
-
-### Precondition
-- Server running
-
-### Action
-Run multiple create mutations in parallel
-
-### Expected
-- All mutations complete
-- No data corruption
-- Final count correct
-
-### Cleanup
-Discard changes
-
----
-
 ## Test 1004: Query During Mutation
 
 ### Purpose
@@ -79,54 +56,6 @@ Run mutation and query simultaneously
 - Query returns consistent state
 - Mutation completes
 - No deadlock
-
-### Cleanup
-Discard changes
-
----
-
-## Test 1005: No Data Corruption Under Load
-
-**RETIRED** - parallel edits on one model are not supported (one model = one session = one writer, DECISIONS [53]). Parallel editing = separate copies + `merge`: see `1300-merge.md` / `1350-merge-scenarios.md`. Do not run.
-
-### Purpose
-Verify model integrity under concurrent access
-
-### Precondition
-- Server running
-
-### Action
-1. Run many mutations in parallel
-2. Query final state
-3. Verify count matches expected
-
-### Expected
-- Count is accurate
-- No missing or duplicate elements
-- No model corruption
-
-### Cleanup
-Discard changes
-
----
-
-## Test 1006: Lock Prevents Race Conditions
-
-**RETIRED** - parallel edits on one model are not supported (one model = one session = one writer, DECISIONS [53]). Parallel editing = separate copies + `merge`: see `1300-merge.md` / `1350-merge-scenarios.md`. Do not run.
-
-### Purpose
-Verify locking mechanism works
-
-### Precondition
-- Server running
-
-### Action
-Rapid successive mutations to same element
-
-### Expected
-- No race conditions
-- Final state consistent
-- All mutations applied in order
 
 ### Cleanup
 Discard changes
@@ -165,30 +94,6 @@ Run long query and status check in parallel
 ### Expected
 - Status returns
 - Doesn't wait for query
-
----
-
-## Test 1009: Dirty State Under Concurrency
-
-**RETIRED** - parallel edits on one model are not supported (one model = one session = one writer, DECISIONS [53]). Parallel editing = separate copies + `merge`: see `1300-merge.md` / `1350-merge-scenarios.md`. Do not run.
-
-### Purpose
-Verify dirty tracking works with concurrent mutations
-
-### Precondition
-- Server running
-- State is clean
-
-### Action
-Run multiple mutations in parallel
-
-### Expected
-- Dirty state set
-- All changes tracked
-- Dirty file written correctly
-
-### Cleanup
-Discard changes
 
 ---
 
