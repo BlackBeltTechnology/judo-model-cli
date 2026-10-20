@@ -25,3 +25,6 @@ build.log
 
 # cli-tester scratch reports of the run in progress
 .pi/skills/cli-tester/results/runs/
+
+# test results live in .pi/skills/cli-tester/results/latest.md, never in the repo root
+/TEST-RESULTS*.md

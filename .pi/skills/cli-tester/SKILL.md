@@ -80,10 +80,10 @@ chosen per conflict and the re-merge `--dry-run` result.
 
 | Where | What |
 |-------|------|
-| `<repo>/TEST-RESULTS.md` | The **latest** run only |
+| `results/latest.md` | The **latest** run only, overwritten by every run (git history keeps earlier runs). Never write results to the repo root. |
 | `results/runs/<date>/` | Scratch: per-group subagent reports of the run in progress (gitignored) |
 
-Publish a finished report (overwrites `TEST-RESULTS.md`; git history keeps earlier runs):
+Publish a finished report (overwrites `results/latest.md`):
 
 ```bash
 .pi/skills/cli-tester/scripts/publish-results.sh results/runs/<date>/TEST-RESULTS.md
