@@ -31,6 +31,29 @@ public final class MermaidFormatter {
     }
 
     /**
+     * GraphQL errors of a result, or {@code ["no data"]} when there is no data; empty when the
+     * result can be drawn. Callers print these as {@code error} lines and draw nothing.
+     */
+    public static List<String> errors(String jsonOutput) {
+        List<String> out = new ArrayList<>();
+        try {
+            JsonNode root = OBJECT_MAPPER.readTree(jsonOutput == null ? "" : jsonOutput);
+            if (root == null || root.isMissingNode()) {
+                return List.of("no data");
+            }
+            for (JsonNode e : root.path("errors")) {
+                out.add(e.path("message").asText("unknown error"));
+            }
+            if (out.isEmpty() && (root.path("data").isMissingNode() || root.path("data").isNull())) {
+                out.add("no data");
+            }
+        } catch (Exception e) {
+            out.add("not JSON: " + e.getMessage());
+        }
+        return out;
+    }
+
+    /**
      * Convert JSON output to Mermaid classDiagram.
      * Single entry point - parses JSON, generates classDiagram for all model types.
      *
@@ -176,7 +199,13 @@ public final class MermaidFormatter {
             return;
         }
 
-        ClassDefinition classDef = classes.computeIfAbsent(className, k -> new ClassDefinition(k, type));
+        String stereotype = type;
+        if (element.path("abstract").asBoolean(false)) {
+            stereotype = type == null ? "Abstract" : "Abstract " + type;
+        }
+        ClassDefinition classDef = classes.computeIfAbsent(className, k -> new ClassDefinition(k, null));
+        // a class first created as a reference stub gets its stereotype when it is defined
+        classDef.setStereotype(stereotype);
 
         // Process attributes based on model type
         processAttributes(element, classDef);
@@ -208,7 +237,7 @@ public final class MermaidFormatter {
             Map<String, ClassDefinition> classes,
             List<Relation> relations) {
 
-        // Extract source class from FQN (e.g., "rackinspect::entities::Address.country" -> Address)
+        // Extract source class from FQN (e.g., "demo::entities::Address.country" -> Address)
         String fqn = element.path("fqn").asText(null);
         String sourceClassName = extractSourceClassFromFqn(fqn);
 
@@ -221,9 +250,7 @@ public final class MermaidFormatter {
         String relationName = element.path("name").asText("");
 
         // Extract cardinality
-        int lower = element.path("lower").asInt(0);
-        int upper = element.path("upper").asInt(1);
-        String cardinality = formatCardinality(lower, upper);
+        String cardinality = cardinalityOf(element);
 
         // Create source class if not exists
         if (sourceClassName != null && !sourceClassName.isBlank()) {
@@ -280,7 +307,7 @@ public final class MermaidFormatter {
 
     /**
      * Extracts the source class name from a relation FQN.
-     * E.g., "rackinspect::entities::Address.country" -> "Address"
+     * E.g., "demo::entities::Address.country" -> "Address"
      */
     private static String extractSourceClassFromFqn(String fqn) {
         if (fqn == null || fqn.isBlank()) {
@@ -298,17 +325,14 @@ public final class MermaidFormatter {
     }
 
     /**
-     * Formats cardinality for Mermaid display.
-     * E.g., lower=0, upper=1 -> "0..1", lower=0, upper=-1 -> "*"
+     * Target-end cardinality of a relation node ({@code 1}, {@code 0..1}, {@code *}, {@code 1..*},
+     * {@code l..u}), or null when {@code lower}/{@code upper} were not queried.
      */
-    private static String formatCardinality(int lower, int upper) {
-        String lowerStr = String.valueOf(lower);
-        String upperStr = upper == -1 ? "*" : String.valueOf(upper);
-
-        if (lower == upper) {
-            return lowerStr;
+    private static String cardinalityOf(JsonNode rel) {
+        if (!rel.has("lower") || !rel.has("upper")) {
+            return null;
         }
-        return lowerStr + ".." + upperStr;
+        return EsmClassDiagram.card(rel.path("lower").asInt(0), rel.path("upper").asInt(1));
     }
 
     /**
@@ -423,7 +447,7 @@ public final class MermaidFormatter {
             "name", "fqn", "sqlName", "_type",
             "attributes", "relations", "fields", "actions",
             "eStructuralFeatures", "eReferences", "eSuperTypes",
-            "container", "target", "referenceKey"
+            "container", "target", "referenceKey", "abstract", "generalizations", "partner"
         );
 
         Iterator<String> fieldNames = element.fieldNames();
@@ -469,7 +493,7 @@ public final class MermaidFormatter {
             Map<String, ClassDefinition> classes,
             List<Relation> relations) {
 
-        // ESM/PSM: relations with target
+        // ESM/PSM: relations with target (cardinality and kind when queried; a two-way pair once)
         JsonNode relationsNode = element.path("relations");
         if (relationsNode.has("items")) {
             for (JsonNode rel : relationsNode.get("items")) {
@@ -477,13 +501,46 @@ public final class MermaidFormatter {
                 JsonNode target = rel.path("target");
                 String targetName = getClassName(target);
                 if (targetName != null && !targetName.isBlank()) {
-                    relations.add(new Relation(className, targetName, relName));
+                    String card = cardinalityOf(rel);
+                    JsonNode partner = rel.path("partner");
+                    if (partner.isObject() && partner.has("name")) {
+                        String partnerName = partner.path("name").asText("");
+                        String a = className + "." + relName;
+                        String b = targetName + "." + partnerName;
+                        String key = a.compareTo(b) < 0 ? a + "|" + b : b + "|" + a;
+                        if (!relations.stream().anyMatch(r -> key.equals(r.pairKey))) {
+                            Relation r = new Relation(className, targetName, relName + " / " + partnerName, card, false);
+                            r.arrow = "--";
+                            r.fromCardinality = cardinalityOf(partner);
+                            r.pairKey = key;
+                            relations.add(r);
+                        }
+                    } else {
+                        Relation r = new Relation(className, targetName, relName, card, false);
+                        String kind = rel.path("relationKind").asText("");
+                        r.arrow = "COMPOSITION".equals(kind) ? "*--" : "AGGREGATION".equals(kind) ? "o--" : "-->";
+                        relations.add(r);
+                    }
                     // Create stub class for target if not already present
                     if (!classes.containsKey(targetName)) {
                         classes.put(targetName, new ClassDefinition(targetName, null));
                         // If target has queried attributes, add them to stub
                         processAttributes(target, classes.get(targetName));
                     }
+                }
+            }
+        }
+
+        // ESM: generalizations { items { target { name } } }
+        JsonNode gens = element.path("generalizations");
+        if (gens.has("items")) {
+            for (JsonNode g : gens.get("items")) {
+                String superName = getClassName(g.path("target"));
+                if (superName != null && !superName.isBlank()) {
+                    Relation r = new Relation(superName, className, "", null, false);
+                    r.arrow = "<|--";
+                    relations.add(r);
+                    classes.computeIfAbsent(superName, k -> new ClassDefinition(k, null));
                 }
             }
         }
@@ -621,12 +678,16 @@ public final class MermaidFormatter {
                     // Inheritance: child --|> parent
                     sb.append("    ").append(rel.from).append(" --|> ").append(rel.to).append("\n");
                 } else {
-                    // Association with optional cardinality: from "card" --> "card" to : label
+                    // from ["fromCard"] arrow ["card"] to : label  (cardinality at the target end)
                     sb.append("    ").append(rel.from);
+                    if (rel.fromCardinality != null) {
+                        sb.append(" \"").append(rel.fromCardinality).append("\"");
+                    }
+                    sb.append(" ").append(rel.arrow);
                     if (rel.cardinality != null && !rel.cardinality.isBlank()) {
                         sb.append(" \"").append(rel.cardinality).append("\"");
                     }
-                    sb.append(" --> ").append(rel.to);
+                    sb.append(" ").append(rel.to);
                     if (rel.label != null && !rel.label.isBlank()) {
                         sb.append(" : ").append(rel.label);
                     }
@@ -687,6 +748,9 @@ public final class MermaidFormatter {
         final String label;
         final String cardinality;
         final boolean isInheritance;
+        String arrow = "-->";
+        String fromCardinality;
+        String pairKey;
 
         Relation(String from, String to, String label) {
             this(from, to, label, null, false);

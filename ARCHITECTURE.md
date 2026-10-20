@@ -283,17 +283,22 @@ ESM is loaded immediately on server startup:
 
 ### Derived Model On-Demand Loading
 
-PSM, ASM, RDBMS, and UI models are loaded on-demand when first queried:
+PSM, ASM, RDBMS, and UI models are loaded on demand (first query or trace that needs them), each
+from the first directory with a matching file (`JudoModelServer.registerDerivedLoader`):
 
 ```
-Model     Source Directory                                    Suffix
-────────────────────────────────────────────────────────────────────────
-PSM       application/model/target/generated-resources/model  -psm.model
-ASM       application/model/target/generated-resources/model  -asm.model
-RDBMS     application/model/target/generated-resources/model  -rdbms_{db}.model
-UI        application/frontend-react/model                    -ui.model
-          (fallback: generated-resources/model)
+Order  Directory                                           Set by
+────────────────────────────────────────────────────────────────────────────
+1      customDerivedModelPath                              transform --load, discard --derived/--all --from
+2      application/model/target/generated-resources/model  Maven build
+3      application/model/target/cli-generated              transform
+UI     application/frontend-react/model first, then 1-3
+Suffix -psm.model  -asm.model  -rdbms_{db}.model  -ui.model
 ```
+
+`derivedModelProblem(type)` explains a missing model (load error, or the directories searched);
+trace errors use it. The `trace` field is always in the schema; the tracer calls
+`ModelSchemaRegistry.ensureLoaded` for every model a trace touches.
 
 ### On-Demand Loading Flow
 
@@ -795,27 +800,30 @@ judo-model-cli -m <model-path> query --select entities --limit 10
 judo-model-cli -m <model-path> graphql '{ esm { entities { fqn name } } }'
 judo-model-cli -m <model-path> graphql --file query.graphql
 
-# Mutations (ESM only)
-judo-model-cli -m <model-path> create --type EntityType --name User --namespace demo::types
-judo-model-cli -m <model-path> update --fqn demo::types::User --set name=Person
-judo-model-cli -m <model-path> delete --fqn demo::types::Person --force
+# Mutations (ESM only) — one EMF transaction each, through EsmUtils (DECISIONS [50], [51]).
+# <fqn> = FQN | id:<xmi:id> | unique short name. See docs/commands/index.md.
+judo-model-cli -m <model-path> create -t EntityType -n User --ns demo::types
+judo-model-cli -m <model-path> create -t DataMember --ns demo::types::User --schema   # fields + valid values
+judo-model-cli -m <model-path> update demo::types::User --set name=Person
+judo-model-cli -m <model-path> update demo::types::Person --unset documentation --add superTypes=demo::types::Base
+judo-model-cli -m <model-path> delete demo::types::Person [--cascade] [--dry-run]
+judo-model-cli -m <model-path> fill demo::services::PersonView
+judo-model-cli -m <model-path> update demo::services::PersonView::PersonView_Table --add feature --feature email --as filter
+judo-model-cli -m <model-path> split demo::services::PersonView::PersonView_View_Edit --layout VERTICAL
 
 # Positional create (insert at a specific position within the parent's containment list).
-# Mutually-exclusive flags: --index <Int> | --before <FQN> | --after <FQN>.
-# Omitting all three preserves the legacy append-to-end behavior.
-judo-model-cli -m <model-path> create --type DataField --name email --namespace demo::Form --index 0
-judo-model-cli -m <model-path> create --type DataField --name email --namespace demo::Form --before demo::Form::phone
-judo-model-cli -m <model-path> create --type DataField --name email --namespace demo::Form --after  demo::Form::phone
+# Mutually-exclusive flags: --index <Int> | --before <FQN> | --after <FQN>. Default: append.
+judo-model-cli -m <model-path> create -t Group -n contact --ns demo::Form --index 0
 
-# Reorder an existing element within its current parent
-judo-model-cli -m <model-path> move    --fqn demo::Form::email --index 2
-judo-model-cli -m <model-path> moveUp  --fqn demo::Form::email
-judo-model-cli -m <model-path> moveDown --fqn demo::Form::email
+# Reorder within the parent (move) / change the parent (relocate)
+judo-model-cli -m <model-path> move     demo::Form::email --index 2
+judo-model-cli -m <model-path> relocate demo::Form::email --to demo::Form::contact
 
 # State management
-judo-model-cli -m <model-path> save
-judo-model-cli -m <model-path> discard [--force]
-judo-model-cli -m <model-path> validate [--strict]
+judo-model-cli -m <model-path> status
+judo-model-cli -m <model-path> save                        # merges unsaved edits into the file (EMF Compare summary; no git)
+judo-model-cli -m <model-path> discard [--force] [--all] [--derived [--from <dir>]]
+judo-model-cli -m <model-path> validate [--skip esm2ui,transform]   # in-memory: ESM EVL + esm2ui/UI EVL + transform dry-run
 ```
 
 ### GraphQL Schema
@@ -843,11 +851,15 @@ type Query {
 type Mutation {
   create(input: EsmCreateInput!): EsmMutationResult
   update(fqn: String!, input: EsmUpdateInput!): EsmMutationResult
-  delete(fqn: String!, force: Boolean = false): EsmDeleteResult
+  delete(fqn: String!, cascade: Boolean = false, emptyPages: Boolean = false): EsmDeleteResult
   move(fqn: String!, input: MoveInput!): EsmMutationResult
-  moveUp(fqn: String!): EsmMutationResult
-  moveDown(fqn: String!): EsmMutationResult
+  relocate(fqn: String!, input: RelocateInput!): EsmMutationResult
+  fill(fqn: String!, pages: [String]): EsmMutationResult
+  split(fqn: String!, layout: String!): EsmMutationResult
+  place(fqn: String!, features: [String]!, as: String): EsmMutationResult
 }
+# A document with several mutations is ONE EsmEditingSession step: any failure rolls back all.
+# Update inputs carry list ops: _unset: [..], _add: {f: [..]}, _remove: {..}, _clear: [..].
 
 # Every <Type>CreateInput is a typed input object with the three optional
 # positional fields: index, before, after (mutually exclusive at runtime).
@@ -876,9 +888,10 @@ declaration order **without re-sorting**, so the position of a child in
 its parent directly controls form layout, DataGrid column order, drawer
 navigation order, and even enum ordinal API contracts.
 
-The `move`, `moveUp`, `moveDown` mutations, and the positional inputs
-to `create`, are the user-visible authoring surface for this. Position
-validation rules:
+The `move` mutation and the positional inputs to `create` are the
+user-visible authoring surface for this; `relocate` changes the parent.
+Both run through EsmUtils (`move`, `relocate`) and keep the xmi:id and
+inbound references. Position validation rules:
 
 - Exactly one of `index`/`before`/`after` may be supplied. Otherwise:
   `"Container position is ambiguous: only one of index/before/after may be set"`.
@@ -886,18 +899,12 @@ validation rules:
   containment reference, otherwise: `"Sibling not found in container: <fqn>"`.
 - `index` must be in `[0, list.size()]`, otherwise: `"Index out of bounds: <index> (size=<size>)"`.
 - Positional inputs on a single-valued containment ref: `"Position not applicable for single-valued containment: <refName>"`.
-- `moveUp` at index 0 and `moveDown` at the last index are **no-op successes**
-  (returning the unchanged `index`), not errors.
+- `relocate` rejects a target that does not accept the element type, and a
+  target inside the element itself.
 
-For 7 EClass families (`Component`, `Column`, `Filter`, `MenuItem`,
-`DataFeature`, `RelationFeature`, `Operation`), the metamodel already
-ships native `moveUp()`/`moveDown()` EOperations exercised by the Sirius
-Designer. The CLI invokes those EOperations via `EObject.eInvoke()` to
-preserve their non-obvious side effects — most notably the `MenuItem`
-cross-group-jump behavior, where `moveUp` at the top of a `MenuItemGroup`
-relocates the element to the outer `ActorType.menuItems` list. For other
-EClasses the CLI falls back to a direct `EList.move(targetIndex, element)`
-call on the parent's containment list.
+`moveUp`/`moveDown` were removed (add-model-authoring-wizards, Slice 6):
+they were ±1 sugar over `move(fqn, {index})`. See
+`docs/commands/migration-authoring.md`.
 
 **Migration note** — `update`'s `input` argument is now the typed
 `EsmUpdateInput!` rather than `JSON!`. Clients that previously sent
@@ -996,7 +1003,7 @@ Observation: Server starts in ~2-3 seconds
 Step 1: Create entity via mutation
 Step 2: Check server status
 Result: "Unsaved Changes: YES"
-        Dirty file created at: .rackinspect-esm.model.dirty
+        Dirty file created at: .demo-esm.model.dirty
 
 Observation: Dirty flag set immediately, dirty file written within 500ms
 ```

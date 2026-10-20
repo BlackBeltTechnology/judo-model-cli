@@ -10,6 +10,8 @@ import hu.blackbelt.judo.cli.JudoModelServer;
 import hu.blackbelt.judo.cli.graphql.CrossModelSchema;
 import hu.blackbelt.judo.cli.graphql.ModelSchemaRegistry;
 import hu.blackbelt.judo.cli.util.MermaidFormatter;
+import java.io.PrintWriter;
+import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -46,24 +48,21 @@ public class CreateCommand implements Callable<Integer> {
 
     @Option(
         names = { "--name", "-n" },
-        required = true,
-        description = "Name of the new element"
+        description = "Name of the new element (default: a unique name chosen like the Designer)"
     )
     private String name;
 
     @Option(
         names = { "--namespace", "--ns" },
-        required = true,
         description = "Namespace FQN where the element will be created (e.g., demo::types)"
     )
     private String namespace;
 
     @Option(
         names = { "--set", "-s" },
-        description = "Additional attributes to set (format: key=value). Can be specified multiple times.",
-        split = ","
+        description = "Field to set (format: key=value; a,b replaces a list). Can be specified multiple times."
     )
-    private Map<String, String> attributes;
+    private List<String> attributes;
 
     @Option(
         names = { "--description", "-d" },
@@ -101,9 +100,12 @@ public class CreateCommand implements Callable<Integer> {
 
     @Option(
         names = { "--dry-run" },
-        description = "Validate the operation without actually creating the element"
+        description = "Run the create, report what it would change, then undo it"
     )
     private boolean dryRun;
+
+    @Option(names = { "--json" }, description = "Print the full JSON response")
+    private boolean json;
 
     @Option(
         names = { "--brief" },
@@ -111,205 +113,43 @@ public class CreateCommand implements Callable<Integer> {
     )
     private boolean brief;
 
+    @Option(names = { "--schema" }, arity = "0..1", fallbackValue = SchemaOption.ALL, paramLabel = "<field>",
+        description = "Describe the fields (and with a context: valid values); --schema <field> prints one full list. Changes nothing.")
+    private String schema;
+
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Override
     public Integer call() {
-        try {
-            // Validate inputs
-            if (type == null || type.isBlank()) {
-                LOG.error("Element type is required");
-                return 1;
-            }
-
-            if (name == null || name.isBlank()) {
-                LOG.error("Element name is required");
-                return 1;
-            }
-
-            if (namespace == null || namespace.isBlank()) {
-                LOG.error("Namespace is required");
-                return 1;
-            }
-
-            // Get the schema registry
-            ModelSchemaRegistry registry = getSchemaRegistry();
-            if (registry == null || !registry.hasSchema("esm")) {
-                LOG.error(
-                    "ESM model is not loaded. Please ensure the ESM model is available."
-                );
-                return 1;
-            }
-
-            // Build the input map
-            Map<String, Object> input = new LinkedHashMap<>();
-            input.put("name", name);
-            input.put("namespace", namespace);
-
-            if (description != null && !description.isBlank()) {
-                input.put("description", description);
-            }
-
-            // Add additional attributes
-            if (attributes != null) {
-                for (Map.Entry<String, String> entry : attributes.entrySet()) {
-                    input.put(
-                        entry.getKey(),
-                        parseAttributeValue(entry.getValue())
-                    );
-                }
-            }
-
-            // Build the GraphQL mutation
-            String mutation = buildCreateMutation();
-
-            // Print GraphQL mutation (unless in brief mode)
-            if (!brief) {
-                spec.commandLine().getOut().println("# GraphQL: " + mutation);
-            }
-
-            if (dryRun) {
-                LOG.info("Dry run - would create:");
-                LOG.info("  Type: {}", type);
-                LOG.info("  Name: {}", name);
-                LOG.info("  Namespace: {}", namespace);
-                if (attributes != null && !attributes.isEmpty()) {
-                    LOG.info("  Attributes: {}", attributes);
-                }
-                return 0;
-            }
-
-            // Execute GraphQL mutation
-            JudoModelServer server = getServer();
-            CrossModelSchema schema = server.getCrossModelSchema();
-            String result = schema.execute(mutation);
-
-            // Output the result
-            if (brief) {
-                // Parse result to extract FQN
-                var jsonResult = objectMapper.readTree(result);
-                var data = jsonResult.get("data");
-                if (data != null && data.has("create")) {
-                    var fqn = data.get("create").get("fqn");
-                    if (fqn != null) {
-                        spec.commandLine().getOut().println(fqn.asText());
-                    }
-                }
-            } else if (server.isMermaid()) {
-                // Format as Mermaid (extract element from result)
-                String mermaidOutput = MermaidFormatter.toMermaid(result);
-                if (server.isQuiet()) {
-                    // Quiet mode: only Mermaid output (no JSON, no marker)
-                    spec.commandLine().getOut().println(mermaidOutput);
-                } else {
-                    // Normal mode: JSON first, then marker, then Mermaid
-                    spec.commandLine().getOut().println(result);
-                    LOG.info("Mermaid diagram:");
-                    spec.commandLine().getOut().println(mermaidOutput);
-                }
-            } else {
-                spec.commandLine().getOut().println(result);
-            }
-
-            // Check for errors
-            var jsonResult = objectMapper.readTree(result);
-            if (jsonResult.has("errors")) {
-                return 1;
-            }
-            var data = jsonResult.get("data");
-            if (data != null && data.has("create")) {
-                var success = data.get("create").get("success");
-                if (success != null && !success.asBoolean()) {
-                    return 1;
-                }
-            }
-
-            return 0;
-        } catch (Exception e) {
-            LOG.error("Create failed: {}", e.getMessage());
-            LOG.debug("Stack trace:", e);
-            return 1;
+        PrintWriter out = spec.commandLine().getOut();
+        PrintWriter err = spec.commandLine().getErr();
+        if (schema != null) {
+            return SchemaOption.forCreate(out, err, type, namespace, schema, json);
         }
-    }
-
-    /**
-     * Builds the GraphQL create mutation using Input Container Pattern.
-     * <p>
-     * The mutation uses typed slots where the type name determines the element type:
-     * <pre>{@code
-     * mutation { create(input: { entityType: { container: "demo", name: "Person" } }) { fqn } }
-     * }</pre>
-     */
-    private String buildCreateMutation() {
-        StringBuilder mutation = new StringBuilder();
-
-        // Convert type to camelCase slot name (EntityType -> entityType)
-        String slotName = toCamelCase(type);
-
-        mutation.append("mutation { create(input: { ");
-        mutation.append(slotName).append(": { ");
-
-        // container is the namespace FQN (required)
-        mutation
-            .append("container: \"")
-            .append(escapeGraphQL(namespace))
-            .append("\"");
-
-        // name is required
-        mutation.append(", name: \"").append(escapeGraphQL(name)).append("\"");
-
-        if (description != null && !description.isBlank()) {
-            mutation
-                .append(", description: \"")
-                .append(escapeGraphQL(description))
-                .append("\"");
+        if (type == null || type.isBlank() || namespace == null || namespace.isBlank()) {
+            err.println("error -t <Type> and --ns <parentFqn> are required");
+            return FlatMutation.EXIT_REJECTED;
         }
-
-        // Positional placement (optional, mutually exclusive via PositionGroup).
+        Map<String, Object> slot = new LinkedHashMap<>();
+        slot.put("container", namespace);
+        if (name != null && !name.isBlank()) slot.put("name", name);
+        if (description != null && !description.isBlank()) slot.put("description", description);
         if (position != null) {
-            if (position.index != null) {
-                mutation.append(", index: ").append(position.index);
-            } else if (position.before != null && !position.before.isBlank()) {
-                mutation
-                    .append(", before: \"")
-                    .append(escapeGraphQL(position.before))
-                    .append("\"");
-            } else if (position.after != null && !position.after.isBlank()) {
-                mutation
-                    .append(", after: \"")
-                    .append(escapeGraphQL(position.after))
-                    .append("\"");
-            }
+            if (position.index != null) slot.put("index", position.index);
+            else if (position.before != null) slot.put("before", position.before);
+            else if (position.after != null) slot.put("after", position.after);
         }
-
-        if (attributes != null) {
-            for (Map.Entry<String, String> entry : attributes.entrySet()) {
-                Object value = parseAttributeValue(entry.getValue());
-                if (value instanceof Boolean) {
-                    mutation
-                        .append(", ")
-                        .append(entry.getKey())
-                        .append(": ")
-                        .append(value);
-                } else if (value instanceof Number) {
-                    mutation
-                        .append(", ")
-                        .append(entry.getKey())
-                        .append(": ")
-                        .append(value);
-                } else {
-                    mutation
-                        .append(", ")
-                        .append(entry.getKey())
-                        .append(": \"")
-                        .append(escapeGraphQL(value.toString()))
-                        .append("\"");
-                }
-            }
+        try {
+            slot.putAll(FlatMutation.pairs(attributes));
+        } catch (IllegalArgumentException e) {
+            for (String line : e.getMessage().split("\n")) err.println(line);
+            return FlatMutation.EXIT_REJECTED;
         }
-
-        mutation.append(" } }) { success fqn type message index } }");
-        return mutation.toString();
+        String slotName = toCamelCase(type);
+        String inputType = type + "CreateInput";
+        String document = "mutation($in: " + inputType + "!) { create(input: { " + slotName
+            + ": $in }) { success fqn type message index } }";
+        return FlatMutation.run(out, err, document, Map.of("in", slot), "create", dryRun, json, brief);
     }
 
     /**
@@ -358,7 +198,7 @@ public class CreateCommand implements Callable<Integer> {
      *
      * @return the attributes map
      */
-    public Map<String, String> getAttributes() {
+    public List<String> getAttributes() {
         return attributes;
     }
 
