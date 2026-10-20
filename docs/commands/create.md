@@ -2,175 +2,120 @@
 
 **Navigation**: [Documentation Hub](../index.md) > [Commands](index.md) > create
 
-Create new ESM elements.
+Create any ESM element through the Designer's own EsmUtils creators.
 
 ## Synopsis
 
 ```bash
-judo-cli -m <model-path> create -t <TYPE> --ns <NAMESPACE> -n <NAME> [OPTIONS]
+judo-cli -m <model> create -t <Type> --ns <parent> [-n <name>] [--set f=v]... [--index|--before|--after]
+judo-cli -m <model> create -t <Type> [--ns <parent>] --schema [<field>]
 ```
 
 ## Description
 
-The `create` command creates new elements in the ESM (Editor Specific Model). Elements are created in memory and must be saved with the `save` command to persist.
+`create` builds the element the way the Designer does (EsmUtils), so the usual cascades
+happen automatically:
 
-## Required Options
+| Type | What is created with it |
+|------|-------------------------|
+| `EntityType` | self-`Mapping`, CRUD flags off |
+| `TwoWayRelationMember` (`--set target=...`) | the reverse member on the target, partners wired |
+| `Operation` | `InheritedOperationReference`; `--set input=/output=` create the Parameters |
+| `EnumerationMember` | next free ordinal (1, 2, 3, ...); `--set ordinal=N` is honored |
+| `TransferObjectType --set mapping=<entity>` | `Mapping` + one `AttributeBinding` per entity attribute |
+| UI widgets (`Group`, `TabBar`, `Divider`, ...) | Designer defaults (label, icon, unique name) |
+
+`-n` is optional: without it a unique name is chosen like the Designer does.
+
+Auto-created types (`Mapping`, `Generalization`, `Parameter`, ...) cannot be created
+directly. The error names the field that creates them:
+
+```
+$ judo-cli -m model.model create -t Mapping --ns Order
+error Mapping is created automatically, not with create -t
+fix update <transferObject> --set mapping=<entity>
+```
+
+Feature-bound widgets (`DataField`, `DataColumn`, `OperationForm`, ...) are placed with
+[`update <container> --add feature`](update.md#place-features), which picks the EClass for you.
+
+## Options
 
 | Option | Description |
 |--------|-------------|
-| `-t, --type <TYPE>` | Type of element to create |
-| `--ns, --namespace <FQN>` | Namespace where element will be created |
-| `-n, --name <NAME>` | Name of the new element |
+| `-t, --type <Type>` | Element type (EClass name, e.g. `EntityType`, `DataMember`, `Group`) |
+| `--ns <parent>` | Parent element: FQN, `id:<xmi:id>` or unique short name |
+| `-n, --name <name>` | Name (default: unique Designer-style name) |
+| `-s, --set <f=v>` | Field value; `a,b` sets a list; `""` is an empty string; `null` is rejected |
+| `-d, --description <text>` | Description |
+| `--index <n>` / `--before <fqn>` / `--after <fqn>` | Position in the parent's list (default: append) |
+| `--schema [<field>]` | Describe the type's fields; with `--ns` also the valid values. Changes nothing |
+| `--dry-run` | Create, report, undo |
+| `--json` | Full JSON response |
+| `--brief` | Only the FQN |
 
-## Optional Options
+## Discover fields with --schema
 
-| Option | Description |
-|--------|-------------|
-| `-d, --description <TEXT>` | Description for the new element |
-| `-s, --set <KEY=VALUE>` | Additional attributes to set (format: key=value). Can be specified multiple times |
-| `--dry-run` | Validate the operation without actually creating the element |
-| `--brief` | Only output the FQN of the created element (or error) |
-| `-q, --quiet` | Suppress log output (for piping) |
-| `-v, --verbose` | Enable verbose (DEBUG) logging |
-| `-V, --version` | Print version information and exit |
-| `-h, --help` | Show help message |
+```
+$ judo-cli -m model.model create -t DataMember --schema
+schema DataMember
+  name string required
+  dataType ref Primitive required
+  required boolean
+  getterExpression string when memberType=DERIVED
+  memberType enum(STORED|DERIVED|MAPPED|TRANSIENT)
+  ...
+```
 
-## Supported Types
+With a parent the reference fields list their valid values:
 
-| Type | Description |
-|------|-------------|
-| `EntityType` | Domain entity |
-| `DataMember` | Entity attribute |
-| `EnumType` | Enumeration type |
-| `EnumMember` | Enumeration value |
-| `UnmappedTransferObjectType` | DTO type |
-| `MappedTransferObjectType` | Mapped DTO |
+```
+$ judo-cli -m model.model create -t DataColumn --ns demo::entities::Currency::Currency_Table --schema
+  dataFeature ref DataFeatureReference required
+      valid code · name · formattedString · scale · paymentMethodForSap
+```
+
+`--schema dataFeature` prints the full list of one field.
 
 ## Examples
 
-### Create Entity Type
-
 ```bash
-# Basic entity
-judo-cli -m model.model create \
-  -t EntityType \
-  --ns demo::entities \
-  -n Customer
-
-# Entity with description
-judo-cli -m model.model create \
-  -t EntityType \
-  --ns demo::entities \
-  -n Customer \
-  -d "Represents a customer in the system"
-
-# Entity with attributes
-judo-cli -m model.model create \
-  -t EntityType \
-  --ns demo::entities \
-  -n Customer \
-  --set createable=true \
-  --set updateable=true \
-  --set deleteable=false
-```
-
-### Create Enum Type
-
-```bash
-# Create enum
-judo-cli -m model.model create \
-  -t EnumType \
-  --ns demo::types \
-  -n OrderStatus
-
-# Create enum member
-judo-cli -m model.model create \
-  -t EnumMember \
-  --ns demo::types::OrderStatus \
-  -n PENDING
-```
-
-### Dry-Run Mode
-
-Validate creation without making changes:
-
-```bash
-judo-cli -m model.model create \
-  -t EntityType \
-  --ns demo::entities \
-  -n TestEntity \
-  --dry-run
+judo-cli -m model.model create -t EntityType --ns demo::entities -n Customer
+judo-cli -m model.model create -t DataMember --ns Customer -n email --set dataType=demo::types::String
+judo-cli -m model.model create -t TwoWayRelationMember --ns Customer -n orders --set target=Order
+judo-cli -m model.model create -t TransferObjectType --ns demo::services -n CustomerView --set mapping=Customer
+judo-cli -m model.model create -t EnumerationType --ns demo::types -n Priority
+judo-cli -m model.model create -t EnumerationMember --ns Priority -n LOW
+judo-cli -m model.model create -t Group --ns demo::services::CustomerView::CustomerView_View_Edit -n details
 ```
 
 Output:
+
 ```
-Dry-run: Would create demo::entities::TestEntity (EntityType)
-Validation: PASSED
-```
-
-### Brief Mode
-
-For scripting, only output the FQN:
-
-```bash
-FQN=$(judo-cli -m model.model create \
-  -t EntityType \
-  --ns demo::entities \
-  -n Customer \
-  --brief)
-
-echo "Created: $FQN"
+created EntityType demo::entities::Customer (+2 contained)
 ```
 
-### Multiple Attributes
+## Errors
 
-```bash
-judo-cli -m model.model create \
-  -t EntityType \
-  --ns demo::entities \
-  -n Order \
-  --set createable=true \
-  --set updateable=true \
-  --set deleteable=true \
-  -d "Represents a customer order"
+A wrong value is rejected before anything is written, with the valid set:
+
 ```
-
-## Workflow
-
-1. Create element (in memory)
-2. Verify with query
-3. Save or discard
-
-```bash
-# Create
-judo-cli -m model.model create -t EntityType --ns demo -n Customer
-
-# Verify
-judo-cli -m model.model graphql '{
-  esm { list(type: "EntityType", filter: "name=Customer") { fqn } }
-}'
-
-# Save
-judo-cli -m model.model save
-
-# Or discard
-judo-cli -m model.model discard --force
+error dataFeature: 'foo' is not a DataMember of Currency
+valid code · name · formattedString · scale · paymentMethodForSap
 ```
 
 ## Exit Codes
 
 | Code | Description |
 |------|-------------|
-| 0 | Success |
-| 1 | Validation error or namespace not found |
-| 2 | Element already exists |
+| 0 | Created |
+| 2 | Rejected (unknown type, bad parent, bad value); nothing written |
+| 1 | Other failure |
 
 ## See Also
 
-- [update](update.md) - Update elements
-- [delete](delete.md) - Delete elements
-- [save](save.md) - Save changes
-- [Model Mutations](../user-guide/model-mutations.md) - User guide
+- [update](update.md), [delete](delete.md), [fill](fill.md), [status](status.md), [save](save.md)
+- [Model Mutations](../user-guide/model-mutations.md)
 
 ---
 
