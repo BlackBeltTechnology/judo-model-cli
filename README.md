@@ -66,7 +66,7 @@ judo-cli -m ~/myproject/model/myproject.model graphql '{
 judo-cli -m model.model create -t EntityType --ns demo::entities -n Customer
 
 # Update an entity
-judo-cli -m model.model update -f demo::entities::Customer --set createable=true
+judo-cli -m model.model update demo::entities::Customer --set createable=true
 
 # Save changes to file
 judo-cli -m model.model save
@@ -275,13 +275,12 @@ judo-cli -m model.model create \
 judo-cli -m model.model create -t EntityType --ns demo -n Test --dry-run
 
 # Update multiple attributes (prints GraphQL mutation)
-judo-cli -m model.model update \
-  -f demo::entities::Customer \
+judo-cli -m model.model update demo::entities::Customer \
   --set createable=false \
   --set deleteable=true
 
 # Delete with confirmation skip (prints GraphQL mutation)
-judo-cli -m model.model delete -f demo::entities::Customer --yes
+judo-cli -m model.model delete demo::entities::Customer
 
 # Suppress GraphQL output with --brief
 judo-cli -m model.model create -t EntityType --ns demo -n Test --brief
@@ -306,7 +305,7 @@ no-arg `getName()` EOperation when one is declared
 Worked example for ESM `ui::DataColumn`:
 
 ```
-rackinspect::entities::Currency::Currency_Table::code
+demo::entities::Currency::Currency_Table::code
    │           │         │         │             │
    │           │         │         │             └── derived from
    │           │         │         │                  dataFeature.member.name
@@ -340,19 +339,19 @@ Mutations accept and return this format consistently:
 # Create a DataColumn (no `name` input — it's derived)
 judo-cli -m model.model graphql '
   mutation { create(input: { dataColumn: {
-    container: "rackinspect::entities::Currency::Currency_Table",
-    dataFeature: "rackinspect::entities::Currency#someFeature",
+    container: "demo::entities::Currency::Currency_Table",
+    dataFeature: "demo::entities::Currency#someFeature",
     label: "Some Feature"
   } }) { fqn element { name label } } }
 '
-# response: { fqn: "rackinspect::entities::Currency::Currency_Table::someFeature",
+# response: { fqn: "demo::entities::Currency::Currency_Table::someFeature",
 #             element: { name: "someFeature", label: "Some Feature" } }
 
 # Rebind via update — fqn changes because the derived name changes
 judo-cli -m model.model graphql '
   mutation { update(
-    fqn: "rackinspect::entities::Currency::Currency_Table::someFeature",
-    input: { dataFeature: "rackinspect::entities::Currency#anotherFeature" }
+    fqn: "demo::entities::Currency::Currency_Table::someFeature",
+    input: { dataFeature: "demo::entities::Currency#anotherFeature" }
   ) { fqn element { name } } }
 '
 # response: { fqn: "...::Currency_Table::anotherFeature",
