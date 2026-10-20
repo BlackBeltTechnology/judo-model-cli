@@ -132,6 +132,10 @@ same for every conflict (validation conflicts are still reported). `--prefer min
 default. Resolved conflicts SHALL be listed as `resolved theirs <n> <kind> <fqn> [<feature>]`.
 `--dry-run` SHALL run the merge, print the same report and undo the step. Changes that both
 sides already share SHALL NOT be counted in `merged` (a repeated merge reports `merged 0`).
+Keys prefixed `aird:` SHALL name aird conflicts (see `aird-merge`). With `--aird`, `--take`,
+`--prefer` and `--dry-run` SHALL apply to the aird merge as well, the exit code SHALL be 4 if
+the model or the aird has open conflicts, and the JSON output SHALL contain an `aird` object
+(`merged`, `mergedByOrigin`, `conflicts`, `refresh`, `dangling`, `saved`).
 
 #### Scenario: Take one conflict
 - **GIVEN** two conflicting renames (`Address`, `Order`)
@@ -150,6 +154,10 @@ sides already share SHALL NOT be counted in `merged` (a repeated merge reports `
 #### Scenario: Dry run
 - **WHEN** a merge with conflicts runs with `--dry-run`
 - **THEN** the report and exit code equal those of the real run and `status` is unchanged
+
+#### Scenario: Exit code covers the aird
+- **WHEN** a merge with `--aird` merges the model cleanly and leaves one aird conflict open
+- **THEN** the exit code is 4 and the JSON `aird.conflicts` array holds that conflict
 
 ### Requirement: Merge input errors
 The CLI SHALL reject a merge with `error` + `fix` lines (exit 2) and change nothing when:
