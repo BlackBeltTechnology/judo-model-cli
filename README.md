@@ -29,7 +29,7 @@ A powerful command-line interface for querying, modifying, and transforming JUDO
 - **Skip Flags** - Skip specific transformation steps
 - **Parallel Execution** - Parallel transformations (default)
 - **Custom Output** - Configurable output directory with `--model-dir`
-- **Runtime Reload** - Load derived models from custom locations with `discard --all --from`
+- **Runtime Reload** - Load transformed models with `transform --load`, or from a custom directory with `discard --derived --from <dir>`; reset with `discard --derived`
 
 ### Architecture
 - **Server Mode** - Fast startup with persistent server process

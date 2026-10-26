@@ -67,7 +67,12 @@
 
 ## Phase 5: Cleanup
 
-- [ ] 5.1 Final validation
+- [x] 5.1 Final validation
   - Run `openspec validate add-transform-load-flag --strict`
   - Verify all workflows documented correctly
   - Review git diff for completeness
+
+
+> Note: Task 1.4's removal of `--from` was later overruled — `--from` was re-added
+> (with `--derived` or `--all`) together with `discard --all`. Spec delta updated to
+> match shipped behavior before archive.

@@ -11,10 +11,10 @@ the judo-ng `<parentFqn>::<effectiveName>` recursive convention so that
 the element is addressable by the same form used elsewhere in the
 project (UI metamodel `getFQName()`, ETL `fqName()`).
 
-The CLI's pre-write validator (`EsmMutations.validateRequiredAttributes`)
-SHALL apply the same derived-getter carve-out that the schema-builder
-(`buildTypeSpecificInput`) and the write-applier (`setAttributes`)
-already apply: a required EAttribute whose EClass declares a no-arg
+The CLI's required-attribute check (`EsmMutations.missingRequired`, run
+after the element is built) SHALL apply the same derived-getter carve-out
+that the schema-builder (`buildTypeSpecificInput`) and the write-applier
+(`setAttributes`) already apply: a required EAttribute whose EClass declares a no-arg
 getter EOperation override SHALL NOT be reported as missing when the
 `create` input omits it. This guarantees the schema contract and the
 runtime contract agree, so an input that the schema accepts is also
@@ -40,16 +40,14 @@ accepted by the validator.
   `fqn: "demo::services::OrderInfo::OrderTable::codeFilter"` and
   `element.name: "codeFilter"`
 
-#### Scenario: Pre-validation does not require name for derived-name elements
+#### Scenario: Required check does not require name for derived-name elements
 
-- **GIVEN** an ESM EClass `DataField` with `getName()` EOperation override
-  and an input map containing only `container` and `dataFeature`
-- **WHEN** `EsmMutations.validateRequiredAttributes(DataField, input)` is
-  invoked internally before the element is constructed
-- **THEN** the method returns `null` (no validation error), and the
-  subsequent `create` flow proceeds to construct and bind the element
-- **AND GIVEN** the same input applied to an EClass without a `getName`
-  override (e.g. `EntityType`) that omits `name`
-- **WHEN** the validator runs
-- **THEN** the method returns `"Required field 'name' is missing"` so the
-  carve-out remains scoped to derived-getter classes only
+- **GIVEN** a `DataField` element (EClass with `getName()` EOperation
+  override) created from input containing only `container` and `dataFeature`
+- **WHEN** `EsmMutations.missingRequired(element)` runs after construction
+- **THEN** the method returns `null` (no error) and the `create` succeeds
+- **AND GIVEN** an element of an EClass without a `getName` override
+  (e.g. `EntityType`) whose required `name` is unset
+- **WHEN** the check runs
+- **THEN** it returns `error required field(s) missing on <EClass>: name`
+  so the carve-out remains scoped to derived-getter classes only

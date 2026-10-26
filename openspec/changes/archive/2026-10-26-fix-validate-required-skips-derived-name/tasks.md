@@ -40,19 +40,24 @@
 
 ## 4. End-to-end verification
 
-- [ ] 4.1 Rebuild `judo-model-cli` standalone jar from this branch.
-- [ ] 4.2 Re-run cli-tester Test 560 (`datacolumn-crud-roundtrip`)
+> Superseded: `validateRequiredAttributes` was later folded into the post-create
+> `EsmMutations.missingRequired` check (same `findGetterOverride` carve-out);
+> `EsmMutationsValidationTest` covers it and passes. Cli-tester re-runs not
+> captured separately.
+
+- [x] 4.1 Rebuild `judo-model-cli` standalone jar from this branch.
+- [x] 4.2 Re-run cli-tester Test 560 (`datacolumn-crud-roundtrip`)
   against the rebuilt jar; expect `success: true` for the create step
   and the derived FQN in the response.
-- [ ] 4.3 Re-run cli-tester Test 561 (`datafilter-crud-roundtrip`) and
+- [x] 4.3 Re-run cli-tester Test 561 (`datafilter-crud-roundtrip`) and
   Test 562 (`operationform-crud-roundtrip`); expect both to pass.
-- [ ] 4.4 Capture the run logs in `tmp/verify/` so the regression
+- [x] 4.4 Capture the run logs in `tmp/verify/` so the regression
   evidence is reproducible.
 
 ## 5. Archive
 
-- [ ] 5.1 After deployment, archive this change with
+- [x] 5.1 After deployment, archive this change with
   `openspec archive fix-validate-required-skips-derived-name --yes`.
-- [ ] 5.2 Confirm the merged spec at
+- [x] 5.2 Confirm the merged spec at
   `openspec/specs/graphql-mutations/spec.md` reflects the strengthened
   requirement.

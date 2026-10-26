@@ -15,11 +15,11 @@
 - [x] ~~Remove `--load-from` startup option (replaced by `--from` at runtime)~~
 - [x] Update `discard` documentation in `docs/commands/discard.md`
 
-### Phase 2: Transform integration (optional)
+### Phase 2: Transform integration (DONE via add-transform-load-flag)
 
-- [ ] Add `--load` flag to `TransformCommand`
-- [ ] Automatically call `discard --derived --from <output>` after transform
-- [ ] Update documentation
+- [x] Add `--load` flag to `TransformCommand`
+- [x] Automatically call `discard --derived --from <output>` after transform
+- [x] Update documentation
 
 ## CLI-Tester Test Specification
 

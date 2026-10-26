@@ -71,10 +71,10 @@ Verify transform command respects `-o` option
 
 ---
 
-## Test 753: discard --derived loads from official directory only
+## Test 753: discard --derived loads from official directory first
 
 ### Purpose
-Verify `discard --derived --force` resets to official Maven build output (generated-resources/model/)
+Verify `discard --derived --force` resets to official Maven build output (generated-resources/model/, falling back to cli-generated/)
 
 ### Precondition
 - Server running
@@ -86,9 +86,9 @@ Verify `discard --derived --force` resets to official Maven build output (genera
 3. Check which directory PSM is loaded from
 
 ### Expected
-- PSM loaded from `generated-resources/model/` (NOT cli-generated)
-- Server logs show "Reloading official derived models from generated-resources/model/"
-- Output: "Derived models reset to official Maven build output."
+- PSM loaded from `generated-resources/model/` (cli-generated/ only if the official file is missing)
+- Verbose log (stderr): "Reloading derived models (generated-resources/model/, then cli-generated/)..."
+- Output (stdout): `derived reset`
 
 ### Cleanup
 None needed
@@ -111,7 +111,7 @@ Test the workflow using `transform --load` to auto-load transformed models
 ### Expected
 - Transform succeeds (outputs to `cli-generated/`)
 - After transform, derived models are automatically loaded from `cli-generated/`
-- PSM loads from `cli-generated/` (logged as "Using experimental derived model directory")
+- PSM loads from `cli-generated/` (verbose log: "Using derived model directory: …/cli-generated")
 
 ### Cleanup
 None needed
@@ -226,24 +226,28 @@ Verify model loading after `transform --load`
 
 ---
 
-## Test 759: --from flag removed
+## Test 759: discard --from requires --derived or --all
 
 ### Purpose
-Verify `--from` flag is no longer available
+Verify `--from <dir>` works with `--derived` and is refused without it
 
 ### Precondition
 - Server running
+- Transformed models in `/tmp/test` (e.g. `transform -o /tmp/test`)
 
 ### Action
-Run `discard --derived --from /tmp/test --force`
+1. Run `discard --derived --from /tmp/test --force`
+2. Run `discard --from /tmp/test --force`
 
 ### Expected
-- Command returns error code 2
-- Output: "Unknown options: '--from', '/tmp/test'"
-- Help text displayed
+- Step 1: exit 0, output `derived reset; first from /tmp/test`; next PSM query loads from `/tmp/test`
+- Step 2: exit 1, output `error --from requires --derived (or --all)` plus a `fix` line
 
 ### Note
-Use `transform -o <path> --load` instead of `discard --derived --from <path>`
+`transform -o <path> --load` is the one-step alternative.
+
+### Cleanup
+`discard --derived --force`
 
 ---
 
@@ -267,7 +271,7 @@ Verify `discard --derived` preserves dirty ESM state
   - ESM remains dirty
   - Created entity still exists in ESM
   - Derived models are invalidated
-- Output: "Derived models reset to official Maven build output."
+- Output: `derived reset`
 
 ### Cleanup
 `discard --force` (to reload clean ESM)
@@ -314,8 +318,8 @@ Verify `transform --load` automatically loads transformed models into memory
 3. Query PSM with verbose logging
 
 ### Expected
-- During transform: "Loading transformed models into memory..."
-- After transform: "Derived models loaded from: .../cli-generated"
+- Output (stdout): `loaded derived models from <abs>/cli-generated`
+- Verbose log (stderr): "Loading transformed models into memory..."
 - PSM query shows loading from cli-generated/ directory
 
 ### Cleanup
@@ -341,7 +345,7 @@ Verify `discard --derived` resets from experimental to official models
 ### Expected
 - Before discard: PSM from cli-generated/
 - After discard: PSM from generated-resources/model/
-- Output: "Derived models reset to official Maven build output."
+- Output: `derived reset`
 
 ### Cleanup
 None needed
