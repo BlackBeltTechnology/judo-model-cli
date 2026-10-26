@@ -49,8 +49,8 @@ public final class EsmMutator {
     public Optional<EObject> createWithEsmUtils(EClass eClass, EObject parent) {
         String type = eClass.getName();
         EObject created = switch (type) {
-            case "EntityType" -> parent instanceof Namespace ns ? EsmUtils.createEntity(ns) : null;
-            case "TransferObjectType" -> parent instanceof Namespace ns ? EsmUtils.createTransferObject(ns) : null;
+            // Designer: creator + fixTransferUi (view, form and table pages), via EsmUtils.create (0032)
+            case "EntityType", "TransferObjectType" -> parent instanceof Namespace ? EsmUtils.create(parent, eClass, null).orElse(null) : null;
             case "ActorType" -> parent instanceof Namespace ns ? EsmUtils.createActor(ns) : null;
             case "Package" -> parent instanceof Namespace ns ? EsmUtils.createPackage(ns) : null;
             case "EnumerationType" -> parent instanceof Namespace ns ? EsmUtils.createEnumerationType(ns) : null;
@@ -141,6 +141,18 @@ public final class EsmMutator {
             case "Operation" -> Optional.of("output");
             default -> Optional.empty();
         };
+    }
+
+    /** DataMember / OneWayRelationMember: the classes with a Designer query creator (0024). */
+    public static boolean isQueryMember(EClass eClass) {
+        return "DataMember".equals(eClass.getName()) || "OneWayRelationMember".equals(eClass.getName());
+    }
+
+    /** Query member through {@code createQuery} / {@code createComplexQuery}: DERIVED, registered in {@code queries}. */
+    public EObject createQuery(EClass eClass, TransferObjectType owner) {
+        return "DataMember".equals(eClass.getName())
+            ? requireCreated(EsmUtils.createQuery(owner), "Cannot create a query: the model has no primitive type; create one first")
+            : EsmUtils.createComplexQuery(owner);
     }
 
     /**

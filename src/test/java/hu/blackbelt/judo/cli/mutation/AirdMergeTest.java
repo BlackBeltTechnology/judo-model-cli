@@ -13,8 +13,8 @@ import org.junit.jupiter.api.io.TempDir;
 /** aird-merge spec: finding each copy's .aird and splitting aird keys from model keys. */
 class AirdMergeTest {
 
-    static final Path NORTHWIND = Path.of("src/test/resources/aird/northwind");
-    static final String MODEL = "model/northwind-esm.model";
+    static final Path PROJECT = Path.of("src/test/resources/models/DebateTest");
+    static final String MODEL = "model/DebateTest.model";
 
     @TempDir
     Path dir;
@@ -36,8 +36,8 @@ class AirdMergeTest {
 
     @Test
     void missingAirdIsRejectedNamingTheOption() throws Exception {
-        Path model = Files.createDirectories(dir.resolve("bare/model")).resolve("northwind-esm.model");
-        Files.copy(NORTHWIND.resolve(MODEL), model);
+        Path model = Files.createDirectories(dir.resolve("bare/model")).resolve("DebateTest.model");
+        Files.copy(PROJECT.resolve(MODEL), model);
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
             () -> AirdMerge.find(model, null, "--theirs-aird"));
         assertTrue(e.getMessage().startsWith("error no .aird links to " + model.toAbsolutePath().normalize()), e.getMessage());

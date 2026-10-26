@@ -1159,11 +1159,18 @@ public class EsmMutations {
             Optional<String> targetField = EsmMutator.targetField(eClass);
             Optional<String[]> placement = EsmMutator.placementBinding(eClass);
             Optional<EClass> bindingType = EsmMutator.bindingType(eClass);
-            if (noContainment && bindingType.isPresent() && typeInput.get("binding") != null
+            if (noContainment && EsmMutator.isQueryMember(eClass) && Boolean.parseBoolean(String.valueOf(typeInput.get("isQuery")))
+                    && container instanceof hu.blackbelt.judo.meta.esm.structure.TransferObjectType owner) {
+                // Query member: the Designer's createQuery / createComplexQuery registers it in queries (0024)
+                viaEsmUtils = Optional.of(mutator.createQuery(eClass, owner));
+                typeInput = new HashMap<>(typeInput);
+                typeInput.remove("isQuery");
+            } else if (noContainment && bindingType.isPresent() && typeInput.get("binding") != null
                     && container instanceof hu.blackbelt.judo.meta.esm.structure.TransferObjectType to) {
                 // Mapped member: the Designer's binding creator copies required/type from the feature (0030)
                 String value = String.valueOf(typeInput.get("binding"));
-                EObject binding = resolveElement(value, bindingType.get()).filter(bindingType.get()::isInstance)
+                EObject binding = mappedFeature(to, value, bindingType.get())
+                    .or(() -> resolveElement(value, bindingType.get()).filter(bindingType.get()::isInstance))
                     .orElseThrow(() -> new MutationInputException("error binding: '" + value
                         + "' does not resolve to a " + bindingType.get().getName()));
                 viaEsmUtils = Optional.of(mutator.createWithBinding(to, binding));
@@ -1630,6 +1637,28 @@ public class EsmMutations {
     }
 
     /**
+     * A short-name binding resolved among the mapped entity's features (own and inherited), as the
+     * Designer offers them (0034). Empty for an FQN, an unmapped TO or no match.
+     */
+    private static Optional<EObject> mappedFeature(hu.blackbelt.judo.meta.esm.structure.TransferObjectType to,
+                                                   String value, EClass type) {
+        if (value.contains(":") || value.contains(".") || to.getMapping() == null || to.getMapping().getTarget() == null) {
+            return Optional.empty();
+        }
+        var entity = to.getMapping().getTarget();
+        List<EObject> features = new ArrayList<>();
+        features.addAll(entity.getAllAttributes());
+        features.addAll(entity.getAllRelations());
+        if (entity instanceof hu.blackbelt.judo.meta.esm.structure.TransferObjectType t) {
+            features.addAll(hu.blackbelt.judo.meta.esm.runtime.EsmUtils.getAllOperations(t));
+        }
+        return features.stream()
+            .filter(type::isInstance)
+            .filter(f -> f instanceof hu.blackbelt.judo.meta.esm.namespace.NamedElement n && value.equals(n.getName()))
+            .findFirst();
+    }
+
+    /**
      * Handles {@code place(fqn, features, as)}: resolves each feature by short name against the
      * container's feature-source TO, then {@link EsmMutator#placeFeature}. Any failure rolls the
      * whole call back (one session step).
@@ -1924,6 +1953,13 @@ public class EsmMutations {
                 for (Object v : asList(value)) converted.add(convertOrFail(attr, v));
                 ((List<Object>) element.eGet(attr)).clear();
                 ((List<Object>) element.eGet(attr)).addAll(converted);
+            } else if (element instanceof hu.blackbelt.judo.meta.esm.structure.TransferObjectType
+                && "name".equals(name)) {
+                // Designer rename: the pages follow the new name (EsmUtils.setValue → fixTransferUi, 0032)
+                var result = hu.blackbelt.judo.meta.esm.runtime.EsmUtils.setValue(element, name, convertOrFail(attr, value));
+                if (!result.applied()) {
+                    throw new MutationInputException("error " + name + ": " + result.rejection().orElse("rejected"));
+                }
             } else if (element instanceof hu.blackbelt.judo.meta.esm.ui.OperationForm form
                 && "operation".equals(name)) {
                 setOperationFormOperation(form, value.toString());

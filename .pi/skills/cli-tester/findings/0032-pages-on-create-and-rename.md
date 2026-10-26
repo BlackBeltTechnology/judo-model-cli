@@ -1,6 +1,6 @@
 # 0032 — Entity/TO pages are not created on create, nor renamed on rename
 
-**Status: open, waits on judo-meta-esm.** ESM will make `create(ns, EntityType|TransferObjectType)` run `fixTransferUi`, and `setValue(to, "name")` rename the pages, as the Designer does. Then the CLI routes `create -t EntityType|TransferObjectType` and the rename through those calls.
+**Status: closed (2026-10-27).** judo-meta-esm 58f4b250: `create()` runs `fixTransferUi`, `setValue(to, "name")` renames pages. The CLI creates entities/TOs via `EsmUtils.create` and writes TO names via `setValue`. `merge` folds the follow-on page name/label conflicts into the TO rename.
 
 Source: model-reconstruction (DebateTest, judo-tatami-tests), 2026-10-27.
 

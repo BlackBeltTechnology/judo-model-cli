@@ -1,6 +1,6 @@
 # 0024 — Query members are not registered in the owner's `queries`
 
-**Status: open, waits on judo-meta-esm.** ESM adds a creation route naming `createQuery` / `createComplexQuery` (the Designer tools at esm.odesign 1094 / 1205); the CLI then dispatches `isQuery` members through it.
+**Status: closed (2026-10-27).** `create` with `isQuery=true` on a DataMember / OneWayRelationMember calls `createQuery` / `createComplexQuery` (judo-meta-esm `getCreators` names them).
 
 Source: reconstruction-test (northwind), northwind: OrderInfo, Stats, AuthInternalAP.
 

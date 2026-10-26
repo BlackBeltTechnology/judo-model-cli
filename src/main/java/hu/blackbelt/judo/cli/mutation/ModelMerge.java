@@ -97,10 +97,13 @@ public final class ModelMerge {
 
         EsmTransaction.Outcome<Void> outcome = tx.run("merge " + options.theirsArg(), options.dryRun(), () -> {
             EsmModelCompare.MergeResult result = EsmModelCompare.merge(base, mine, theirs,
-                c -> options.preferTheirs() || options.take().contains(key(c)));
+                c -> options.preferTheirs() || options.take().contains(key(c)) || ownerKey(c) != null && options.take().contains(ownerKey(c)));
             merged[0] = result.mergedChangeCount();
             EsmFqnResolverImpl.invalidateCurrentCache();
+            Set<String> keys = new HashSet<>();
+            result.details().forEach(c -> keys.add(key(c)));
             for (MergeConflict c : result.details()) {
+                if (ownerKey(c) != null && keys.contains(ownerKey(c))) continue; // folded into the TO rename
                 conflicts.add(describe(c, options, fqn));
             }
             conflicts.addAll(addAdd(mine, theirs, baseIds, options, fqn));
@@ -123,6 +126,22 @@ public final class ModelMerge {
     static String key(MergeConflict c) {
         String id = id(shown(c));
         return c.feature() == null ? id : id + "." + c.feature();
+    }
+
+    /**
+     * Key of the owning transfer object's name conflict for a page name/label conflict (view, form or
+     * table of a TO), else null. The Designer derives page names and labels from the TO name
+     * (fixTransferUi on rename), so such a page conflict that follows a TO-name conflict is not reported separately
+     * and is taken together with it.
+     */
+    static String ownerKey(MergeConflict c) {
+        EObject page = shown(c);
+        if (!("name".equals(c.feature()) || "label".equals(c.feature())) || page == null
+            || !(page.eContainer() instanceof hu.blackbelt.judo.meta.esm.structure.TransferObjectType to)) {
+            return null;
+        }
+        boolean isPage = to.getView() == page || to.getForm() == page || to.getTable() == page;
+        return isPage ? id(to) + ".name" : null;
     }
 
     private static Conflict describe(MergeConflict c, Options options, Function<EObject, String> fqn) {

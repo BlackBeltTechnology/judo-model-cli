@@ -21,11 +21,12 @@ import org.eclipse.emf.ecore.EAttribute;
 import org.eclipse.emf.ecore.EEnum;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.resource.Resource;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * The CLI's {@code --schema} against the EsmUtils authoring API on northwind (change
+ * The CLI's {@code --schema} against the EsmUtils authoring API on Designer-made models (change
  * esm-authoring-api-migration, D8, task 1.3). The API is the independent source: for every element
  * and every field the CLI describes, the valid labels, the conditional marker and the read-only flag
  * must equal the API's, every API label must parse back to its candidate, and every virtual feature
@@ -36,15 +37,16 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class EsmApiParityTest {
 
-    private static final Path REFERENCE = Path.of("src/test/resources/aird/northwind/model/northwind-esm.model");
 
     /** Mismatch key to one example (element FQN and both sides), in key order. */
     private final Map<String, String> found = new TreeMap<>();
 
-    @Test
-    void schemaMatchesTheAuthoringApi(@TempDir Path dir) throws Exception {
-        Path model = dir.resolve("northwind.model");
-        Files.copy(REFERENCE, model, StandardCopyOption.REPLACE_EXISTING);
+    @ParameterizedTest
+    // Designer-made models (judo-tatami-tests): DebateTest (inheritance, mapped TOs), OperationParametersTest (operations, parameters, tables)
+    @ValueSource(strings = {"DebateTest", "OperationParametersTest"})
+    void schemaMatchesTheAuthoringApi(String name, @TempDir Path dir) throws Exception {
+        Path model = dir.resolve(name + ".model");
+        Files.copy(Path.of("src/test/resources/models", name, "model", name + ".model"), model, StandardCopyOption.REPLACE_EXISTING);
         JudoModelServer server = JudoModelServer.openInProcess(model);
         try {
             var esm = server.getModelSchemaRegistry().get("esm").orElseThrow();

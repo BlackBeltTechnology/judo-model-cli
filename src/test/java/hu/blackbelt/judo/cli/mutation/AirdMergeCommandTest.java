@@ -24,18 +24,20 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** aird-merge spec: `merge --aird` on three northwind project copies (model + representations.aird). */
+/** aird-merge spec: `merge --aird` on three copies of the Designer-made DebateTest project (model + representations.aird). */
 class AirdMergeCommandTest {
 
-    static final String MODEL = "model/northwind-esm.model";
+    static final String MODEL = "model/DebateTest.model";
     static final String AIRD = "representations.aird";
-    /** Bounds of the Mass node (model element {@link #MASS}) and of another node in the same diagram. */
-    static final String MASS_BOUNDS = "_S6E1Yj0iEeqIVaQvnDI9DA";
-    static final String OTHER_BOUNDS = "_S6LjEj0iEeqIVaQvnDI9DA";
-    static final String MASS = "_oNT8IB1REemwg4NgOjaKeA";
-    static final String TREE_DESCRIPTOR = "_mLzT89fREeqyaPc5PkgjcQ";
-    static final String PRESSURE_BOUNDS = "_S6UF8j0iEeqIVaQvnDI9DA";
-    static final String PRESSURE = "_4TREgB18Eemwg4NgOjaKeA";
+    /** Bounds of the Con entity node (model element {@link #CON}) and of the Debate node in the same diagram. */
+    static final String CON_BOUNDS = "_ceVkXYj0Ee2u0fVmwtP5bA";
+    static final String OTHER_BOUNDS = "_ceU9Qoj0Ee2u0fVmwtP5bA";
+    static final String CON = "_ceEekIj0Ee2u0fVmwtP5bA";
+    /** "TransferObject View/Edit Page" representation descriptor. */
+    static final String TREE_DESCRIPTOR = "_PVwSkIj2Ee2u0fVmwtP5bA";
+    /** Bounds of the Actor node and the Actor (deleted on theirs' side). */
+    static final String ACTOR_BOUNDS = "_gmrgcoj5Ee2u0fVmwtP5bA";
+    static final String ACTOR = "_gCcK8Ij5Ee2u0fVmwtP5bA";
 
     @TempDir
     Path dir;
@@ -54,20 +56,19 @@ class AirdMergeCommandTest {
 
     @Test
     void parallelLayoutChangesMergeCleanly() throws Exception {
-        copies(s -> setX(s, MASS_BOUNDS, 2700), s -> setX(s, OTHER_BOUNDS, 1600));
+        copies(s -> setX(s, CON_BOUNDS, 2700), s -> setX(s, OTHER_BOUNDS, 1600));
 
         int exit = run(MergeCommand.Mode.MINE, Set.of(), false, false);
 
         assertEquals(0, exit, all());
-        assertEquals("2700", x(mine, MASS_BOUNDS));
+        assertEquals("2700", x(mine, CON_BOUNDS));
         assertEquals("1600", x(mine, OTHER_BOUNDS));
         assertTrue(out.toString().contains("\nmerged 1 aird changes (noise 0, generated 0, user 1)\n"), all());
         assertTrue(out.toString().contains("\nconflicts 0\n"), all());
         assertTrue(out.toString().contains("aird saved " + mine.resolve(AIRD) + " (discard does not revert it)"), all());
         assertTrue(out.toString().endsWith("aird conflicts 0\n"), all());
-        // northwind's own stale links existed before the merge: summarised, not listed
-        assertTrue(out.toString().contains("\nalready dangling "), all());
-        assertFalse(out.toString().contains("\ndangling "), all());
+        // DebateTest has no stale links: nothing dangles before or after the merge
+        assertFalse(out.toString().contains("dangling "), all());
     }
 
     @Test
@@ -77,15 +78,15 @@ class AirdMergeCommandTest {
         int exit = run(MergeCommand.Mode.MINE, Set.of(), false, false);
 
         assertEquals(4, exit, all());
-        assertEquals("100", x(mine, MASS_BOUNDS));
+        assertEquals("100", x(mine, CON_BOUNDS));
         String o = out.toString();
         assertTrue(o.contains("conflict 1 change-change "), o);
-        assertTrue(o.contains("  base   2616\n  mine   100\n  theirs 200\n"), o);
-        assertTrue(o.contains("  model  " + MASS + "\n"), o);
-        assertTrue(o.contains("  key    aird:" + MASS_BOUNDS + ".x\n"), o);
+        assertTrue(o.contains("  base   492\n  mine   100\n  theirs 200\n"), o);
+        assertTrue(o.contains("  model  " + CON + "\n"), o);
+        assertTrue(o.contains("  key    aird:" + CON_BOUNDS + ".x\n"), o);
         assertTrue(o.contains("  fix    keep mine:   nothing to do\n"), o);
         assertTrue(o.contains("  fix    take theirs: merge " + theirs.resolve(MODEL) + " --base " + base.resolve(MODEL)
-            + " --aird --take aird:" + MASS_BOUNDS + ".x\n"), o);
+            + " --aird --take aird:" + CON_BOUNDS + ".x\n"), o);
         assertTrue(o.endsWith("aird conflicts 1\n"), o);
     }
 
@@ -95,10 +96,10 @@ class AirdMergeCommandTest {
         run(MergeCommand.Mode.MINE, Set.of(), false, false);
         out.getBuffer().setLength(0);
 
-        int exit = run(MergeCommand.Mode.MINE, Set.of("aird:" + MASS_BOUNDS + ".x"), false, false);
+        int exit = run(MergeCommand.Mode.MINE, Set.of("aird:" + CON_BOUNDS + ".x"), false, false);
 
         assertEquals(0, exit, all());
-        assertEquals("200", x(mine, MASS_BOUNDS));
+        assertEquals("200", x(mine, CON_BOUNDS));
         assertTrue(out.toString().contains("resolved theirs 1 change-change "), all());
         assertTrue(out.toString().endsWith("aird conflicts 0\n"), all());
     }
@@ -110,7 +111,7 @@ class AirdMergeCommandTest {
         int exit = run(MergeCommand.Mode.THEIRS, Set.of(), false, false);
 
         assertEquals(0, exit, all());
-        assertEquals("200", x(mine, MASS_BOUNDS));
+        assertEquals("200", x(mine, CON_BOUNDS));
     }
 
     @Test
@@ -150,7 +151,7 @@ class AirdMergeCommandTest {
 
         assertEquals(4, exit, all());
         assertTrue(out.toString().contains("\nmerged 0 aird changes"), all());
-        assertTrue(out.toString().contains("  key    aird:" + MASS_BOUNDS + ".x\n"), all());
+        assertTrue(out.toString().contains("  key    aird:" + CON_BOUNDS + ".x\n"), all());
     }
 
     @Test
@@ -167,9 +168,9 @@ class AirdMergeCommandTest {
     @Test
     void conflictCarriesTheModelCauseFromUnsavedEdits() throws Exception {
         conflict();
-        Files.writeString(theirs.resolve(MODEL), read(theirs.resolve(MODEL)).replace("name=\"Mass\"", "name=\"MassTheirs\""));
+        Files.writeString(theirs.resolve(MODEL), read(theirs.resolve(MODEL)).replace("name=\"Con\"", "name=\"ConTheirs\""));
         session();
-        update(session, "Measure", "northwind::measures::Mass", in("name", "MassMine"));
+        update(session, "EntityType", "DebateTest::Con", in("name", "ConMine"));
 
         int exit = execute(MergeCommand.Mode.MINE, Set.of(), false, false);
 
@@ -179,12 +180,12 @@ class AirdMergeCommandTest {
 
     @Test
     void nodeOfADeletedElementIsDangling() throws Exception {
-        copies(s -> setX(s, PRESSURE_BOUNDS, 2700), UnaryOperator.identity());
-        Files.writeString(theirs.resolve(MODEL), deleteElement(read(theirs.resolve(MODEL)), PRESSURE));
+        copies(s -> setX(s, ACTOR_BOUNDS, 2700), UnaryOperator.identity());
+        Files.writeString(theirs.resolve(MODEL), deleteElement(read(theirs.resolve(MODEL)), ACTOR));
 
         run(MergeCommand.Mode.MINE, Set.of(), false, false);
 
-        assertTrue(out.toString().matches("(?s).*\ndangling [^\n]* -> " + PRESSURE + "\n.*"), all());
+        assertTrue(out.toString().matches("(?s).*\ndangling [^\n]* -> " + ACTOR + "\n.*"), all());
     }
 
     @Test
@@ -198,9 +199,9 @@ class AirdMergeCommandTest {
         assertEquals(1, aird.path("merged").asInt());
         assertTrue(aird.path("saved").asBoolean());
         JsonNode c = aird.path("conflicts").get(0);
-        assertEquals("aird:" + MASS_BOUNDS + ".x", c.path("key").asText());
+        assertEquals("aird:" + CON_BOUNDS + ".x", c.path("key").asText());
         assertEquals("200", c.path("theirs").asText());
-        assertTrue(c.path("fixTakeTheirs").get(0).asText().endsWith("--aird --take aird:" + MASS_BOUNDS + ".x"), c.toString());
+        assertTrue(c.path("fixTakeTheirs").get(0).asText().endsWith("--aird --take aird:" + CON_BOUNDS + ".x"), c.toString());
         assertEquals(1, aird.path("open").asInt());
         assertTrue(aird.has("refresh") && aird.has("dangling") && aird.has("mergedByOrigin"), aird.toString());
     }
@@ -236,7 +237,7 @@ class AirdMergeCommandTest {
     // --- helpers -------------------------------------------------------------------------
 
     static Path copyProject(Path into, String name) throws IOException {
-        Path source = AirdMergeTest.NORTHWIND;
+        Path source = AirdMergeTest.PROJECT;
         Path project = Files.createDirectories(into.resolve(name).resolve("model"))
             .getParent();
         Files.copy(source.resolve(AIRD), project.resolve(AIRD));
@@ -253,7 +254,7 @@ class AirdMergeCommandTest {
     }
 
     private void conflict() throws IOException {
-        copies(s -> setX(s, MASS_BOUNDS, 100), s -> setX(setX(s, MASS_BOUNDS, 200), OTHER_BOUNDS, 1600));
+        copies(s -> setX(s, CON_BOUNDS, 100), s -> setX(setX(s, CON_BOUNDS, 200), OTHER_BOUNDS, 1600));
     }
 
     private void session() throws IOException {

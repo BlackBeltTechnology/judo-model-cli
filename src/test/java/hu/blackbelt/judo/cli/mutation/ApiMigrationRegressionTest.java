@@ -33,16 +33,17 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Regression tests written before the EsmUtils authoring-API migration (change
- * esm-authoring-api-migration, task 1.5), end to end through the daemon command path on a northwind
- * copy. The expected behaviour comes from the API (asserted as a precondition where it matters), never
+ * esm-authoring-api-migration, task 1.5), end to end through the daemon command path on a copy of
+ * the Designer-made DebateTest model (judo-tatami-tests). The expected behaviour comes from the API (asserted as a precondition where it matters), never
  * from today's CLI output.
  */
 class ApiMigrationRegressionTest {
 
-    private static final Path REFERENCE = Path.of("src/test/resources/aird/northwind/model/northwind-esm.model");
-    private static final String ORDER_ITEM = "northwind::services::OrderItem";
-    private static final String ITEMS = "northwind::services::OrderInfo::OrderInfoView::items";
-    private static final String ORDER_TABLE = "northwind::services::OrderInfo::OrderInfoTable";
+    private static final Path REFERENCE = Path.of("src/test/resources/models/DebateTest/model/DebateTest.model");
+    private static final String ROW_TO = "DebateTest::ProTO";
+    private static final String ITEMS = "DebateTest::DebateTO::TransferObject_View::group::pros";
+    private static final String OWNER = "DebateTest::DebateTO";
+    private static final String TABLE = OWNER + "::TransferObject_Table";
 
     @TempDir
     Path dir;
@@ -53,7 +54,7 @@ class ApiMigrationRegressionTest {
 
     @BeforeEach
     void open() throws Exception {
-        Path model = dir.resolve("northwind.model");
+        Path model = dir.resolve("DebateTest.model");
         Files.copy(REFERENCE, model);
         server = JudoModelServer.openInProcess(model);
     }
@@ -84,14 +85,14 @@ class ApiMigrationRegressionTest {
 
     private void booleanMember(String to, String name) {
         ok("create -t DataMember --ns " + to + " -n " + name
-            + " --set dataType=northwind::types::Boolean --set memberType=TRANSIENT");
+            + " --set dataType=DebateTest::types::Boolean --set memberType=TRANSIENT");
     }
 
     /** 0017: hiddenBy of an embedded table's row action may name a boolean member of the row TO. */
     @Test
     void rowActionHiddenByAcceptsARowToBoolean() {
-        booleanMember(ORDER_ITEM, "isLocked");
-        ok("create -t Operation --ns " + ORDER_ITEM + " -n lock --set operationType=INSTANCE --set customImplementation=true");
+        booleanMember(ROW_TO, "isLocked");
+        ok("create -t Operation --ns " + ROW_TO + " -n lock --set operationType=INSTANCE --set customImplementation=true");
         ok("update " + ITEMS + " --add feature --feature lock --as rowAction");
         String form = ITEMS + "::lockTableOperation::lock";
         OperationForm operationForm = element(form, OperationForm.class);
@@ -101,20 +102,20 @@ class ApiMigrationRegressionTest {
         Result r = run("update " + form + " --set hiddenBy=isLocked");
 
         assertEquals(0, r.exit(), r.text());
-        assertSame(element(ORDER_ITEM + ".isLocked", DataMember.class), operationForm.getHiddenBy().getMember());
+        assertSame(element(ROW_TO + ".isLocked", DataMember.class), operationForm.getHiddenBy().getMember());
     }
 
     /** 0019: a flat --set value is typed by the field, not guessed from its text. */
     @Test
     void flatValuesAreTypedByTheField() {
-        Result unit = run("create -t Unit --ns northwind::measures::Mass -n microgram"
+        Result unit = run("create -t Unit --ns DebateTest::measures::Mass -n microgram"
             + " --set rateDividend=0.000000001 --set rateDivisor=1 --set symbol=1");
         assertEquals(0, unit.exit(), unit.text());
-        EObject microgram = element("northwind::measures::Mass::microgram", EObject.class);
+        EObject microgram = element("DebateTest::measures::Mass::microgram", EObject.class);
         assertEquals(1.0e-9, ((Number) microgram.eGet(microgram.eClass().getEStructuralFeature("rateDividend"))).doubleValue());
         assertEquals("1", microgram.eGet(microgram.eClass().getEStructuralFeature("symbol")), "digits on a string field stay text");
 
-        String member = "northwind::services::InternationalOrderInfo.exciseTax";
+        String member = OWNER + ".title";
         Result r = run("update " + member + " --set defaultExpression=0");
 
         assertEquals(0, r.exit(), r.text());
@@ -124,7 +125,7 @@ class ApiMigrationRegressionTest {
     /** 0018: a feature-bound widget is placed, not created unbound; the CLI says so instead of an NPE. */
     @Test
     void createDataFieldGivesAPlacementFix() {
-        String group = "northwind::services::OrderInfo::OrderInfoForm::Content";
+        String group = OWNER + "::TransferObject_Form::group";
 
         Result r = run("create -t DataField --ns " + group);
 
@@ -139,59 +140,125 @@ class ApiMigrationRegressionTest {
         String view = ITEMS.substring(0, ITEMS.lastIndexOf("::"));
         ok("delete " + ITEMS);
 
-        Result r = run("create -t TabularReferenceField --ns " + view + " -n items --set relationFeature=items");
+        Result r = run("create -t TabularReferenceField --ns " + view + " -n pros --set relationFeature=pros");
 
         assertEquals(0, r.exit(), r.text());
         TabularReferenceField field = element(ITEMS, TabularReferenceField.class);
         assertNotNull(field.getRelationFeature(), "relationFeature set");
-        assertEquals("items", field.getRelationFeature().getMember().getName());
+        assertEquals("pros", field.getRelationFeature().getMember().getName());
         assertFalse(field.getColumns().isEmpty(), "Designer creator adds the columns");
     }
 
     /** 0030: a mapped member created with its binding uses the Designer creator (createAttributeBinding). */
     @Test
     void mappedMemberCreatedWithBindingCopiesRequired() {
-        ok("create -t TransferObjectType --ns northwind::services -n CategoryDraft");
-        ok("update northwind::services::CategoryDraft --set mapping=northwind::entities::Category");
+        ok("create -t TransferObjectType --ns DebateTest -n ArgumentDraft");
+        ok("update DebateTest::ArgumentDraft --set mapping=DebateTest::Argument");
 
-        Result r = run("create -t DataMember --ns northwind::services::CategoryDraft -n title"
-            + " --set memberType=MAPPED --set binding=northwind::entities::Category.categoryName");
+        Result r = run("create -t DataMember --ns DebateTest::ArgumentDraft -n title"
+            + " --set memberType=MAPPED --set binding=DebateTest::Argument.title");
 
         assertEquals(0, r.exit(), r.text());
-        DataMember member = element("northwind::services::CategoryDraft.title", DataMember.class);
+        DataMember member = element("DebateTest::ArgumentDraft.title", DataMember.class);
         assertTrue(member.isRequired(), "required copied from the binding");
-        assertEquals("categoryName", member.getBinding().getName());
+        assertEquals("title", member.getBinding().getName());
         assertEquals("", member.getGetterExpression());
+    }
+
+    /** 0032: an entity is created with its pages, named after the entity, as the Designer does. */
+    @Test
+    void createEntityCreatesNamedPages() {
+        ok("create -t EntityType --ns DebateTest -n Shipment");
+
+        TransferObjectType entity = element("DebateTest::Shipment", TransferObjectType.class);
+        assertNotNull(entity.getView(), "view");
+        assertNotNull(entity.getForm(), "form");
+        assertNotNull(entity.getTable(), "table");
+        assertEquals("Shipment_View_Edit", entity.getView().getName());
+        assertEquals("Shipment_Form", entity.getForm().getName());
+        assertEquals("Shipment_Table", entity.getTable().getName());
+    }
+
+    /** 0032: renaming a transfer object renames its pages (Designer resource adapter). */
+    @Test
+    void renameTransferObjectRenamesPages() {
+        ok("create -t TransferObjectType --ns DebateTest -n Draft");
+        ok("update DebateTest::Draft --set name=Proposal");
+
+        TransferObjectType to = element("DebateTest::Proposal", TransferObjectType.class);
+        assertEquals("Proposal_View_Edit", to.getView().getName());
+        assertEquals("Proposal_Form", to.getForm().getName());
+        assertEquals("Proposal_Table", to.getTable().getName());
+    }
+
+    /** 0024: a query member goes through createQuery / createComplexQuery and is registered in queries. */
+    @Test
+    void queryMembersAreRegistered() {
+        String owner = OWNER;
+        ok("create -t DataMember --ns " + owner + " -n itemCount --set isQuery=true");
+        ok("create -t OneWayRelationMember --ns " + owner + " -n related --set isQuery=true");
+
+        TransferObjectType to = element(owner, TransferObjectType.class);
+        assertTrue(to.getQueries().stream().anyMatch(q -> "itemCount".equals(q.getName())), "data query registered");
+        assertTrue(to.getQueries().stream().anyMatch(q -> "related".equals(q.getName())), "relation query registered");
+    }
+
+    /** Getter-computed fields are not editable (EsmUtils.isFeatureEditable); the write is rejected. */
+    @Test
+    void getterComputedNameIsRejected() {
+        String column = TABLE + "::title";
+        Result r = run("update " + column + " --set name=renamed");
+
+        assertEquals(2, r.exit(), r.text());
+        assertNotNull(element(column, DataColumn.class), "model unchanged");
+    }
+
+    /** 0034: a binding given by short name resolves among the mapped entity's features. */
+    @Test
+    void bindingByShortNameResolvesInTheMappedEntity() {
+        ok("create -t TransferObjectType --ns DebateTest -n ArgumentDraft");
+        ok("update DebateTest::ArgumentDraft --set mapping=DebateTest::Argument");
+
+        Result r = run("create -t DataMember --ns DebateTest::ArgumentDraft -n title"
+            + " --set memberType=MAPPED --set binding=title");
+
+        assertEquals(0, r.exit(), r.text());
+        DataMember member = element("DebateTest::ArgumentDraft.title", DataMember.class);
+        assertEquals("Argument", ((EObject) member.getBinding()).eContainer() instanceof hu.blackbelt.judo.meta.esm.namespace.NamedElement n ? n.getName() : null);
     }
 
     /** A column re-bound to an inherited member stores the member's InheritedDataFeatureReference. */
     @Test
     void columnRebindsToAnInheritedMember() {
-        String table = "northwind::services::InternationalOrderInfo::InternationalOrderInfoTable";
-        ok("delete " + table + "::orderDate");
-        DataColumn column = element(table + "::shipperName", DataColumn.class);
-        assertTrue(EsmUtils.getCandidateLabels(column, "dataFeature").contains("orderDate"),
+        String table = "DebateTest::Pro::Entity_Table"; // Pro extends Argument
+        ok("update " + table + " --add feature --feature description");
+        DataColumn column = element(table + "::description", DataColumn.class);
+        assertTrue(EsmUtils.getCandidateLabels(column, "dataFeature").contains("title"),
             "precondition: the API offers the unplaced inherited member");
 
-        Result r = run("update " + table + "::shipperName --set dataFeature=orderDate");
+        Result r = run("update " + table + "::description --set dataFeature=title");
         assertEquals(0, r.exit(), r.text());
 
         assertTrue(column.getDataFeature() instanceof InheritedDataFeatureReference, String.valueOf(column.getDataFeature()));
-        assertEquals("orderDate", column.getDataFeature().getMember().getName());
+        assertEquals("title", column.getDataFeature().getMember().getName());
     }
 
     /** fill --pages form on a TO without pages creates and fills only the form. */
     @Test
     void fillFormOnlyCreatesOnlyTheForm() {
         // separate steps: create with --set mapping runs the derived-mapped-TO path, which adds all pages
-        ok("create -t TransferObjectType --ns northwind::services -n CategoryDraft");
-        ok("update northwind::services::CategoryDraft --set mapping=northwind::entities::Category");
-        ok("create -t DataMember --ns northwind::services::CategoryDraft -n note --set dataType=northwind::types::Boolean --set memberType=TRANSIENT");
+        ok("create -t TransferObjectType --ns DebateTest -n ArgumentDraft");
+        ok("update DebateTest::ArgumentDraft --set mapping=DebateTest::Argument");
+        ok("create -t DataMember --ns DebateTest::ArgumentDraft -n note --set dataType=DebateTest::types::Boolean --set memberType=TRANSIENT");
+        // create makes the Designer pages (0032); a page-less TO occurs in older models
+        TransferObjectType to = element("DebateTest::ArgumentDraft", TransferObjectType.class);
+        for (var page : List.of(to.getView(), to.getForm(), to.getTable())) {
+            ok("delete " + server.getModelSchemaRegistry().get("esm").orElseThrow().getFqn(page).orElseThrow());
+        }
 
-        TransferObjectType to = element("northwind::services::CategoryDraft", TransferObjectType.class);
         assertTrue(to.getView() == null && to.getForm() == null && to.getTable() == null, "precondition: no pages");
 
-        ok("fill northwind::services::CategoryDraft --pages form");
+        ok("fill DebateTest::ArgumentDraft --pages form");
 
         assertNotNull(to.getForm());
         assertTrue(to.getForm().includesFeature(to.getAllAttributes().get(0)), "form is filled");
@@ -202,13 +269,13 @@ class ApiMigrationRegressionTest {
     /** An attribute placed in a table defaults to a column; --as filter makes a filter. */
     @Test
     void tableAttributeDefaultsToColumnAndAsFilterMakesAFilter() {
-        booleanMember("northwind::services::OrderInfo", "flagged");
-        TransferObjectTable table = element(ORDER_TABLE, TransferObjectTable.class);
-        DataMember flagged = element("northwind::services::OrderInfo.flagged", DataMember.class);
+        booleanMember(OWNER, "flagged");
+        TransferObjectTable table = element(TABLE, TransferObjectTable.class);
+        DataMember flagged = element(OWNER + ".flagged", DataMember.class);
         assertEquals(PlacementRole.COLUMN, EsmUtils.getPlacementRoles(table, flagged).get(0), "precondition: API default");
 
-        ok("update " + ORDER_TABLE + " --add feature --feature flagged");
-        ok("update " + ORDER_TABLE + " --add feature --feature flagged --as filter");
+        ok("update " + TABLE + " --add feature --feature flagged");
+        ok("update " + TABLE + " --add feature --feature flagged --as filter");
 
         assertTrue(table.getColumns().stream().anyMatch(c -> c instanceof DataColumn d && d.getDataFeature().getMember() == flagged));
         assertTrue(table.getFilters().stream().anyMatch(f -> f instanceof DataFilter d && d.getDataFeature().getMember() == flagged));
@@ -217,13 +284,13 @@ class ApiMigrationRegressionTest {
     /** An operation the table offers in several roles needs --as; the error lists the roles. */
     @Test
     void operationWithSeveralTableRolesNeedsAs() {
-        ok("create -t Operation --ns northwind::services::OrderInfo -n archive --set operationType=INSTANCE --set customImplementation=true");
-        TransferObjectTable table = element(ORDER_TABLE, TransferObjectTable.class);
-        Operation archive = element("northwind::services::OrderInfo.archive", Operation.class);
+        ok("create -t Operation --ns " + OWNER + " -n archive --set operationType=INSTANCE --set customImplementation=true");
+        TransferObjectTable table = element(TABLE, TransferObjectTable.class);
+        Operation archive = element(OWNER + ".archive", Operation.class);
         List<PlacementRole> roles = EsmUtils.getPlacementRoles(table, archive);
         assertTrue(roles.size() > 1, "precondition: the API offers several roles, got " + roles);
 
-        Result r = run("update " + ORDER_TABLE + " --add feature --feature archive");
+        Result r = run("update " + TABLE + " --add feature --feature archive");
 
         assertEquals(2, r.exit(), r.text());
         assertTrue(r.text().lines().anyMatch(l -> l.startsWith("valid ") && l.contains("rowAction") && l.contains("bulkAction")), r.text());

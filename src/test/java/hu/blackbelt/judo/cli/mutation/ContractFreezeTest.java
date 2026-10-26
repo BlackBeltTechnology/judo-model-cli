@@ -21,15 +21,15 @@ import org.junit.jupiter.api.io.TempDir;
 /**
  * Freezes the user-visible CLI contract that the EsmUtils authoring-API migration must keep
  * (change esm-authoring-api-migration, task 1.4), end to end through the daemon command path on a
- * northwind copy. Only behaviour that is correct today is frozen; known drift from the spec is listed
+ * copy of the Designer-made DebateTest model (judo-tatami-tests). Only behaviour that is correct today is frozen; known drift from the spec is listed
  * in {@code .pi/skills/cli-tester/findings/0028-contract-drift.md}, not asserted here.
  * Position-resolution strings are frozen by {@code PositionErrorMessagesTest}.
  */
 class ContractFreezeTest {
 
-    private static final Path REFERENCE = Path.of("src/test/resources/aird/northwind/model/northwind-esm.model");
-    private static final String COLUMN = "northwind::services::CategoryInfo::CategoryInfoForm::Content::products::unitPrice";
-    private static final String FIELD = "northwind::services::CategoryInfo::CategoryInfoForm::Content::categoryName";
+    private static final Path REFERENCE = Path.of("src/test/resources/models/DebateTest/model/DebateTest.model");
+    private static final String COLUMN = "DebateTest::DebateTO::TransferObject_View::group::pros::title";
+    private static final String FIELD = "DebateTest::DebateTO::TransferObject_View::group::title";
 
     @TempDir
     Path dir;
@@ -44,7 +44,7 @@ class ContractFreezeTest {
 
     @BeforeEach
     void open() throws Exception {
-        model = dir.resolve("northwind.model");
+        model = dir.resolve("DebateTest.model");
         Files.copy(REFERENCE, model);
         server = JudoModelServer.openInProcess(model);
     }
@@ -91,8 +91,8 @@ class ContractFreezeTest {
 
     @Test
     void incompatibleReferenceIsRejectedWithFieldValueAndValidLine() {
-        Result r = run("update " + COLUMN + " --set dataFeature=northwind::services::CategoryInfo");
-        assertRejectedWithValid(r, "error dataFeature: 'northwind::services::CategoryInfo' ");
+        Result r = run("update " + COLUMN + " --set dataFeature=DebateTest::DebateTO");
+        assertRejectedWithValid(r, "error dataFeature: 'DebateTest::DebateTO' ");
     }
 
     @Test
@@ -133,9 +133,9 @@ class ContractFreezeTest {
 
     @Test
     void schemaUsesTheCliFieldNames() {
-        assertFieldNames(run("update northwind::services::CategoryInfo --schema"), "mapping", "superTypes");
-        assertFieldNames(run("update northwind::entities::InternationalOrder.ship --schema"), "input", "output", "faults");
-        assertFieldNames(run("update northwind::InternalUser --schema"), "principal");
+        assertFieldNames(run("update DebateTest::DebateTO --schema"), "mapping", "superTypes");
+        assertFieldNames(run("update DebateTest::Debate.createArgument --schema"), "input", "output", "faults");
+        assertFieldNames(run("update DebateTest::Actor --schema"), "principal");
     }
 
     private static void assertFieldNames(Result r, String... names) {

@@ -1,5 +1,5 @@
 # judo-meta-esm 1.2.0-SNAPSHOT used during change esm-authoring-api-migration (D10).
-# Built locally from judo-meta-esm branch feature/JNG-6380_cli_guidance, installed 2026-10-26 12:20;
-# last code commit a0c7a815 (P3), branch HEAD at recording c83e6ada (docs only since).
+# Built locally from judo-meta-esm branch feature/JNG-6380_cli_guidance, installed 2026-10-26 16:47;
+# commit 58f4b250 (esmutils-designer-parity: pages on create/rename, getCreators, getter-computed fields not editable).
 # Paths are relative to the local Maven repository ($M2_REPO, default ~/.m2/repository).
-a5d1dee005e88a70bb34dcefa86dfd94438e17fd3ec3ee7ecf22a6976469faaf  hu/blackbelt/judo/meta/hu.blackbelt.judo.meta.esm.model/1.2.0-SNAPSHOT/hu.blackbelt.judo.meta.esm.model-1.2.0-SNAPSHOT.jar
+05d819aa7bee34a6c012d368f13c387c94a0ebb2ae0f31b4927bdfa3aa62749c  hu/blackbelt/judo/meta/hu.blackbelt.judo.meta.esm.model/1.2.0-SNAPSHOT/hu.blackbelt.judo.meta.esm.model-1.2.0-SNAPSHOT.jar
