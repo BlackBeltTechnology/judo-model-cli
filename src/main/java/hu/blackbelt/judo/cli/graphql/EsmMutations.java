@@ -854,7 +854,7 @@ public class EsmMutations {
             }
             // Computed-name attributes stay in UpdateInput so setFeature can answer with
             // error + fix (field report 0008) instead of a bare GraphQL schema error.
-            if (!forUpdate && DerivedAttributes.findGetterOverride(eClass, attr).isPresent() && !isFallbackName(eClass, attr)) {
+            if (!forUpdate && DerivedAttributes.findGetterOverride(eClass, attr).isPresent() && !DerivedAttributes.isNameFallback(eClass, attr)) {
                 LOG.debug(
                     "Skipping derived-name attribute {}.{} from {} {}",
                     eClass.getName(),
@@ -1771,17 +1771,18 @@ public class EsmMutations {
     }
 
 
-    /** Required, non-derived attributes with no value after create; null when complete. */
+    /**
+     * Required attributes with no value after create; null when complete. Which features are required and
+     * unset is {@code EsmUtils.getMissingRequiredFeatures}; the create-time check covers attributes only
+     * (references and lists are completed by later commands, as in the Designer) and keeps the spec's
+     * derived-getter carve-out ("Create mutation succeeds for derived-name elements").
+     */
     private String missingRequired(EObject element) {
-        List<String> missing = new ArrayList<>();
-        for (EAttribute attr : element.eClass().getEAllAttributes()) {
-            if (attr.getLowerBound() >= 1 && !attr.isDerived() && !attr.isTransient()
-                && attr.getDefaultValue() == null
-                && DerivedAttributes.findGetterOverride(element.eClass(), attr).isEmpty()
-                && element.eGet(attr) == null) {
-                missing.add(attr.getName());
-            }
-        }
+        EClass eClass = element.eClass();
+        List<String> missing = hu.blackbelt.judo.meta.esm.runtime.EsmUtils.getMissingRequiredFeatures(element).stream()
+            .filter(name -> eClass.getEStructuralFeature(name) instanceof EAttribute attr
+                && DerivedAttributes.findGetterOverride(eClass, attr).isEmpty())
+            .map(hu.blackbelt.judo.cli.mutation.EsmFieldNames::toCli).toList();
         return missing.isEmpty() ? null
             : "error required field(s) missing on " + element.eClass().getName() + ": "
                 + String.join(", ", missing) + "\nfix --set " + missing.get(0) + "=<value>";
@@ -1874,7 +1875,7 @@ public class EsmMutations {
             // Fallback-name widgets (DataField, ReferenceField, OperationForm) store a name and only
             // fall back to the bound feature when it is blank: --set name= is allowed. Computed-name
             // widgets (DataColumn, RelationColumn, DataFilter) never read the stored name (0008).
-            if (DerivedAttributes.findGetterOverride(eClass, attr).isPresent() && !isFallbackName(eClass, attr)) {
+            if (DerivedAttributes.findGetterOverride(eClass, attr).isPresent() && !DerivedAttributes.isNameFallback(eClass, attr)) {
                 throw new MutationInputException("error " + name + ": computed on " + eClass.getName()
                     + " from its bound feature; rename the bound member instead"
                     + "\nfix update <boundMember> --set name=<newName>");
@@ -1945,13 +1946,6 @@ public class EsmMutations {
         }
         throw new MutationInputException("error operation: '" + value + "' is not an operation of the form's root type"
             + "\nvalid " + (valid.isEmpty() ? "(none)" : String.join(" \u00b7 ", valid.stream().distinct().toList())));
-    }
-
-    private static boolean isFallbackName(EClass eClass, EAttribute attr) {
-        return "name".equals(attr.getName())
-            && (hu.blackbelt.judo.meta.esm.ui.UiPackage.Literals.DATA_FIELD.isSuperTypeOf(eClass)
-                || hu.blackbelt.judo.meta.esm.ui.UiPackage.Literals.REFERENCE_FIELD.isSuperTypeOf(eClass)
-                || hu.blackbelt.judo.meta.esm.ui.UiPackage.Literals.OPERATION_FORM.isSuperTypeOf(eClass));
     }
 
     private void unsetFeature(EObject element, String name) {

@@ -1,0 +1,52 @@
+Gate for every task in groups 2–7 (D1): `mvn -o test` has no failure other than the parity and
+regression tests a remaining task names as its own; `check-esm-snapshot.sh` passes; `AGENTS.md` rows of touched files
+updated. Findings a task fixes are marked closed by that task.
+
+## 1. Baseline and safety net
+
+- [x] 1.1 Point `pom.xml` at `judo-meta-esm 1.2.0-SNAPSHOT` (jar installed 2026-10-26 12:20). Verify `mvn -o test` is green (186) and northwind reconstruction is unchanged (593 differences, 54 failed steps, JUnit = jar 1400).
+- [x] 1.2 Record the installed ESM jar SHA-256 and its judo-meta-esm build commit in `esm-snapshot.sha256` and add `scripts/check-esm-snapshot.sh` (D10). Verify it fails after touching the jar copy in a temp `~/.m2` and passes on the real one.
+- [x] 1.3 Add `EsmApiParityTest` (D8) asserting from the start with `parity-known.txt` holding today's mismatches: valid labels, conditional text (`""` = no marker), read-only flag, label round trip, for every element and picker field of northwind (including `hiddenBy`, `enabledBy`, `requiredBy`, `confirmationCondition`, `minValueBy`, `maxValueBy`, virtual features). Verify that removing one `parity-known.txt` line fails the test and names it. Later: the list was removed, so the test now requires zero mismatches.
+- [x] 1.4 Freeze normative strings and paths: tests that assert verbatim the four position-resolution messages, the two "Reference inputs fail loudly" diagnostics, the `error`/`fix`/`why` shape on stderr and in `--json`, the CLI field names in `--schema` (`mapping.target`, `input`, `output`, `faults`, `superTypes`), the `did <f>: unset` / `did <f>: ""` echoes, the output of re-setting an unchanged value, and the `--json` result shape; and a flat-vs-GraphQL test (same edit via `update --set` and via `graphql` mutation gives the same result). Verify they pass today. Done: `ContractFreezeTest` (7 tests; position strings stay in `PositionErrorMessagesTest`). Not frozen because the CLI already drifts from the spec there (finding 0028): `did` echoes, `--json` error object, old→new in `changed`.
+- [x] 1.5 Write failing regression tests: 0017 (unit fixture: embedded `TabularReferenceField` row action, `--set hiddenBy=<row-TO boolean>` accepted), 0018 (`create -t DataField --ns <group>` → exit 2 with a placement `fix`, no exception), re-binding a `DataColumn` to an inherited member (wrapper candidate), `fill --pages form` on a TO without pages (only the form exists afterwards, as today), table placement: attribute default `COLUMN`, `--as filter`, operation with several roles and no `--as` → error with `valid` roles. Verify each fails for the expected reason; a test that already passes on the old code is kept as a characterization test and listed as such in the commit message. Done: `ApiMigrationRegressionTest`; 4 fail for the expected reason and fail as plain assertions until their task lands (0018 → 4.3, multi-role → 5.1, 0017 and inherited re-bind → 6.1; the `pending` ratchet was removed). The 0019 test was added with 6.1 and passes; `fill --pages form` and the table attribute default already pass (characterization).
+
+## 2. Field metadata (read side)
+
+- [x] 2.1 Replace `SchemaDescriber.isFallbackName` and `EsmMutations.isFallbackName` with `hasDerivedName` / `isNameFallback`. Verify gate.
+- [x] 2.2 Replace `SchemaDescriber.CONDITIONAL` with `getApplicabilityCondition`, read-only marking with `isFeatureEditable`, `missingRequired` with `getMissingRequiredFeatures`. (Listing virtual features moved to 6.1, where they become writable; listing them earlier would advertise fields `--set` rejects.) Verify gate and that `parity-known.txt` has no `conditional`/`readonly` entries left. Done: 104 `conditional`/`readonly` entries removed. Remaining `readonly DataColumn.name` and `readonly TwoWayRelationMember.memberType` (CLI: computed by a getter override, read-only; API: editable) need judo-meta-esm's answer (→ 8.4). Later: no tolerated list, so they fail until fixed. `missingRequired` keeps its attribute-only scope (spec "Create mutation succeeds for derived-name elements"): the full API list rejected empty enums at create.
+
+## 3. Allowed values (read side)
+
+- [ ] 3.1 Switch `--schema` valid lists and error `valid` lines to `getCandidates` / `getCandidateLabels` (D3), including `create -t T --ns P --schema` through an undone `create` step. `ValidSets` stays for the write path until 6.1. Verify gate, no `valid`/`valid-extra` mismatch left in `EsmApiParityTest`, and model, dirty state and undo/redo stacks unchanged after `create ... --schema` (aborted step, D3).
+- [ ] 3.2 Update every cli-tester mode B spec and `judo-cli` skill example that quotes a valid list or a scope rule (`grep -rn 'valid ' .pi/skills`), each change citing the API value. Verify the grep finds no list the API no longer returns.
+
+## 4. Creation
+
+- [ ] 4.1 Route creatable types through `getCreatableTypes` + `EsmUtils.create` (D5); delete `AUTO_TYPES`, `autoTypeFix`, `createWithEsmUtils`, `createWithFactory`, `setDefaultsForTransferObjectType`, `setSelfBindingIfNeeded`. Keep positional create atomic (position resolved first, move in the same step). Verify gate (including 1.4) and the cascade scenarios of "Create and update delegate to EsmUtils".
+- [ ] 4.2 Implement the D5 `DEDICATED` dispatch table (creators confirmed in the snapshot sources); `createWithTarget` shrinks to argument gathering. Verify gate, `create -t MeasuredType` works (finding 0020 closed), and each dedicated type has a test.
+- [ ] 4.3 Map `PLACEMENT` / `CONNECTOR` / `PAGE_FILL` / `INHERITANCE` / `NOT_AUTHORED` routes to `error` + `fix` (D5) and show the route in `create -t T --schema`. Verify the 0018 test passes and its `fix` lists every role legal for the container kind.
+- [x] 4.4 Decide 0021/0025/0026. Decided: ignored. The northwind reference is too old: it predates the 2020 creator defaults, and `filter=""` came from hand edits. Modern Designer models do not show them. No `volatile.txt`, nothing goes to judo-meta-esm.
+
+## 5. Placement and fill
+
+- [ ] 5.1 Replace `placeable`/`placeableFeature`, `featureSource`/`placeFeature` and `SchemaOption.placeableFeatures` with `getFeatureSource` / `getPlaceableFeatures` / `getPlacementRoles` / `placeFeature` (D6). Verify gate, the placement tests from 1.5 (multi-role) pass, `create -t TabularReferenceField -s relationFeature=` works (0029), and 0022/0023 are closed.
+- [ ] 5.2 Replace the `fill --pages` subset branch with per-page creation + `addFeaturesToRepresentations(to, pages)` (D7). Verify gate and the fill test from 1.5.
+
+## 6. Writes
+
+- [ ] 6.1 Route every write — flat `--set/--unset/--add/--remove/--clear` and GraphQL `create`/`update` input (`EsmMutations.setAttributes`, `setFeature`, `listOp`, `resolveTarget`/`resolveScoped`, `missingRequired`) — through D2 + D4 (validate phase, then `setValue`/`addValue`/`removeValue`); list virtual features (`getVirtualFeatures`) in `--schema`; delete the connector table, `setOperationFormOperation`, `virtualRef`, `connectorTargetType`, the hand-coded side effects and `ValidSets.java`. Verify gate (including 1.4), `EsmApiParityTest` passes with zero mismatches, the 0017 and inherited re-bind tests pass, 0019 closed (decimal `rateDividend`, `0` on strings), `-s`/`--vars` keep newlines and backslashes verbatim (0027), a MAPPED member takes `required` from its binding (0030), an operation input Parameter gets `rangeExpression=""` (0031), and `--set cardinality=0..*` / `--set composition=true` work.
+- [ ] 6.2 Report validation failures and write rejections per D4 (`error` + `fix` + `valid` per field); test that every `EditResult.changes` entry appears in the diff-based result. Verify the scenarios of "Every EsmUtils edit is visible in the mutation result": follow-on `required` on DERIVED, two rejected fields, table-action operation change rejected, inherited-reference write rejected, `cardinality 0..*` clearing `reverseCascadeDelete` on an entity relation, `--unset iconName` stored as `""`.
+- [x] 6.3 Delete `parity-known.txt`. Done early: the list and the `pending` ratchet were removed, and the parity test requires zero mismatches.
+
+## 7. Reconstruction runs (`model-reconstruction` skill, replaces the Maven reconstruction test)
+
+- [x] 7.0 Remove `ReconstructionTest`, the `reconstruction` test package and `src/test/resources/reconstruction/`. Move the canonical compare into `.pi/skills/model-reconstruction/` (`recon.sh seed|describe|compare`, compiled against the standalone jar, outside Maven), and point the three migration tests at `aird/northwind/model/northwind-esm.model`. Baseline: DebateTest (judo-tatami-tests) rebuilt by an `@coding` agent reaches 1662/1662 with workarounds for 0027, 0029, 0030 and 0031.
+- [ ] 7.1 After group 6, re-run the skill on DebateTest. Verify the score is 1662/1662 and the report needs no workaround for 0027/0029/0030/0031.
+- [ ] 7.2 Run the skill on a larger modern model with actors and row actions (e.g. ActionGroupTest). Verify every `cli-defect` in the report is a finding, and that each one is either closed by a migration task or listed in 8.4.
+
+## 8. Docs and closeout
+
+- [ ] 8.1 Update `.pi/skills/judo-cli/SKILL.md` and findings files (closed findings marked with the closing task). Verify `kb_search "ValidSets"` returns no live row.
+- [ ] 8.2 (Non-gating.) Re-run the usability benchmark (cli-tester mode C) with goals from `recon.sh describe` on a modern model and roles the user chooses (at least three providers if available). This is a new baseline: the 2026-10-26 northwind numbers are not comparable. Verify the report lists every chosen role and no defect call of the 0019/0020 kind remains.
+- [ ] 8.3 Pin a CI-published timestamped `judo-meta-esm-version`, run the full suite without `-o` and the 7.1 reconstruction run, and add a release-profile check that fails on a `-SNAPSHOT` ESM version. Verify green. (Release gate.)
+- [ ] 8.4 Write the handoff back to judo-meta-esm: API gaps found during migration (with reconstruction evidence; at least relocation of non-namespace elements, the derived-mapped-TO route G1.10, `isFeatureEditable` for getter-override fields `DataColumn.name` / `TwoWayRelationMember.memberType`, `getMissingRequiredFeatures` counting lists such as `EnumerationType.members` as missing), the creator gap for query members (0024: `getCreationRoute` never names `createQuery`), a creator field on DEDICATED routes (`addClaim`, `addMenuItemOperation` are named only in free text), and their §6 checklist confirmed.

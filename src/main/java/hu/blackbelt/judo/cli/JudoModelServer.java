@@ -346,6 +346,39 @@ public class JudoModelServer implements Callable<Integer> {
         return 0;
     }
 
+    /**
+     * In-process session without a socket (in-process tests): the same model load,
+     * daemon components and {@link #executeCommand} path as a started daemon.
+     */
+    public static JudoModelServer openInProcess(Path modelPath) {
+        JudoModelServer server = new JudoModelServer();
+        server.modelPath = modelPath;
+        instance = server;
+        server.loadModels();
+        server.startDaemonComponents();
+        server.modelsReady.countDown();
+        return server;
+    }
+
+    /** Runs one command line exactly as the daemon runs an {@code EXEC} request. */
+    public int executeInProcess(String line, OutputStream out) {
+        return executeCommand(parseArgs(line), out);
+    }
+
+    /** Runs a command line plus one trailing argument (e.g. a multi-line GraphQL document). */
+    public int executeInProcess(String line, String trailingArg, OutputStream out) {
+        String[] head = parseArgs(line);
+        String[] args = java.util.Arrays.copyOf(head, head.length + 1);
+        args[head.length] = trailingArg;
+        return executeCommand(args, out);
+    }
+
+    /** Stops the in-process session (watchers, persistence) like a daemon shutdown. */
+    public void closeInProcess() {
+        cleanup();
+        if (instance == this) instance = null;
+    }
+
     /** Thrown when the .dirty overlay was made on a different model file (field report 0001). */
     public static final class StaleOverlayException extends RuntimeException {
         final Path modelPath;

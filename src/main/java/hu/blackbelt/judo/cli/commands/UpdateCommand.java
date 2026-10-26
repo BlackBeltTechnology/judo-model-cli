@@ -181,7 +181,7 @@ public class UpdateCommand implements Callable<Integer> {
             + toCamelCase(type) + ": $in }) { success fqn type message index } }";
         Map<String, Object> variables = new LinkedHashMap<>();
         variables.put("fqn", fqn);
-        variables.put("in", slot);
+        variables.put("in", FlatMutation.typed(SchemaOption.esmClass(type), slot));
         return FlatMutation.run(out, err, document, variables, "update", dryRun, json, brief);
     }
 

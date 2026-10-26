@@ -140,7 +140,7 @@ public class CreateCommand implements Callable<Integer> {
             else if (position.after != null) slot.put("after", position.after);
         }
         try {
-            slot.putAll(FlatMutation.pairs(attributes));
+            slot.putAll(FlatMutation.typed(SchemaOption.esmClass(type), FlatMutation.pairs(attributes)));
         } catch (IllegalArgumentException e) {
             for (String line : e.getMessage().split("\n")) err.println(line);
             return FlatMutation.EXIT_REJECTED;

@@ -2,5 +2,6 @@
 
 | File | Purpose |
 |------|---------|
+| `EsmMutations.java` | GraphQL create/update/delete on ESM. Derived-name carve-out (`DerivedAttributes.findGetterOverride`): `buildTypeSpecificInput` hides `name` from `<Kind>CreateInput`, `setAttributes` skips it, post-create `missingRequired` (`EsmUtils.getMissingRequiredFeatures` ∩ attributes, getter-override carve-out kept by spec) never reports it missing (fallback names exempt via `DerivedAttributes.isNameFallback` → `EsmUtils.isNameFallback`). Test: `EsmMutationsValidationTest`. See change: fix-validate-required-skips-derived-name, esm-authoring-api-migration (2.1, 2.2). |
 | `ModelTransformationTracer.java` | `trace { forward backward }` from composite xmi:ids (no trace files). Loads every model it touches (`ModelSchemaRegistry.ensureLoaded`); FQN or unique short name; errors via `DataFetcherResult` → exit 2 (`traced`). `forward(..., includeInternal)` skips EAnnotation/map entries/Cardinality by default. `backward` stops at `targetModel`; `ChainResult` = `source*` (queried) + `target*` (origin) + hops target→source. Ctor takes `unavailableReason` (server `derivedModelProblem`). |
 | `TraceRules.java` | Pure trace arg rules: `model` (case-insensitive, valid list), `pipeline`, `checkForward`/`checkBackward` (direction + fix hint), `hopModels`, `internal`, `simpleName`. `TraceException` = user error. |

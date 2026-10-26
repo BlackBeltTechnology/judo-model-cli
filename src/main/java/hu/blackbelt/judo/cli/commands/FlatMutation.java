@@ -163,6 +163,48 @@ final class FlatMutation {
         return raw;
     }
 
+    /**
+     * Re-types the scalar values of {@code slot} by the attribute types of {@code eClass} (finding 0019):
+     * {@link #parseValue} guesses from the text alone, so {@code 0.001} stayed a string for a number field
+     * and {@code 0} became a number for a string field. The mapping matches the GraphQL input types
+     * ({@code EsmMutations.mapEAttributeToInputType}): string, boolean, integer, floating point; anything
+     * else (enums, other data types) is text. Keys that are not attributes (references, connector fields,
+     * routing, field ops) are left as they are.
+     */
+    static Map<String, Object> typed(org.eclipse.emf.ecore.EClass eClass, Map<String, Object> slot) {
+        if (eClass == null) return slot;
+        Map<String, Object> out = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> e : slot.entrySet()) {
+            Object value = e.getValue();
+            if (eClass.getEStructuralFeature(e.getKey()) instanceof org.eclipse.emf.ecore.EAttribute attr
+                    && !attr.isMany() && (value instanceof String || value instanceof Number || value instanceof Boolean)) {
+                value = typedScalar(attr.getEAttributeType().getInstanceClass(), String.valueOf(value));
+            }
+            out.put(e.getKey(), value);
+        }
+        return out;
+    }
+
+    private static Object typedScalar(Class<?> type, String raw) {
+        try {
+            if (type == boolean.class || type == Boolean.class) {
+                return "true".equalsIgnoreCase(raw) || "false".equalsIgnoreCase(raw) ? Boolean.parseBoolean(raw) : raw;
+            }
+            if (type == int.class || type == Integer.class || type == short.class || type == Short.class) {
+                return Integer.parseInt(raw);
+            }
+            if (type == long.class || type == Long.class) {
+                return Long.parseLong(raw);
+            }
+            if (type == double.class || type == Double.class || type == float.class || type == Float.class) {
+                return Double.parseDouble(raw);
+            }
+        } catch (NumberFormatException notANumber) {
+            return raw; // the GraphQL type check reports it with the field name
+        }
+        return raw;
+    }
+
     /** Splits {@code key=value} strings, keeping commas inside the value. */
     static Map<String, Object> pairs(List<String> raw) {
         Map<String, Object> map = new LinkedHashMap<>();

@@ -2,6 +2,7 @@ package hu.blackbelt.judo.cli.mutation;
 
 import hu.blackbelt.judo.cli.util.DerivedAttributes;
 import hu.blackbelt.judo.meta.esm.accesspoint.ActorType;
+import hu.blackbelt.judo.meta.esm.runtime.EsmUtils;
 import hu.blackbelt.judo.meta.esm.structure.EntityType;
 import hu.blackbelt.judo.meta.esm.structure.TransferObjectType;
 import java.util.ArrayList;
@@ -35,18 +36,11 @@ public final class SchemaDescriber {
             List<String> valid, String conditional) {
     }
 
-    /** State-conditional fields (Designer property panel preconditions). */
-    private static final Map<String, String> CONDITIONAL = Map.ofEntries(
-        Map.entry("DataMember.getterExpression", "memberType=DERIVED"),
-        Map.entry("OneWayRelationMember.getterExpression", "memberType=DERIVED"),
-        Map.entry("TwoWayRelationMember.getterExpression", "memberType=DERIVED"),
-        Map.entry("OneWayRelationMember.rangeExpression", "rangeType=DERIVED"),
-        Map.entry("TwoWayRelationMember.rangeExpression", "rangeType=DERIVED"),
-        Map.entry("Access.getterExpression", "accessType=DERIVED"),
-        Map.entry("Access.lower", "accessType=DERIVED"),
-        Map.entry("Access.upper", "accessType=DERIVED"),
-        Map.entry("Operation.rangeExpression", "rangeType=DERIVED"),
-        Map.entry("Operation.operationBody", "customImplementation=false"));
+    /** State-conditional marker: {@code EsmUtils.getApplicabilityCondition}, none when it always applies. */
+    private static String conditional(EClass eClass, String cliName) {
+        String text = EsmUtils.getApplicabilityCondition(eClass, EsmFieldNames.toApi(cliName));
+        return text == null || text.isEmpty() ? null : text;
+    }
 
     /** Connector fields: single-sided values wired through EsmUtils (not plain features). */
     private static List<Field> connectorFields(EClass eClass) {
@@ -82,7 +76,8 @@ public final class SchemaDescriber {
         List<Field> fields = new ArrayList<>();
         boolean context = parent != null || element != null;
         for (Field c : connectorFields(eClass)) {
-            fields.add(withContext(c, eClass, parent, element, fqn, context));
+            Field conditional = new Field(c.name(), c.type(), c.required(), c.note(), null, null, conditional(eClass, c.name()));
+            fields.add(withContext(conditional, eClass, parent, element, fqn, context));
         }
         for (EStructuralFeature f : eClass.getEAllStructuralFeatures()) {
             if (f.isDerived() || f.isTransient() || !f.isChangeable()) continue;
@@ -92,13 +87,13 @@ public final class SchemaDescriber {
             String note = null;
             boolean computed = false;
             if (f instanceof EAttribute a && DerivedAttributes.findGetterOverride(eClass, a).isPresent()) {
-                computed = !isFallbackName(eClass, a);
+                computed = !DerivedAttributes.isNameFallback(eClass, a);
                 note = computed ? "computed from the bound feature, read-only" : "defaults to the bound feature";
             }
             // computed and fallback names are never required input
             boolean required = f.getLowerBound() > 0 && defaultOf(f) == null && note == null;
             Field field = new Field(f.getName(), typeOf(f), required, note,
-                null, null, CONDITIONAL.get(eClass.getName() + "." + f.getName()));
+                null, null, conditional(eClass, f.getName()));
             fields.add(withContext(field, eClass, parent, element, fqn, context));
         }
         return fields;
@@ -129,7 +124,12 @@ public final class SchemaDescriber {
             if (set.isPresent() && (context || isEnum)) valid = set.get().display();
         }
         Object value = element == null ? null : currentValue(element, f.name(), fqn);
-        return new Field(f.name(), f.type(), f.required(), f.note(), value, valid, f.conditional());
+        String note = f.note();
+        if (element != null && !EsmUtils.isFeatureEditable(element, EsmFieldNames.toApi(f.name()))
+                && (note == null || !note.contains("read-only"))) {
+            note = note == null ? "read-only" : note + ", read-only";
+        }
+        return new Field(f.name(), f.type(), f.required(), note, value, valid, f.conditional());
     }
 
     private static Object currentValue(EObject element, String name, Function<EObject, String> fqn) {
@@ -168,12 +168,6 @@ public final class SchemaDescriber {
     /** The containment-backed feature behind a connector field (e.g. Operation.input Parameter). */
     private static boolean isConnectorBacking(EClass eClass, EReference r) {
         return connectorFields(eClass).stream().anyMatch(c -> c.name().equals(r.getName()));
-    }
-
-    private static boolean isFallbackName(EClass eClass, EAttribute a) {
-        var ui = hu.blackbelt.judo.meta.esm.ui.UiPackage.eINSTANCE;
-        return "name".equals(a.getName()) && (ui.getDataField().isSuperTypeOf(eClass)
-            || ui.getReferenceField().isSuperTypeOf(eClass) || ui.getOperationForm().isSuperTypeOf(eClass));
     }
 
     private static Object defaultOf(EStructuralFeature f) {
