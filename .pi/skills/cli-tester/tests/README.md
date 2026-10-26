@@ -56,6 +56,11 @@ Use `--help` on CLI commands to discover exact syntax.
 | 1100-1199 | Help & Discoverability | CLI documentation, --help for all commands |
 | 1200-1299 | Cross-Model Resolution | FQN resolution in ESM/PSM/ASM/RDBMS/UI, XMI ID traceability |
 
+## Reconstruction
+
+Not a spec category. Rebuild any Designer-made ESM `.model` with an agent through the
+`model-reconstruction` skill.
+
 ## Running Tests
 
 ### Environment Setup
