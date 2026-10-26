@@ -1,5 +1,7 @@
 # 0027 — `--set` / `--vars` cannot carry newlines in values
 
+**Status: closed (2026-10-27).** The client/daemon protocol flattened newlines and consumed escapes; `encodeArgs` / `parseArgs` now keep every argument verbatim (`ArgsProtocolTest`).
+
 Source: reconstruction-test (northwind), northwind: 2 values.
 
 ## What happens

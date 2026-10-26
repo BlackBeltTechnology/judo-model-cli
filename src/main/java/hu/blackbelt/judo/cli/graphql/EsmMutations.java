@@ -1157,7 +1157,43 @@ public class EsmMutations {
             Optional<EObject> viaEsmUtils = Optional.empty();
             boolean noContainment = containmentName == null || containmentName.isEmpty();
             Optional<String> targetField = EsmMutator.targetField(eClass);
-            if (noContainment && targetField.isPresent() && typeInput.get(targetField.get()) != null) {
+            Optional<String[]> placement = EsmMutator.placementBinding(eClass);
+            Optional<EClass> bindingType = EsmMutator.bindingType(eClass);
+            if (noContainment && bindingType.isPresent() && typeInput.get("binding") != null
+                    && container instanceof hu.blackbelt.judo.meta.esm.structure.TransferObjectType to) {
+                // Mapped member: the Designer's binding creator copies required/type from the feature (0030)
+                String value = String.valueOf(typeInput.get("binding"));
+                EObject binding = resolveElement(value, bindingType.get()).filter(bindingType.get()::isInstance)
+                    .orElseThrow(() -> new MutationInputException("error binding: '" + value
+                        + "' does not resolve to a " + bindingType.get().getName()));
+                viaEsmUtils = Optional.of(mutator.createWithBinding(to, binding));
+                typeInput = new HashMap<>(typeInput);
+                typeInput.remove("binding");
+            } else if (noContainment && placement.isPresent() && typeInput.get(placement.get()[0]) != null) {
+                // Feature-bound widget: placed with the Designer's creator, never created unbound (0029)
+                var source = EsmMutator.featureSource(container);
+                if (source == null) {
+                    throw new MutationInputException("error " + esmSchema.getFqn(container).orElse("container")
+                        + " is not a UI container of a transfer object");
+                }
+                EObject feature = placeableFeature(source, String.valueOf(typeInput.get(placement.get()[0])));
+                EObject placed;
+                try {
+                    placed = mutator.placeFeature(container, feature, placement.get()[1]);
+                } catch (IllegalArgumentException e) {
+                    throw new MutationInputException("error " + e.getMessage());
+                }
+                if (placed.eClass() != eClass) {
+                    org.eclipse.emf.ecore.util.EcoreUtil.delete(placed, true);
+                    throw new MutationInputException("error " + placement.get()[0] + ": '" + typeInput.get(placement.get()[0])
+                        + "' places as a " + placed.eClass().getName() + ", not a " + eClass.getName()
+                        + "\nfix create -t " + placed.eClass().getName() + " --ns " + esmSchema.getFqn(container).orElse("<container>")
+                        + " --set " + placement.get()[0] + "=" + typeInput.get(placement.get()[0]));
+                }
+                viaEsmUtils = Optional.of(placed);
+                typeInput = new HashMap<>(typeInput);
+                typeInput.remove(placement.get()[0]);
+            } else if (noContainment && targetField.isPresent() && typeInput.get(targetField.get()) != null) {
                 // Creators that take their target up front (relation, access, mapped TO, function)
                 var structure = hu.blackbelt.judo.meta.esm.structure.StructurePackage.eINSTANCE;
                 EClass targetType = switch (targetField.get()) {

@@ -550,40 +550,47 @@ public class JudoModelServer implements Callable<Integer> {
     }
 
     /**
-     * Parses command line arguments from a string, respecting quoted strings.
+     * Parses command line arguments from a string, respecting quoted strings. A backslash escapes the
+     * next character; {@code \n} / {@code \r} decode to newline / CR; {@code ""} is an empty argument.
+     * Inverse of {@code JudoModelClient.encodeArgs}.
      */
-    private String[] parseArgs(String line) {
+    static String[] parseArgs(String line) {
         java.util.List<String> args = new java.util.ArrayList<>();
         StringBuilder current = new StringBuilder();
         boolean inQuotes = false;
         char quoteChar = 0;
         boolean escaped = false;
+        boolean token = false;
 
         for (int i = 0; i < line.length(); i++) {
             char c = line.charAt(i);
 
             if (escaped) {
-                current.append(c);
+                current.append(c == 'n' ? '\n' : c == 'r' ? '\r' : c);
                 escaped = false;
             } else if (c == '\\') {
                 escaped = true;
+                token = true;
             } else if (!inQuotes && (c == '"' || c == '\'')) {
                 inQuotes = true;
                 quoteChar = c;
+                token = true;
             } else if (inQuotes && c == quoteChar) {
                 inQuotes = false;
                 quoteChar = 0;
             } else if (!inQuotes && Character.isWhitespace(c)) {
-                if (current.length() > 0) {
+                if (token) {
                     args.add(current.toString());
                     current = new StringBuilder();
+                    token = false;
                 }
             } else {
                 current.append(c);
+                token = true;
             }
         }
 
-        if (current.length() > 0) {
+        if (token) {
             args.add(current.toString());
         }
 

@@ -491,6 +491,29 @@ public class JudoModelClient implements Callable<Integer> {
     }
 
     /**
+     * {@code EXEC} argument encoding: each argument as {@code " <arg>"} with {@code \\}, {@code "},
+     * newline ({@code \n}) and CR ({@code \r}) escaped, so values reach the daemon verbatim
+     * (the protocol is one line per request). Decoded by {@code JudoModelServer.parseArgs}.
+     */
+    static String encodeArgs(List<String> args) {
+        StringBuilder command = new StringBuilder();
+        for (String arg : args) {
+            command.append(" \"");
+            for (char c : arg.toCharArray()) {
+                switch (c) {
+                    case '\\' -> command.append("\\\\");
+                    case '"' -> command.append("\\\"");
+                    case '\n' -> command.append("\\n");
+                    case '\r' -> command.append("\\r");
+                    default -> command.append(c);
+                }
+            }
+            command.append('"');
+        }
+        return command.toString();
+    }
+
+    /**
      * Forwards arguments to the server and streams output back.
      * All output goes to stdout. Use --quiet to suppress logs for piping.
      *
@@ -514,27 +537,7 @@ public class JudoModelClient implements Callable<Integer> {
                 )
             )
         ) {
-            // Send command: EXEC <args>, quoting args with spaces
-            StringBuilder command = new StringBuilder("EXEC");
-            for (String arg : args) {
-                command.append(" ");
-                // Normalize newlines - collapse to single space for protocol safety
-                // (GraphQL and other commands don't require newlines)
-                String normalizedArg = arg
-                    .replace("\r\n", " ")
-                    .replace("\n", " ")
-                    .replace("\r", " ");
-                if (
-                    normalizedArg.contains(" ") || normalizedArg.contains("'")
-                ) {
-                    command
-                        .append("\"")
-                        .append(normalizedArg.replace("\"", "\\\""))
-                        .append("\"");
-                } else {
-                    command.append(normalizedArg);
-                }
-            }
+            String command = "EXEC" + encodeArgs(args);
             out.println(command);
 
             // Stream output back to terminal

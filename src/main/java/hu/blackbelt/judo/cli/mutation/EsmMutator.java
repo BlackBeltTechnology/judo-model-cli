@@ -143,6 +143,47 @@ public final class EsmMutator {
         };
     }
 
+    /**
+     * Type a {@code binding} must have for members the Designer creates with a binding creator
+     * (finding 0030): DataMember → DataFeature, OneWayRelationMember → RelationFeature,
+     * Operation → Operation.
+     */
+    public static Optional<EClass> bindingType(EClass eClass) {
+        var structure = hu.blackbelt.judo.meta.esm.structure.StructurePackage.eINSTANCE;
+        return switch (eClass.getName()) {
+            case "DataMember" -> Optional.of(structure.getDataFeature());
+            case "OneWayRelationMember" -> Optional.of(structure.getRelationFeature());
+            case "Operation" -> Optional.of(hu.blackbelt.judo.meta.esm.operation.OperationPackage.eINSTANCE.getOperation());
+            default -> Optional.empty();
+        };
+    }
+
+    /**
+     * Mapped member through the Designer's binding creators ({@code createAttributeBinding} /
+     * {@code createRelationBinding} / {@code createOperationBinding}): copies name, type,
+     * {@code required} / cardinality and the empty expressions from the bound feature.
+     */
+    public EObject createWithBinding(TransferObjectType to, EObject binding) {
+        if (binding instanceof hu.blackbelt.judo.meta.esm.structure.DataFeature f) return EsmUtils.createAttributeBinding(to, f);
+        if (binding instanceof hu.blackbelt.judo.meta.esm.structure.RelationFeature f) return EsmUtils.createRelationBinding(to, f);
+        if (binding instanceof hu.blackbelt.judo.meta.esm.operation.Operation f) return EsmUtils.createOperationBinding(to, f);
+        throw new IllegalArgumentException(describe(binding) + " cannot be bound");
+    }
+
+    /**
+     * Feature-bound widgets the Designer only places (finding 0029): EClass name → {binding field,
+     * placement role}. A create that names the feature goes through {@link #placeFeature}.
+     */
+    public static Optional<String[]> placementBinding(EClass eClass) {
+        return switch (eClass.getName()) {
+            case "TabularReferenceField" -> Optional.of(new String[] {"relationFeature", null});
+            case "DataField" -> Optional.of(new String[] {"dataFeature", null});
+            case "DataColumn" -> Optional.of(new String[] {"dataFeature", "column"});
+            case "DataFilter" -> Optional.of(new String[] {"dataFeature", "filter"});
+            default -> Optional.empty();
+        };
+    }
+
     private static EObject requireCreated(EObject created, String message) {
         if (created == null) {
             throw new IllegalArgumentException(message);

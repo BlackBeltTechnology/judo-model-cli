@@ -1,5 +1,7 @@
 # 0030 — MAPPED DataMember does not take `required` from its binding
 
+**Status: closed on the CLI side (2026-10-27).** `create` with `binding` on a TO member calls `createAttributeBinding` / `createRelationBinding` / `createOperationBinding`, as the Designer does (esm.odesign). judo-meta-esm confirmed: a later `setValue(binding)` is a plain set like the Designer's binding edit; on an editable mapped member `required` is then hidden (not applicable / not editable), so the binding creators are the only correct route. ESM adds a creation route naming them.
+
 Source: model-reconstruction (DebateTest, judo-tatami-tests), 2026-10-27. 6 members.
 
 ## What happens

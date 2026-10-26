@@ -9,7 +9,7 @@ Latest report: `results/latest.md` (only report kept, overwritten each run; neve
 | `results/.gitkeep` | Keeps `results/` tracked. |
 | `results/latest.md` | Latest full test report (summary table + group reports). Overwritten by `publish-results.sh` each run. Anonymized (`demo`). |
 | `results/runs/` | Scratch per-run group reports `runs/<date>/<group>.md` + merged `TEST-RESULTS.md`. Gitignored. |
-| `findings/<id>-<slug>.md` | CLI findings from reconstruction runs (0019+, continuing the user-report numbering): status, what happens, repro, fix direction. 0021/0025/0026 ignored (northwind too old); 0029–0031 from DebateTest. See change: reconstruction-test, reconstruction-as-skill. |
+| `findings/<id>-<slug>.md` | CLI findings from reconstruction runs (0019+, continuing the user-report numbering): status, what happens, repro, fix direction. 0021/0025/0026/0031 ignored (reference history); 0019/0027/0029/0030 closed; 0024/0032 wait on judo-meta-esm. See change: reconstruction-test, reconstruction-as-skill. |
 | `results/usability-latest.md` | Latest usability-benchmark report (mode C), from `templates/usability-report.md`, published with `publish-results.sh <report> usability-latest`. Anonymized. See change: reconstruction-test. |
 | `scripts/cli-logged.sh` | `cli-logged.sh <calls.jsonl> <judo-cli args>`: runs the standalone jar, passes output + exit through, appends `{ts,args,exit,ms,out,err}` JSONL; `CLI_CALL_BUDGET=n` refuses call n+1 (exit 3). Usability runners call the CLI only through it. See change: reconstruction-test. |
 | `scripts/clone-demo.sh` | `clone-demo.sh <name>` → copies `~/demo` to `~/demo-runs/<name>/` (APFS clone), prints MODEL_PATH; `--clean` stops copies' daemons + deletes `~/demo-runs`. See change: add-merge-command. |

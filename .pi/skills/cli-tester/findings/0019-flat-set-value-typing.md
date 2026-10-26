@@ -1,5 +1,7 @@
 # 0019 — `--set` value typing ignores the field type
 
+**Status: closed (2026-10-27).** Flat values reach the server as text and are converted with the target field's type (`ApiMigrationRegressionTest.flatValuesAreTypedByTheField`).
+
 Source: reconstruction-test (northwind), northwind: 30 units missing (measures), 3 defaultExpression values.
 
 ## What happens

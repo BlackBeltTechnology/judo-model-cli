@@ -15,6 +15,7 @@ import hu.blackbelt.judo.meta.esm.structure.DataMember;
 import hu.blackbelt.judo.meta.esm.structure.InheritedDataFeatureReference;
 import hu.blackbelt.judo.meta.esm.structure.TransferObjectType;
 import hu.blackbelt.judo.meta.esm.ui.DataColumn;
+import hu.blackbelt.judo.meta.esm.ui.TabularReferenceField;
 import hu.blackbelt.judo.meta.esm.ui.DataFilter;
 import hu.blackbelt.judo.meta.esm.ui.OperationForm;
 import hu.blackbelt.judo.meta.esm.ui.TransferObjectTable;
@@ -130,6 +131,37 @@ class ApiMigrationRegressionTest {
         assertEquals(2, r.exit(), r.text());
         assertFalse(r.text().contains("Exception"), r.text());
         assertTrue(r.text().contains("fix update " + group + " --add feature --feature "), r.text());
+    }
+
+    /** 0029: create of a feature-bound widget with its feature places it like the Designer (placeFeature). */
+    @Test
+    void createTabularReferenceFieldWithRelationPlacesIt() {
+        String view = ITEMS.substring(0, ITEMS.lastIndexOf("::"));
+        ok("delete " + ITEMS);
+
+        Result r = run("create -t TabularReferenceField --ns " + view + " -n items --set relationFeature=items");
+
+        assertEquals(0, r.exit(), r.text());
+        TabularReferenceField field = element(ITEMS, TabularReferenceField.class);
+        assertNotNull(field.getRelationFeature(), "relationFeature set");
+        assertEquals("items", field.getRelationFeature().getMember().getName());
+        assertFalse(field.getColumns().isEmpty(), "Designer creator adds the columns");
+    }
+
+    /** 0030: a mapped member created with its binding uses the Designer creator (createAttributeBinding). */
+    @Test
+    void mappedMemberCreatedWithBindingCopiesRequired() {
+        ok("create -t TransferObjectType --ns northwind::services -n CategoryDraft");
+        ok("update northwind::services::CategoryDraft --set mapping=northwind::entities::Category");
+
+        Result r = run("create -t DataMember --ns northwind::services::CategoryDraft -n title"
+            + " --set memberType=MAPPED --set binding=northwind::entities::Category.categoryName");
+
+        assertEquals(0, r.exit(), r.text());
+        DataMember member = element("northwind::services::CategoryDraft.title", DataMember.class);
+        assertTrue(member.isRequired(), "required copied from the binding");
+        assertEquals("categoryName", member.getBinding().getName());
+        assertEquals("", member.getGetterExpression());
     }
 
     /** A column re-bound to an inherited member stores the member's InheritedDataFeatureReference. */

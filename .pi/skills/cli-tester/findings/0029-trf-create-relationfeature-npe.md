@@ -1,5 +1,7 @@
 # 0029 — `create -t TabularReferenceField -s relationFeature=` throws NPE
 
+**Status: closed (2026-10-27).** `create` of TabularReferenceField / DataField / DataColumn / DataFilter with its feature field goes through `placeFeature` (`ApiMigrationRegressionTest`).
+
 Source: model-reconstruction (DebateTest, judo-tatami-tests), 2026-10-27.
 
 ## What happens
