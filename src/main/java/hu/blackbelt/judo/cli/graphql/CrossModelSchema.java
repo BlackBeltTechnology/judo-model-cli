@@ -15,6 +15,7 @@ import graphql.GraphQL;
 import graphql.language.*;
 import graphql.schema.*;
 import hu.blackbelt.judo.cli.GenericModelSchema;
+import hu.blackbelt.judo.cli.mutation.EsmTransaction;
 import hu.blackbelt.judo.cli.util.DerivedAttributes;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -274,9 +275,51 @@ public class CrossModelSchema {
                 inputBuilder.operationName(operationName);
             }
 
-            ExecutionResult result = getGraphQL().execute(inputBuilder.build());
+            ExecutionInput executionInput = inputBuilder.build();
+            ExecutionResult result;
+            hu.blackbelt.judo.cli.mutation.MutationResult mutationResult = null;
+            EsmTransaction tx = transactionSupplier.get();
+            if (tx != null && isMutationDocument(query, operationName)) {
+                // One GraphQL mutation document = one EsmEditingSession step (DECISIONS [51]):
+                // any failed mutation rolls the whole document back.
+                boolean dryRun = Boolean.TRUE.equals(DRY_RUN.get());
+                EsmTransaction.Outcome<ExecutionResult> outcome = tx.run(
+                    mutationComment(query),
+                    dryRun,
+                    () -> {
+                        ExecutionResult r = getGraphQL().execute(executionInput);
+                        if (!r.getErrors().isEmpty() || hasFailedMutation(r.getData())) {
+                            throw new EsmTransaction.Rejected("mutation rejected", r);
+                        }
+                        return r;
+                    }
+                );
+                if (outcome.failed()) {
+                    if (outcome.failure() instanceof EsmTransaction.Rejected rejected) {
+                        result = markRolledBack((ExecutionResult) rejected.getPayload());
+                    } else {
+                        return createErrorResponse(rootMessage(outcome.failure()));
+                    }
+                } else {
+                    result = outcome.value();
+                    mutationResult = outcome.result();
+                    if (!dryRun && !mutationResult.isEmpty()) {
+                        afterMutation.run();
+                    }
+                }
+            } else {
+                result = getGraphQL().execute(executionInput);
+            }
 
             ObjectNode responseNode = objectMapper.createObjectNode();
+            if (mutationResult != null) {
+                responseNode.set("changes", objectMapper.valueToTree(mutationResult.toMap()));
+                List<String> findings = EsmMutations.VALIDATION.get();
+                if (!findings.isEmpty()) {
+                    responseNode.set("validation", objectMapper.valueToTree(new ArrayList<>(findings)));
+                }
+            }
+            EsmMutations.VALIDATION.remove();
 
             // Add data
             Object data = result.getData();
@@ -319,6 +362,85 @@ public class CrossModelSchema {
             LOG.error("Failed to execute GraphQL query", e);
             return createErrorResponse(e.getMessage());
         }
+    }
+
+    // ---------------------------------------------------------------------
+    // Mutation transaction support (DECISIONS [51])
+    // ---------------------------------------------------------------------
+
+    /** Set by flat commands for the duration of one execute call. */
+    public static final ThreadLocal<Boolean> DRY_RUN = new ThreadLocal<>();
+
+    /** Intent comment of the current flat command (the CLI line); null for raw GraphQL. */
+    public static final ThreadLocal<String> COMMENT = new ThreadLocal<>();
+
+    private java.util.function.Supplier<EsmTransaction> transactionSupplier = () -> null;
+    private Runnable afterMutation = () -> {};
+
+    /** Wires the ESM editing session and the after-step hook (dirty mark, FQN cache). */
+    public void setTransactionSupport(
+        java.util.function.Supplier<EsmTransaction> supplier,
+        Runnable afterMutation
+    ) {
+        this.transactionSupplier = supplier != null ? supplier : () -> null;
+        this.afterMutation = afterMutation != null ? afterMutation : () -> {};
+    }
+
+    private static boolean isMutationDocument(String query, String operationName) {
+        try {
+            Document doc = new graphql.parser.Parser().parseDocument(query);
+            return doc.getDefinitionsOfType(OperationDefinition.class).stream()
+                .filter(op -> operationName == null || operationName.isEmpty()
+                    || operationName.equals(op.getName()))
+                .anyMatch(op -> op.getOperation() == OperationDefinition.Operation.MUTATION);
+        } catch (Exception e) {
+            return false; // syntax errors are reported by the normal execution path
+        }
+    }
+
+    /** A mutation payload with {@code success: false} rejects the document. */
+    @SuppressWarnings("unchecked")
+    private static boolean hasFailedMutation(Object data) {
+        if (!(data instanceof Map<?, ?> map)) return false;
+        for (Object value : map.values()) {
+            if (value instanceof Map<?, ?> payload && Boolean.FALSE.equals(payload.get("success"))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Rewrites successful payloads of a rolled-back document so nothing claims success. */
+    @SuppressWarnings("unchecked")
+    private static ExecutionResult markRolledBack(ExecutionResult r) {
+        Object data = r.getData();
+        if (!(data instanceof Map<?, ?> map)) return r;
+        Map<String, Object> rewritten = new LinkedHashMap<>();
+        for (Map.Entry<?, ?> e : map.entrySet()) {
+            Object value = e.getValue();
+            if (value instanceof Map<?, ?> payload && Boolean.TRUE.equals(payload.get("success"))) {
+                Map<String, Object> copy = new LinkedHashMap<>((Map<String, Object>) payload);
+                copy.put("success", false);
+                copy.put("message", "Rolled back: another mutation in the same document failed");
+                value = copy;
+            }
+            rewritten.put(String.valueOf(e.getKey()), value);
+        }
+        return graphql.ExecutionResultImpl.newExecutionResult()
+            .data(rewritten).errors(r.getErrors()).build();
+    }
+
+    private static String mutationComment(String query) {
+        String given = COMMENT.get();
+        if (given != null && !given.isBlank()) return given;
+        String flat = query.replaceAll("\\s+", " ").trim();
+        return "graphql: " + (flat.length() > 200 ? flat.substring(0, 200) + "…" : flat);
+    }
+
+    private static String rootMessage(Throwable t) {
+        Throwable c = t;
+        while (c.getCause() != null && c.getCause() != c) c = c.getCause();
+        return c.getMessage() != null ? c.getMessage() : c.toString();
     }
 
     /**

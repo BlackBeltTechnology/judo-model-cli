@@ -12,7 +12,11 @@ judo-cli -m <model-path> transform [OPTIONS]
 
 ## Description
 
-The `transform` command runs the JUDO model transformation pipeline, converting ESM through PSM, ASM, RDBMS, and other derived models.
+The `transform` command runs the JUDO model transformation pipeline, converting ESM through PSM, ASM, RDBMS, and other derived models, plus esm2ui for the UI model.
+
+It transforms the **in-memory model, including unsaved edits** (a snapshot, so the editing
+session is untouched). A failure names the stage: `error transform esm2psm: <message>`.
+Transforms are expensive (minutes on large models); edit commands never run them.
 
 ## Options
 
@@ -24,8 +28,8 @@ The `transform` command runs the JUDO model transformation pipeline, converting 
 | `--skip <STEPS>` | Skip transformation step(s), comma-separated or multiple flags |
 | `--sequential` | Run transformations sequentially (default: parallel) |
 | `--validate` | Validate models after transformation |
-| `-q, --quiet` | Suppress log output (for piping) |
-| `-v, --verbose` | Enable debug logging |
+| `-q, --quiet` | Only warnings and errors in the log (logs go to stderr) |
+| `-v, --verbose` | DEBUG log lines from the CLI, libraries stay at INFO (logs go to stderr; may follow the command) |
 | `-h, --help` | Show help message |
 
 ## Skip Flags
@@ -41,6 +45,7 @@ The `transform` command runs the JUDO model transformation pipeline, converting 
 | `rdbms` | Skip ASM to RDBMS transformation |
 | `keycloak` | Skip ASM to Keycloak transformation |
 | `liquibase` | Skip RDBMS to Liquibase transformation |
+| `esm2ui` | Skip ESM to UI transformation (`<name>-ui.model`; with `--validate` also UI EVL) |
 
 ## Examples
 
@@ -50,19 +55,16 @@ The `transform` command runs the JUDO model transformation pipeline, converting 
 judo-cli -m model.model transform
 ```
 
-Output:
+Output (stdout; pipeline progress goes to stderr, `-q` hides it):
 ```
-Running transformation pipeline...
-  ESM -> PSM: done (1.2s)
-  PSM -> ASM: done (0.8s)
-  PSM -> Measure: done (0.3s)
-  ASM -> RDBMS: done (1.5s)
-  ASM -> Expression: done (0.4s)
-  ...
+wrote /home/user/myproject/application/model/target/cli-generated/myproject-asm.model (26276 KB)
+wrote /home/user/myproject/application/model/target/cli-generated/myproject-esm2psm.model (1781 KB)
+...
+transformed /home/user/myproject/model/myproject.model -> /home/user/myproject/application/model/target/cli-generated in 41870 ms
+```
 
-Transformation complete in 8.3s
-Output: ~/myproject/application/model/target/cli-generated/
-```
+A failure prints `error transform <stage>: <message>` and exits 1. Relative `-o`/`--output-dir`/
+`--model-dir` paths are relative to your working directory.
 
 ### Skip Single Step
 

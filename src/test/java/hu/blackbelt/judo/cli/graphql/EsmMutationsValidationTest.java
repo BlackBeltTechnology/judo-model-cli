@@ -5,118 +5,80 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.util.HashMap;
-import java.util.Map;
 import org.eclipse.emf.ecore.EAttribute;
 import org.eclipse.emf.ecore.EClass;
+import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EOperation;
+import org.eclipse.emf.ecore.EPackage;
 import org.eclipse.emf.ecore.EcoreFactory;
 import org.eclipse.emf.ecore.EcorePackage;
+import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * Regression tests for {@link EsmMutations#validateRequiredAttributes}.
+ * Regression tests for {@link EsmMutations#missingRequired}: the post-create check for
+ * required attributes still unset after EsmUtils defaults and the user's input.
  *
- * <p>Verifies that the pre-write required-attribute validator honours the
- * same {@link DerivedAttributes#findGetterOverride} carve-out that
- * {@code buildTypeSpecificInput} and {@code setAttributes} apply, so the
- * GraphQL schema contract (no {@code name} in derived-name CreateInputs)
- * and the runtime contract agree.
- *
- * <p>Bug context: in {@code judo-model-cli:1.1.0.20260428_135011_…} the
- * schema-builder skipped {@code name} for derived-name EClasses, but this
- * validator still required it, producing
- * {@code "Required field 'name' is missing"} for inputs the schema
- * explicitly accepts.
+ * <p>Attributes shadowed by a derived getter EOperation (e.g. {@code DataColumn.getName()})
+ * are computed from a bound feature and must never be reported missing.
  */
 class EsmMutationsValidationTest {
 
-    /**
-     * {@code validateRequiredAttributes} is private; we drive it via
-     * reflection so the regression test does not depend on a downstream
-     * GraphQL execution path.
-     */
-    private static Method validateMethod() throws Exception {
-        Method m = EsmMutations.class.getDeclaredMethod(
-            "validateRequiredAttributes",
-            EClass.class,
-            Map.class
-        );
+    private static String missing(EObject element) throws Exception {
+        Method m = EsmMutations.class.getDeclaredMethod("missingRequired", EObject.class);
         m.setAccessible(true);
-        return m;
-    }
-
-    /**
-     * Construct an EsmMutations instance without invoking its constructor
-     * (which requires a real {@code GenericModelSchema}). The validator under
-     * test reads no instance fields, so a bare-allocated instance suffices.
-     */
-    private static EsmMutations bareInstance() throws Exception {
         Field unsafeField = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
         unsafeField.setAccessible(true);
         sun.misc.Unsafe unsafe = (sun.misc.Unsafe) unsafeField.get(null);
-        return (EsmMutations) unsafe.allocateInstance(EsmMutations.class);
+        Object bare = unsafe.allocateInstance(EsmMutations.class);
+        return (String) m.invoke(bare, element);
     }
 
-    private static String invoke(EClass cls, Map<String, Object> input)
-        throws Exception {
-        return (String) validateMethod().invoke(bareInstance(), cls, input);
-    }
-
-    private static EAttribute requiredNameAttr() {
+    private static EClass classWithRequired(String attrName, boolean derivedGetter) {
+        EPackage pkg = EcoreFactory.eINSTANCE.createEPackage();
+        pkg.setName("t");
+        pkg.setNsURI("urn:t:" + attrName + derivedGetter);
+        EClass cls = EcoreFactory.eINSTANCE.createEClass();
+        cls.setName("Thing");
         EAttribute attr = EcoreFactory.eINSTANCE.createEAttribute();
-        attr.setName("name");
+        attr.setName(attrName);
         attr.setEType(EcorePackage.Literals.ESTRING);
         attr.setLowerBound(1);
-        return attr;
+        cls.getEStructuralFeatures().add(attr);
+        if (derivedGetter) {
+            EOperation getter = EcoreFactory.eINSTANCE.createEOperation();
+            getter.setName("get" + Character.toUpperCase(attrName.charAt(0)) + attrName.substring(1));
+            getter.setEType(EcorePackage.Literals.ESTRING);
+            cls.getEOperations().add(getter);
+        }
+        pkg.getEClassifiers().add(cls);
+        return cls;
     }
 
     @Test
-    @DisplayName(
-        "Required-check is skipped for an EClass with a getName() EOperation override"
-    )
-    void skipsRequiredCheckForDerivedNameEClass() throws Exception {
-        EClass cls = EcoreFactory.eINSTANCE.createEClass();
-        cls.setName("DataColumn");
-        cls.getEStructuralFeatures().add(requiredNameAttr());
-
-        EOperation op = EcoreFactory.eINSTANCE.createEOperation();
-        op.setName("getName");
-        op.setEType(EcorePackage.Literals.ESTRING);
-        cls.getEOperations().add(op);
-
-        Map<String, Object> input = new HashMap<>();
-        input.put("dataFeature", "demo::entities::Order#code");
-
-        String error = invoke(cls, input);
-
-        assertNull(
-            error,
-            "validateRequiredAttributes must not flag 'name' on an EClass " +
-            "whose getName() EOperation override shadows the stored attribute"
-        );
+    @DisplayName("A derived-getter attribute is never reported missing")
+    void skipsDerivedNameAttribute() throws Exception {
+        EObject o = EcoreUtil.create(classWithRequired("name", true));
+        assertNull(missing(o));
     }
 
     @Test
-    @DisplayName(
-        "Required-check still fires for an EClass without a getName() override"
-    )
-    void enforcesRequiredCheckForPlainEClass() throws Exception {
-        EClass cls = EcoreFactory.eINSTANCE.createEClass();
-        cls.setName("EntityType");
-        cls.getEStructuralFeatures().add(requiredNameAttr());
-        // No EOperation override.
-
-        Map<String, Object> input = new HashMap<>();
-
-        String error = invoke(cls, input);
-
+    @DisplayName("A plain required attribute left unset is reported with a fix line")
+    void reportsPlainRequiredAttribute() throws Exception {
+        EObject o = EcoreUtil.create(classWithRequired("ordinal", false));
         assertEquals(
-            "Required field 'name' is missing",
-            error,
-            "carve-out must be scoped to derived-getter EClasses; plain " +
-            "required attributes still trigger the missing-field error"
+            "error required field(s) missing on Thing: ordinal\nfix --set ordinal=<value>",
+            missing(o)
         );
+    }
+
+    @Test
+    @DisplayName("A set required attribute passes")
+    void passesWhenSet() throws Exception {
+        EClass cls = classWithRequired("ordinal", false);
+        EObject o = EcoreUtil.create(cls);
+        o.eSet(cls.getEStructuralFeature("ordinal"), "1");
+        assertNull(missing(o));
     }
 }
