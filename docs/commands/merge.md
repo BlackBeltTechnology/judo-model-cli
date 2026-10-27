@@ -58,6 +58,9 @@ conflict 1 change-change demo::entities::PostalAddress name
 conflicts 1
 ```
 
+Renaming a transfer object also renames its pages, so when both sides renamed the same TO the
+page name/label conflicts are folded into its one `name` conflict: resolving it resolves the pages.
+
 Non-conflicting changes of theirs are applied. In a conflict, mine keeps its value until you
 run one of the fixes. Values are shown as `unset` (feature not set) or `absent` (element does
 not exist on that side).

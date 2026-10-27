@@ -18,11 +18,14 @@ happen automatically:
 
 | Type | What is created with it |
 |------|-------------------------|
-| `EntityType` | self-`Mapping`, CRUD flags off |
+| `EntityType` | self-`Mapping`, CRUD flags off, view/form/table pages named `<Name>_View_Edit` / `_Form` / `_Table` |
+| `TransferObjectType` | view/form/table pages (renaming the TO renames them) |
 | `TwoWayRelationMember` (`--set target=...`) | the reverse member on the target, partners wired |
 | `Operation` | `InheritedOperationReference`; `--set input=/output=` create the Parameters |
 | `EnumerationMember` | next free ordinal (1, 2, 3, ...); `--set ordinal=N` is honored |
 | `TransferObjectType --set mapping=<entity>` | `Mapping` + one `AttributeBinding` per entity attribute |
+| `DataMember` / `OneWayRelationMember` / `Operation` on a TO `--set binding=<feature>` | mapped member via the Designer binding creator: name, type, `required` / cardinality copied; a short name resolves in the mapped entity |
+| `DataMember` / `OneWayRelationMember` `--set isQuery=true` | DERIVED query member registered in the owner's `queries` |
 | UI widgets (`Group`, `TabBar`, `Divider`, ...) | Designer defaults (label, icon, unique name) |
 
 `-n` is optional: without it a unique name is chosen like the Designer does.
@@ -38,6 +41,11 @@ fix update <transferObject> --set mapping=<entity>
 
 Feature-bound widgets (`DataField`, `DataColumn`, `OperationForm`, ...) are placed with
 [`update <container> --add feature`](update.md#place-features), which picks the EClass for you.
+`create -t TabularReferenceField|DataField|DataColumn|DataFilter --set relationFeature=|dataFeature=<feature>`
+places the same way.
+
+`--set` values are passed verbatim: newlines, backslashes, quotes and empty values reach the
+model unchanged (e.g. a multi-line operation `body`).
 
 ## Options
 
