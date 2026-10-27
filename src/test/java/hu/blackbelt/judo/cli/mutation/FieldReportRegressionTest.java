@@ -61,7 +61,8 @@ class FieldReportRegressionTest {
             r = update(f, "OperationForm", id, in("operation", "M::entities::UserView.nope"));
             assertFalse(ok(r, "update"));
             String msg = r.path("data").path("update").path("message").asText();
-            assertTrue(msg.contains("not an operation of the form's root type") && msg.contains("valid recalculate"), msg);
+            // D2: a value outside the API's candidates names the field and value and lists the candidates
+            assertTrue(msg.startsWith("error operation: 'M::entities::UserView.nope'") && msg.contains("\nvalid recalculate"), msg);
             assertArrayEquals(before, f.bytes(), "rejected value leaves the form unchanged");
         }
     }

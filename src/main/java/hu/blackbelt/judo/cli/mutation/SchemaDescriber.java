@@ -42,6 +42,16 @@ public final class SchemaDescriber {
         return text == null || text.isEmpty() ? null : text;
     }
 
+    /** Whether {@code cliName} is a connector field of {@code eClass} (mapping, superTypes, principal, input, output, faults). */
+    public static boolean isConnector(EClass eClass, String cliName) {
+        return connectorFields(eClass).stream().anyMatch(f -> f.name().equals(cliName));
+    }
+
+    /** Whether the connector field is a list (superTypes, faults). */
+    public static boolean isListConnector(EClass eClass, String cliName) {
+        return connectorFields(eClass).stream().anyMatch(f -> f.name().equals(cliName) && f.type().startsWith("list"));
+    }
+
     /** Connector fields: single-sided values wired through EsmUtils (not plain features). */
     private static List<Field> connectorFields(EClass eClass) {
         List<Field> out = new ArrayList<>();
@@ -66,6 +76,13 @@ public final class SchemaDescriber {
     }
 
     private SchemaDescriber() {
+    }
+
+    /** {@code a · b · c} capped at {@code max} entries with {@code +N more}; {@code (none)} when empty. */
+    public static String inline(List<String> values, int max) {
+        if (values == null || values.isEmpty()) return "(none)";
+        String head = String.join(" \u00b7 ", values.subList(0, Math.min(max, values.size())));
+        return values.size() > max ? head + " \u00b7 +" + (values.size() - max) + " more" : head;
     }
 
     /**
@@ -96,6 +113,17 @@ public final class SchemaDescriber {
                 null, null, conditional(eClass, f.getName()));
             fields.add(withContext(field, eClass, parent, element, fqn, context));
         }
+        // Designer fields over several structural features (cardinality, composition, ...): EsmUtils.getVirtualFeatures
+        for (var v : EsmUtils.getVirtualFeatures(eClass)) {
+            if (element != null && !EsmUtils.isFeatureApplicable(element, v.name())) continue;
+            String type = v.valueType() == Boolean.class ? "boolean" : "string";
+            Field field = new Field(v.name(), type, false, "sets " + String.join(", ", v.backingFeatures()),
+                null, null, conditional(eClass, v.name()));
+            Field described = withContext(field, eClass, parent, element, fqn, context);
+            Object value = element == null ? null : EsmUtils.getValue(element, v.name()).orElse(null);
+            fields.add(new Field(described.name(), described.type(), false, described.note(), value,
+                described.valid() == null ? null : described.valid(), described.conditional()));
+        }
         return fields;
     }
 
@@ -119,9 +147,15 @@ public final class SchemaDescriber {
         List<String> valid = f.valid();
         EStructuralFeature feature = eClass.getEStructuralFeature(f.name());
         boolean isEnum = feature instanceof EAttribute a && a.getEAttributeType() instanceof EEnum;
-        if (context || isEnum) {
-            Optional<ValidSets.ValidSet> set = ValidSets.of(element, parent, eClass, f.name(), fqn);
-            if (set.isPresent() && (context || isEnum)) valid = set.get().display();
+        String api = EsmFieldNames.toApi(f.name());
+        if (element != null && EsmUtils.getCandidates(element, api).isPresent()) {
+            // D3: allowed values are the API's candidate labels (enums: the Designer's subset and order)
+            valid = EsmUtils.getCandidateLabels(element, api);
+        } else if (element != null && !isEnum) {
+            valid = null; // free value: no list
+        } else if (isEnum) {
+            // no element to ask (create without a creatable parent): the type's literals
+            valid = ((EEnum) ((EAttribute) feature).getEAttributeType()).getELiterals().stream().map(EEnumLiteral::getName).toList();
         }
         Object value = element == null ? null : currentValue(element, f.name(), fqn);
         String note = f.note();
@@ -209,7 +243,7 @@ public final class SchemaDescriber {
             if (f.note() != null) sb.append(" (").append(f.note()).append(')');
             if (f.value() != null) sb.append(" = ").append(f.value());
             if (f.valid() != null && !f.type().startsWith("enum")) {
-                sb.append("\n      valid ").append(ValidSets.inline(f.valid(), 8));
+                sb.append("\n      valid ").append(inline(f.valid(), 8));
             }
             out.add(sb.toString());
         }

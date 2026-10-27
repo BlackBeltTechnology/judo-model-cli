@@ -41,7 +41,9 @@ class FeaturePlacementTest {
         create(f, "DataMember", in("container", "User", "name", "email"));
         create(f, "DataMember", in("container", "User", "name", "phone"));
         create(f, "TransferObjectType", in("container", "M::entities", "name", "UserView", "mapping", "User"));
-        create(f, "Operation", in("container", "UserView", "name", "archive"));
+        // row/bulk actions need an INSTANCE operation (EsmPlacement.roles via availableOperationsForTableRow /
+        // availableBulkOperationsForTable, the Designer's queries); createOperation makes a STATIC one
+        create(f, "Operation", in("container", "UserView", "name", "archive", "operationType", "INSTANCE"));
         TransferObjectType to = find(f, TransferObjectType.class, "UserView");
         hu.blackbelt.judo.meta.esm.runtime.EsmUtils.addAllPages(to); // pages without widgets
         return to;
@@ -65,10 +67,12 @@ class FeaturePlacementTest {
             TransferObjectType to = emptyPages(f);
             assertTrue(ok(place(f, to.getTable(), List.of("email"), "filter"), "place"));
             assertEquals(1, to.getTable().getFilters().stream().filter(DataFilter.class::isInstance).count());
-            assertTrue(ok(place(f, to.getTable(), List.of("archive"), "bulkAction"), "place"));
+            JsonNode bulk = place(f, to.getTable(), List.of("archive"), "bulkAction");
+            assertTrue(ok(bulk, "place"), bulk.toString());
             TableOperation op = to.getTable().getTableOperations().get(0);
             assertTrue(op.isIsBulk());
-            assertTrue(ok(place(f, to.getTable(), List.of("archive"), "rowAction"), "place"));
+            JsonNode row = place(f, to.getTable(), List.of("archive"), "rowAction");
+            assertTrue(ok(row, "place"), row.toString());
             assertEquals(1, to.getTable().getRowOperations().size());
         }
     }

@@ -112,7 +112,7 @@ Create an EnumerationType and three members, the last with `--set ordinal=10`
 `update demo::entities::Currency::Currency_Table::code --set dataFeature=foo`
 
 ### Expected
-- `error dataFeature: 'foo' is not a DataMember of Currency`
+- `error dataFeature: 'foo' is not an allowed value`
 - `valid` line identical to the `--schema` list of Test 567.2
 
 ---

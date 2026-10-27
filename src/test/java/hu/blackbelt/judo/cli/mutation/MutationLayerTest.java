@@ -177,7 +177,8 @@ class MutationLayerTest {
 
             r = update(f, "EntityType", "Base", in("_add", Map.of("superTypes", List.of("Child"))));
             assertFalse(ok(r, "update"), "cycle rejected: " + r);
-            assertTrue(r.path("data").path("update").path("message").asText().contains("cycle"), r.toString());
+            // the API's superTypes candidates exclude cycles (delta spec "Null, empty and cycles")
+            assertTrue(r.path("data").path("update").path("message").asText().startsWith("error superTypes: 'Child'"), r.toString());
 
             r = update(f, "EntityType", "Child", in("_clear", List.of("superTypes")));
             assertTrue(ok(r, "update"), r.toString());

@@ -227,7 +227,66 @@ class ApiMigrationRegressionTest {
         assertEquals("Argument", ((EObject) member.getBinding()).eContainer() instanceof hu.blackbelt.judo.meta.esm.namespace.NamedElement n ? n.getName() : null);
     }
 
-    /** A column re-bound to an inherited member stores the member's InheritedDataFeatureReference. */
+    /** D3: create --schema asks the API on an element created in an aborted step; nothing remains. */
+    @Test
+    void createSchemaUsesApiCandidatesAndLeavesNoTrace() throws Exception {
+        Path model = dir.resolve("DebateTest.model");
+        byte[] before = Files.readAllBytes(model);
+        List<String> expected = EsmUtils.getCandidateLabels(element(OWNER + ".title", DataMember.class), "dataType");
+
+        Result r = run("create -t DataMember --ns " + OWNER + " --schema dataType");
+
+        assertEquals(0, r.exit(), r.text());
+        assertEquals(expected, r.text().lines().filter(l -> l.startsWith("  ")).map(String::trim).toList(), r.text());
+        var tx = server.getEsmTransaction();
+        assertFalse(tx.isDirty(), "not dirty");
+        assertTrue(tx.comments().isEmpty(), "no step");
+        assertFalse(tx.session().canUndo(), "no undo entry");
+        assertFalse(tx.session().canRedo(), "no redo entry");
+        assertTrue(java.util.Arrays.equals(before, Files.readAllBytes(model)), "file unchanged");
+    }
+
+    /**
+     * 0022/0023: a column for an inherited member is placed by the Designer creator
+     * (EsmUtils.placeFeature → addDataColumn, which binds {@code attrRef.getMember()}).
+     */
+    @Test
+    void columnOfAnInheritedMemberIsPlacedByTheDesignerCreator() {
+        String table = "DebateTest::Pro::Entity_Table"; // Pro extends Argument
+        ok("update " + table + " --add feature --feature title");
+
+        DataColumn column = element(table + "::title", DataColumn.class);
+        assertSame(element("DebateTest::Argument.title", DataMember.class), column.getDataFeature().getMember());
+    }
+
+    /** 6.1: virtual features are writable through setValue with the Designer's follow-on changes. */
+    @Test
+    void virtualFeaturesCardinalityAndComposition() {
+        String rel = "DebateTest::Debate.arguments";
+        ok("update " + rel + " --set cardinality=0..*");
+        var relation = element(rel, hu.blackbelt.judo.meta.esm.structure.OneWayRelationMember.class);
+        assertEquals(0, relation.getLower());
+        assertEquals(-1, relation.getUpper());
+        assertFalse(relation.isReverseCascadeDelete(), "0..* on an entity relation clears reverseCascadeDelete");
+
+        ok("update " + rel + " --set composition=true");
+        assertEquals(hu.blackbelt.judo.meta.esm.structure.RelationKind.COMPOSITION, relation.getRelationKind());
+
+        Result bad = run("update " + rel + " --set cardinality=2..3");
+        assertEquals(2, bad.exit(), bad.text());
+        assertTrue(bad.text().lines().anyMatch(l -> l.startsWith("valid ") && l.contains("0..*")), bad.text());
+    }
+
+    /** 6.1: --schema lists the virtual features that apply. */
+    @Test
+    void schemaListsVirtualFeatures() {
+        Result r = run("update DebateTest::Debate.arguments --schema");
+        assertEquals(0, r.exit(), r.text());
+        assertTrue(r.text().contains("cardinality"), r.text());
+        assertTrue(r.text().contains("composition"), r.text());
+    }
+
+    /** A column re-bound to an unplaced inherited member (offered by the API) binds that member. */
     @Test
     void columnRebindsToAnInheritedMember() {
         String table = "DebateTest::Pro::Entity_Table"; // Pro extends Argument
@@ -239,8 +298,8 @@ class ApiMigrationRegressionTest {
         Result r = run("update " + table + "::description --set dataFeature=title");
         assertEquals(0, r.exit(), r.text());
 
-        assertTrue(column.getDataFeature() instanceof InheritedDataFeatureReference, String.valueOf(column.getDataFeature()));
-        assertEquals("title", column.getDataFeature().getMember().getName());
+        // stored as the API maps the candidate (getFeatureValue), the same member addDataColumn binds
+        assertSame(element("DebateTest::Argument.title", DataMember.class), column.getDataFeature().getMember());
     }
 
     /** fill --pages form on a TO without pages creates and fills only the form. */

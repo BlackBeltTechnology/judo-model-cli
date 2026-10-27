@@ -29,7 +29,7 @@ removed DataMember demo::entities::Customer.legacyCode
 and on failure, what is wrong, what is valid and how to fix it (exit 2, nothing written):
 
 ```
-error dataFeature: 'foo' is not a DataMember of Currency
+error dataFeature: 'foo' is not an allowed value
 valid code · name · formattedString · scale · paymentMethodForSap
 ```
 

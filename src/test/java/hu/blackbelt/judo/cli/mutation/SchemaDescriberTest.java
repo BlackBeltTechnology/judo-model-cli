@@ -52,11 +52,14 @@ class SchemaDescriberTest {
     }
 
     @Test
-    void contextLevelListsTheOwningToMembers() throws Exception {
+    void placementTypeHasNoContextListTheApiPlacesInstead() throws Exception {
         try (MutationFixture f = new MutationFixture()) {
             TransferObjectType view = userView(f);
             var fields = SchemaDescriber.describe(UiPackage.Literals.DATA_COLUMN, view.getTable(), null, fqn(f));
-            assertEquals(List.of("email"), field(fields, "dataFeature").valid());
+            // D3: DataColumn has no create (PLACEMENT route); what the table can place comes from the API
+            assertEquals(null, field(fields, "dataFeature").valid());
+            assertTrue(hu.blackbelt.judo.meta.esm.runtime.EsmUtils.getPlaceableFeatures(view.getTable()).stream()
+                .anyMatch(o -> o instanceof hu.blackbelt.judo.meta.esm.namespace.NamedElement n && "email".equals(n.getName())));
             assertFalse(field(fields, "name").required(), "computed name is not input");
         }
     }

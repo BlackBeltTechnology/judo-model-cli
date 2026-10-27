@@ -159,7 +159,7 @@ public class UpdateCommand implements Callable<Integer> {
             if (addValues != null && !addValues.isEmpty()) slot.put("_add", FlatMutation.listOps(addValues));
             if (removeValues != null && !removeValues.isEmpty()) slot.put("_remove", FlatMutation.listOps(removeValues));
         } catch (IllegalArgumentException e) {
-            for (String line : e.getMessage().split("\\n")) err.println(line.startsWith("error") || line.startsWith("fix") ? line : "error " + line);
+            for (String line : e.getMessage().split("\\n")) err.println(line.matches("^(error|valid|fix|why) .*") ? line : "error " + line);
             return FlatMutation.EXIT_REJECTED;
         }
         if (slot.isEmpty()) {

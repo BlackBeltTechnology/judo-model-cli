@@ -108,7 +108,7 @@ final class FlatMutation {
             String message = payload.path("message").asText("");
             for (String line : message.split("\n")) {
                 if (line.isBlank()) continue;
-                err.println(line.matches("^(error|valid|fix) .*") ? line : "error " + line);
+                err.println(line.matches("^(error|valid|fix|why) .*") ? line : "error " + line);
             }
             return EXIT_REJECTED;
         }

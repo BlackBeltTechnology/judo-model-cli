@@ -33,10 +33,11 @@ final class SchemaOption {
             err.println("valid " + String.join(" \u00b7 ", concreteTypes()));
             return FlatMutation.EXIT_REJECTED;
         }
-        var fix = EsmMutator.autoTypeFix(eClass);
-        if (fix.isPresent()) {
-            err.println("error " + type + " is created automatically, not with create -t");
-            err.println("fix " + fix.get());
+        // D5/4.3: a type created another way shows its route instead of a schema
+        var route = hu.blackbelt.judo.meta.esm.runtime.EsmUtils.getCreationRoute(eClass);
+        var routeError = route.flatMap(r -> EsmMutator.routeError(eClass, r));
+        if (routeError.isPresent()) {
+            routeError.get().lines().forEach(err::println);
             return FlatMutation.EXIT_REJECTED;
         }
         EObject parent = null;
@@ -44,9 +45,27 @@ final class SchemaOption {
             parent = resolve(parentRef, err);
             if (parent == null) return FlatMutation.EXIT_REJECTED;
         }
-        List<SchemaDescriber.Field> fields = SchemaDescriber.describe(eClass, parent, null, fqn());
-        String head = "schema " + type + (parent == null ? "" : " in " + fqn().apply(parent));
+        List<SchemaDescriber.Field> fields = parent == null ? null : probeFields(eClass, parent);
+        if (fields == null) fields = SchemaDescriber.describe(eClass, parent, null, fqn());
+        String head = "schema " + type + (parent == null ? "" : " in " + fqn().apply(parent))
+            + route.map(r -> "\nroute " + r.kind() + ": " + r.description()).orElse("");
         return print(out, err, head, fields, null, field, json);
+    }
+
+    /**
+     * D3: creates the element with {@code EsmUtils.create} in an aborted step and describes it, so
+     * the valid lists are the API's for a real element; current values are dropped. Null when the
+     * type is not creatable under {@code parent}.
+     */
+    private static List<SchemaDescriber.Field> probeFields(EClass eClass, EObject parent) {
+        var tx = JudoModelServer.getInstance().getEsmTransaction();
+        return tx.probe(() -> {
+            var created = hu.blackbelt.judo.meta.esm.runtime.EsmUtils.create(parent, eClass, null);
+            if (created.isEmpty()) return null;
+            return SchemaDescriber.describe(eClass, null, created.get(), fqn()).stream()
+                .map(f -> new SchemaDescriber.Field(f.name(), f.type(), f.required(), f.note(), null, f.valid(), f.conditional()))
+                .toList();
+        });
     }
 
     /** {@code update fqn --schema [field]}. */
@@ -62,34 +81,36 @@ final class SchemaOption {
         return print(out, err, head, fields, ops, field, json);
     }
 
-    /** {@code update <container> --schema feature}: the TO's features not yet placed in the container. */
+    /**
+     * {@code update <container> --schema feature}: the features the container can place
+     * ({@code EsmUtils.getPlaceableFeatures}) with their roles ({@code getPlacementRoles}).
+     */
     private static int placeableFeatures(PrintWriter out, PrintWriter err, EObject container) {
-        var to = EsmMutator.featureSource(container);
+        var to = hu.blackbelt.judo.meta.esm.runtime.EsmUtils.getFeatureSource(container);
         if (to == null) {
             err.println("error " + fqn().apply(container) + " is a " + container.eClass().getName()
                 + ", not a UI container of a transfer object");
             return FlatMutation.EXIT_REJECTED;
         }
-        // the metamodel's own includesFeature (Container / Tabular) decides what is already placed
-        java.util.function.Predicate<EObject> placedIn = f -> f instanceof hu.blackbelt.judo.meta.esm.namespace.Element e
-            && (container instanceof hu.blackbelt.judo.meta.esm.ui.Container c ? c.includesFeature(e)
-                : container instanceof hu.blackbelt.judo.meta.esm.ui.Tabular t && t.includesFeature(e));
-        java.util.Set<EObject> placed = new java.util.HashSet<>();
-        to.getAllFeatures().stream().filter(placedIn).forEach(placed::add);
-        hu.blackbelt.judo.meta.esm.runtime.EsmUtils.getAllOperations(to).stream().filter(placedIn).forEach(placed::add);
-        out.println("feature of " + to.getName() + " not yet in " + fqn().apply(container));
-        to.getAllFeatures().forEach(f -> {
-            if (!placed.contains(f)) out.println("  " + f.getName() + " " + kind(f));
-        });
-        hu.blackbelt.judo.meta.esm.runtime.EsmUtils.getAllOperations(to).forEach(op -> {
-            if (!placed.contains(op)) out.println("  " + op.getName() + " operation");
-        });
+        out.println("feature of " + to.getName() + " placeable in " + fqn().apply(container));
+        for (Object f : hu.blackbelt.judo.meta.esm.runtime.EsmUtils.getPlaceableFeatures(container)) {
+            if (!(f instanceof EObject o)) continue;
+            String roles = String.join("|", hu.blackbelt.judo.meta.esm.runtime.EsmUtils.getPlacementRoles(container, f)
+                .stream().map(EsmMutator::roleName).toList());
+            out.println("  " + name(o) + " " + kind(o) + " " + roles);
+        }
         out.println("fix update " + fqn().apply(container) + " --add feature --feature <name>[,<name>] [--as <role>]");
         return FlatMutation.EXIT_OK;
     }
 
+    private static String name(EObject f) {
+        var n = f.eClass().getEStructuralFeature("name");
+        return n == null ? f.eClass().getName() : String.valueOf(f.eGet(n));
+    }
+
     private static String kind(EObject f) {
-        return f instanceof hu.blackbelt.judo.meta.esm.structure.RelationFeatureReference ? "relation" : "attribute";
+        if (f instanceof hu.blackbelt.judo.meta.esm.operation.Operation) return "operation";
+        return f instanceof hu.blackbelt.judo.meta.esm.structure.RelationFeature ? "relation" : "attribute";
     }
 
     private static int print(PrintWriter out, PrintWriter err, String head, List<SchemaDescriber.Field> fields,
@@ -149,7 +170,8 @@ final class SchemaOption {
     private static List<String> concreteTypes() {
         return esmPackages().stream().flatMap(p -> p.getEClassifiers().stream())
             .filter(c -> c instanceof EClass ec && !ec.isAbstract() && !ec.isInterface())
-            .filter(c -> EsmMutator.autoTypeFix((EClass) c).isEmpty())
+            .filter(c -> hu.blackbelt.judo.meta.esm.runtime.EsmUtils.getCreationRoute((EClass) c)
+                .flatMap(r -> EsmMutator.routeError((EClass) c, r)).isEmpty())
             .map(EClassifier::getName).sorted().toList();
     }
 

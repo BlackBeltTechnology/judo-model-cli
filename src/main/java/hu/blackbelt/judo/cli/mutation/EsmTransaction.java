@@ -87,6 +87,32 @@ public final class EsmTransaction {
         return new Outcome<>(value, result, null);
     }
 
+    /** Thrown inside a probe step to abort it (rollback path: no undo or redo entry). */
+    private static final class Abort extends RuntimeException {
+        Abort() {
+            super(null, null, false, false);
+        }
+    }
+
+    /**
+     * Runs {@code work} inside a step that is always aborted (D3): the model, dirty state and
+     * undo/redo stacks are as before. Returns what {@code work} returned.
+     */
+    public <T> T probe(Supplier<T> work) {
+        Object[] holder = new Object[1];
+        try {
+            session.execute("probe", () -> {
+                holder[0] = work.get();
+                throw new Abort();
+            });
+        } catch (Abort expected) {
+            // rolled back
+        }
+        @SuppressWarnings("unchecked")
+        T value = (T) holder[0];
+        return value;
+    }
+
     private java.util.function.Function<org.eclipse.emf.ecore.EObject, String> fqn =
         o -> "id:" + o.eResource().getURIFragment(o);
 

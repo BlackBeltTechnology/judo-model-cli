@@ -100,7 +100,7 @@ created EntityType demo::entities::Customer (+2 contained)
 A wrong value is rejected before anything is written, with the valid set:
 
 ```
-error dataFeature: 'foo' is not a DataMember of Currency
+error dataFeature: 'foo' is not an allowed value
 valid code · name · formattedString · scale · paymentMethodForSap
 ```
 
