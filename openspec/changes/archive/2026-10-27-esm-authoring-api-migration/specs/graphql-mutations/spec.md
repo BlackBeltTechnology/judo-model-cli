@@ -166,7 +166,7 @@ before any write, in two layers:
   (FQN normalized or rejected; an ambiguous short name is rejected with the candidates' FQNs);
 - the API layer: `EsmUtils.setValue`/`addValue` checks membership in the candidates (which
   already exclude `superTypes` cycles and anything EVL rejects) and the field metadata.
-All fields SHALL be validated before any write. A wrong value SHALL fail with exit 2, an `error`
+Fields SHALL be taken in command order, each validated against the state the earlier fields of the same command left (so `--set accessType=DERIVED --set getterExpression=…` works) and then written; every failure SHALL be reported and any failure SHALL fail the whole command with nothing written (the step is rolled back). A wrong value SHALL fail with exit 2, an `error`
 line naming the field and the value and carrying the API's condition or rejection text when there
 is one, a `valid` line with the (capped) valid labels when there are candidates, and a `fix` line
 when a runnable command resolves it (otherwise a `why` line); nothing is written. Field names are
@@ -278,3 +278,7 @@ SHALL be idempotent: members already placed SHALL NOT be duplicated.
 - **GIVEN** a TO with no pages
 - **WHEN** the agent runs `fill <inputToFqn> --pages form`
 - **THEN** only the form is created and populated; no view or table exists afterwards
+
+#### Scenario: A field enabled by an earlier field of the same command
+- **WHEN** the agent runs `create -t Access --ns <actor> --set target=<to> --set accessType=DERIVED --set getterExpression=<expr>`
+- **THEN** the access is created DERIVED with the getter expression, exit 0

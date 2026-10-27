@@ -91,6 +91,17 @@ class WriteReportingTest {
         }
     }
 
+    /** A field that applies only after another field of the same command is accepted (fields apply in order). */
+    @Test
+    void dependentFieldsInOneCommand() {
+        Result r = run("create -t Access --ns DebateTest::Actor -n allDebates --set target=DebateTest::DebateTO"
+            + " --set accessType=DERIVED --set getterExpression=DebateTest::Debate.all()");
+
+        assertEquals(0, r.exit(), r.text());
+        var access = element("DebateTest::Actor.allDebates", hu.blackbelt.judo.meta.esm.accesspoint.Access.class);
+        assertEquals("DebateTest::Debate.all()", access.getGetterExpression());
+    }
+
     /** Two rejected fields: both reported, nothing written. */
     @Test
     void twoRejectedFieldsAreBothReportedAndNothingIsWritten() throws Exception {

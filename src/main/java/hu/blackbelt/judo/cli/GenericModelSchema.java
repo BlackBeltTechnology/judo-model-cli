@@ -347,7 +347,19 @@ public class GenericModelSchema {
      * Resolves a Fully Qualified Name to an EObject.
      */
     public Optional<EObject> resolve(String fqn) {
-        return fqnResolver.resolve(fqn);
+        Optional<EObject> found = fqnResolver.resolve(fqn);
+        if (found.isPresent() || fqn == null || !(fqn.contains("::") || fqn.contains("."))) return found;
+        // An FQN given without the model-name prefix (measures::Mass, as describe prints it) (0035)
+        String root = rootName();
+        return root == null || fqn.startsWith(root + "::") ? found : fqnResolver.resolve(root + "::" + fqn);
+    }
+
+    private String rootName() {
+        Resource resource = getResource();
+        if (resource == null || resource.getContents().isEmpty()) return null;
+        EObject root = resource.getContents().get(0);
+        var name = root.eClass().getEStructuralFeature("name");
+        return name == null ? null : (String) root.eGet(name);
     }
 
     /**

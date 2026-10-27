@@ -1,5 +1,7 @@
 # 0023 — No ColumnReference for a supertype feature column
 
+**Status: closed (task 5.1).** Placement goes through `EsmUtils.placeFeature`, the Designer's creators; northwind evidence ignored (reference too old).
+
 Source: reconstruction-test (northwind), northwind: 3 columns.
 
 ## What happens

@@ -286,6 +286,16 @@ class ApiMigrationRegressionTest {
         assertTrue(r.text().contains("composition"), r.text());
     }
 
+    /** 0035: a nested FQN without the model-name prefix resolves like the full FQN (--ns and target). */
+    @Test
+    void fqnWithoutModelPrefixResolves() {
+        ok("create -t Unit --ns measures::Mass -n microgram --set rateDividend=0.000000001 --set rateDivisor=1 --set symbol=ug");
+        assertNotNull(element("DebateTest::measures::Mass::microgram", EObject.class));
+        ok("update measures::Mass::microgram --set symbol=mcg");
+        EObject unit = element("DebateTest::measures::Mass::microgram", EObject.class);
+        assertEquals("mcg", unit.eGet(unit.eClass().getEStructuralFeature("symbol")));
+    }
+
     /** A column re-bound to an unplaced inherited member (offered by the API) binds that member. */
     @Test
     void columnRebindsToAnInheritedMember() {

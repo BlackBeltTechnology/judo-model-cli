@@ -65,8 +65,8 @@ The CLI uses a **daemon architecture**:
 |---------|-------------|
 | `query` | `query <model> <Type> --select --where --limit`; bad type/field/operator → `error` + `valid` |
 | `graphql` | GraphQL queries (cross-model, trace, Mermaid) and mutations (same engine as flat) |
-| `create` | `create -t <Type> --ns <parent> [-n] [--set f=v]`; `--schema` describes fields |
-| `update` | `update <fqn> --set/--unset/--add/--remove/--clear`; `--add feature --feature a,b [--as role]` |
+| `create` | `create -t <Type> --ns <parent> [-n] [--set f=v]`; Designer creators via `EsmUtils` (pages on entity/TO, binding/query/dedicated creators); types made another way print their route + `fix`; `--schema` describes fields (valid lists = API candidates, from an element created in an aborted step) |
+| `update` | `update <fqn> --set/--unset/--add/--remove/--clear` (fields in order, through `EsmUtils.setValue/addValue/removeValue` with the Designer's follow-on changes; virtual fields `cardinality`, `composition`, `aggregation`, `featuresAsOptional`); `--add feature --feature a,b [--as role]` (roles from `getPlacementRoles`) |
 | `delete` | `delete <fqn> [--cascade] [--empty-pages]` (refuses when referenced) |
 | `move` | `move <fqn> --index/--before/--after` (same parent) |
 | `relocate` | `relocate <fqn> --to <parent>` (new parent, keeps xmi:id) |
@@ -82,7 +82,7 @@ The CLI uses a **daemon architecture**:
 | `server` | Server management (status, stop) |
 
 `<fqn>` everywhere = FQN, `id:<xmi:id>` or unique short name (`Customer.email`).
-Output lines: `created/changed/removed ...`, then `error` / `valid` / `fix` on rejection (exit 2).
+Output lines: `created/changed/removed ...`, then `error` / `valid` / `fix` / `why` on rejection (exit 2). FQNs may omit the model name (`measures::Mass`).
 `--set f=null` is rejected (use `--unset`); `--set f=""` is an empty string.
 
 ## Quick Commands
@@ -108,7 +108,8 @@ java -jar $CLI_JAR -m $MODEL_PATH query esm EntityType --select fqn,name --limit
 java -jar $CLI_JAR -m $MODEL_PATH graphql '{ esm { entitytypes(where: {name: {eq: "Address"}}) { items { fqn } } } }'
 
 # Discover fields and valid values
-java -jar $CLI_JAR -m $MODEL_PATH create -t DataColumn --ns "<tableFqn>" --schema
+java -jar $CLI_JAR -m $MODEL_PATH create -t DataMember --ns "<toFqn>" --schema   # valid lists from EsmUtils
+java -jar $CLI_JAR -m $MODEL_PATH update "<tableFqn>" --schema feature           # placeable features + roles
 java -jar $CLI_JAR -m $MODEL_PATH update "<fqn>" --schema
 
 # Mutations

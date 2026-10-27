@@ -1,5 +1,7 @@
 # 0028 — CLI output drifts from the graphql-mutations spec
 
+**Status: open, unchanged by the migration.** The drift is in reporting text (`did` echoes, `--json` error object, old→new in `changed`), not in the authoring rules.
+
 Source: esm-authoring-api-migration task 1.4 (probing the contract to freeze), northwind `reference.model`
 copy, in-process daemon session, 2026-10-26.
 

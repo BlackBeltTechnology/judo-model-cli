@@ -1,5 +1,7 @@
 # 0022 — Columns placed in an embedded table bind the member, not its inherited reference
 
+**Status: closed (task 5.1), reference history.** Columns are placed with `EsmUtils.placeFeature` → `addDataColumn`, which binds `attrRef.getMember()`, as today's Designer does. The inherited wrapper in the northwind reference is from an older Designer.
+
 Source: reconstruction-test (northwind), northwind: 55 columns.
 
 ## What happens

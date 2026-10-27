@@ -1971,11 +1971,12 @@ public class EsmMutations {
     static final String OP_CLEAR = "_clear";
 
     /**
-     * Applies field values and field ops to an element (D2 + D4). Phase 1 validates every field
-     * read-only (lexical rules, applicability, editability, conversion, candidate resolution) and
-     * collects all failures; any failure writes nothing. Phase 2 writes through
-     * {@code EsmUtils.setValue} / {@code addValue} / {@code removeValue}, which apply the Designer's
-     * follow-on changes; a rejection there fails the whole step (the transaction rolls back).
+     * Applies field values and field ops to an element (D2 + D4). Fields are taken in command order:
+     * each is validated (lexical rules, applicability, editability, conversion, candidate resolution)
+     * against the state the earlier fields left, then written through {@code EsmUtils.setValue} /
+     * {@code addValue} / {@code removeValue}, which apply the Designer's follow-on changes. Every
+     * failure is collected; any failure fails the whole step (the transaction rolls back, nothing is
+     * written).
      *
      * <p>{@code null} is an error (use unset), {@code ""} is a real empty string (string attributes
      * only), a list value replaces the whole list, add/remove/clear edit lists.
@@ -1984,29 +1985,35 @@ public class EsmMutations {
      */
     @SuppressWarnings("unchecked")
     private int setAttributes(EObject element, Map<String, Object> input) {
-        List<Write> plan = new ArrayList<>();
+        int count = 0;
         List<String> rejected = new ArrayList<>();
         for (Map.Entry<String, Object> entry : input.entrySet()) {
             String key = entry.getKey();
             Object value = entry.getValue();
             if (ROUTING_FIELDS.contains(key)) continue;
             try {
-                switch (key) {
-                    case OP_UNSET -> { for (String f : asStringList(value)) plan.add(planUnset(element, f, false)); }
-                    case OP_CLEAR -> { for (String f : asStringList(value)) plan.add(planUnset(element, f, true)); }
-                    case OP_ADD -> plan.addAll(planListOp(element, (Map<String, Object>) value, true));
-                    case OP_REMOVE -> plan.addAll(planListOp(element, (Map<String, Object>) value, false));
-                    default -> plan.add(planSet(element, key, value));
+                // each field is validated against the state the earlier fields of this command left
+                // (e.g. accessType=DERIVED enables getterExpression), then written
+                List<Write> writes = switch (key) {
+                    case OP_UNSET -> asStringList(value).stream().map(f -> planUnset(element, f, false)).toList();
+                    case OP_CLEAR -> asStringList(value).stream().map(f -> planUnset(element, f, true)).toList();
+                    case OP_ADD -> planListOp(element, (Map<String, Object>) value, true);
+                    case OP_REMOVE -> planListOp(element, (Map<String, Object>) value, false);
+                    default -> List.of(planSet(element, key, value));
+                };
+                for (Write w : writes) {
+                    w.apply(element);
+                    count++;
                 }
             } catch (MutationInputException | IllegalArgumentException ex) {
                 rejected.add(ex.getMessage());
             }
         }
         if (!rejected.isEmpty()) {
+            // any failure fails the step: the transaction rolls every write of this command back
             throw new MutationInputException(String.join("\n", rejected));
         }
-        for (Write w : plan) w.apply(element);
-        return plan.size();
+        return count;
     }
 
     /** One planned API edit: {@code values} are candidate objects / converted literals. */

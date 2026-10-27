@@ -1,5 +1,7 @@
 # 0020 — `create -t MeasuredType` is handled as `CustomType`
 
+**Status: closed (task 4.2).** `create -t MeasuredType --set storeUnit=<unit>` calls `EsmUtils.createMeasuredType` (`CreationRouteTest.measuredType`).
+
 Source: reconstruction-test (northwind), northwind: 4 measured types missing, and every member, field and column typed by them (weight, totalWeight).
 
 ## What happens

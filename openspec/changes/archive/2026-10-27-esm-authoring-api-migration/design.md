@@ -97,7 +97,11 @@ path of a failed mutation), not undone, so it leaves no undo or redo entry; a te
 dirty state and undo/redo stacks are unchanged afterwards.
 
 ### D4 Validate first, then write; change reporting
-Two phases, keeping "Errors are actionable" (validate fully BEFORE any side effect, `error` + `fix`):
+Fields in command order, keeping "Errors are actionable" (`error` + `fix`; any failure → nothing written).
+Implementation note (after the 7.2 reconstruction run): a field is validated against the state the
+earlier fields of the same command left, then written; all failures are collected and any failure rolls
+the step back. Validating every field against the pre-command state rejected order-dependent input
+(`accessType=DERIVED` then `getterExpression`). Per field:
 1. validate every field read-only: lexical checks (D2), `isFeatureApplicable`, `isFeatureEditable`,
    and candidate resolution (`--unset f` is `setValue(f, null)`; whether clearing is allowed is decided by
    the API in phase 2, `isUnsettable` is only shown in `--schema`). Collect all failures; each is an `error` line
