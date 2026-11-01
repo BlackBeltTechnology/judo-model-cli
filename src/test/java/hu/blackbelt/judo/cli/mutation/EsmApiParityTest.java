@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 import hu.blackbelt.judo.cli.JudoModelServer;
 import hu.blackbelt.judo.meta.esm.runtime.EsmUtils;
-import hu.blackbelt.judo.meta.esm.runtime.VirtualFeature;
+import hu.blackbelt.judo.meta.esm.runtime.EsmUtils.VirtualFeature;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;

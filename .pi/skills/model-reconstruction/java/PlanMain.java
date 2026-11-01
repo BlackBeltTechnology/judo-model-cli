@@ -2,7 +2,7 @@ package recon;
 
 import hu.blackbelt.judo.cli.mutation.EsmFieldNames;
 import hu.blackbelt.judo.meta.esm.cli.EsmFqnResolverImpl;
-import hu.blackbelt.judo.meta.esm.runtime.CreationRoute;
+import hu.blackbelt.judo.meta.esm.runtime.EsmUtils.CreationRoute;
 import hu.blackbelt.judo.meta.esm.runtime.EsmUtils;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;

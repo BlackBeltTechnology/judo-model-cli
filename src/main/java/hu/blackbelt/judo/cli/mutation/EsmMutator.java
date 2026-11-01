@@ -83,7 +83,7 @@ public final class EsmMutator {
      * D5: the message for a type whose route is not a create (CONNECTOR, PAGE_FILL, INHERITANCE,
      * NOT_AUTHORED, MenuItemAccess); empty for creatable, DEDICATED and PLACEMENT types.
      */
-    public static Optional<String> routeError(EClass eClass, hu.blackbelt.judo.meta.esm.runtime.CreationRoute route) {
+    public static Optional<String> routeError(EClass eClass, hu.blackbelt.judo.meta.esm.runtime.EsmUtils.CreationRoute route) {
         String type = eClass.getName();
         String head = "error " + type + " is created automatically, not with create -t";
         String why = "\nwhy " + route.description();
@@ -216,24 +216,24 @@ public final class EsmMutator {
      */
     public void fill(TransferObjectType to, java.util.Set<String> pages) {
         // D7: create each selected missing page as addAllPages names it, then fill only those pages
-        java.util.Set<hu.blackbelt.judo.meta.esm.runtime.PageKind> kinds = java.util.EnumSet.noneOf(hu.blackbelt.judo.meta.esm.runtime.PageKind.class);
-        if (pages.contains("view")) { EsmUtils.addView(to); kinds.add(hu.blackbelt.judo.meta.esm.runtime.PageKind.VIEW); }
-        if (pages.contains("form")) { EsmUtils.addForm(to); kinds.add(hu.blackbelt.judo.meta.esm.runtime.PageKind.FORM); }
-        if (pages.contains("table")) { EsmUtils.addTable(to); kinds.add(hu.blackbelt.judo.meta.esm.runtime.PageKind.TABLE); }
+        java.util.Set<hu.blackbelt.judo.meta.esm.runtime.EsmUtils.PageKind> kinds = java.util.EnumSet.noneOf(hu.blackbelt.judo.meta.esm.runtime.EsmUtils.PageKind.class);
+        if (pages.contains("view")) { EsmUtils.addView(to); kinds.add(hu.blackbelt.judo.meta.esm.runtime.EsmUtils.PageKind.VIEW); }
+        if (pages.contains("form")) { EsmUtils.addForm(to); kinds.add(hu.blackbelt.judo.meta.esm.runtime.EsmUtils.PageKind.FORM); }
+        if (pages.contains("table")) { EsmUtils.addTable(to); kinds.add(hu.blackbelt.judo.meta.esm.runtime.EsmUtils.PageKind.TABLE); }
         EsmUtils.addFeaturesToRepresentations(to, kinds);
     }
 
     /** CLI {@code --as} names of the API's placement roles (spec: feature-bound widgets). */
-    private static final java.util.Map<hu.blackbelt.judo.meta.esm.runtime.PlacementRole, String> ROLE_NAMES = java.util.Map.of(
-        hu.blackbelt.judo.meta.esm.runtime.PlacementRole.FIELD, "field",
-        hu.blackbelt.judo.meta.esm.runtime.PlacementRole.COLUMN, "column",
-        hu.blackbelt.judo.meta.esm.runtime.PlacementRole.RELATION_COLUMN, "relationColumn",
-        hu.blackbelt.judo.meta.esm.runtime.PlacementRole.FILTER, "filter",
-        hu.blackbelt.judo.meta.esm.runtime.PlacementRole.TABLE_ACTION, "tableAction",
-        hu.blackbelt.judo.meta.esm.runtime.PlacementRole.BULK_ACTION, "bulkAction",
-        hu.blackbelt.judo.meta.esm.runtime.PlacementRole.ROW_ACTION, "rowAction");
+    private static final java.util.Map<hu.blackbelt.judo.meta.esm.runtime.EsmUtils.PlacementRole, String> ROLE_NAMES = java.util.Map.of(
+        hu.blackbelt.judo.meta.esm.runtime.EsmUtils.PlacementRole.FIELD, "field",
+        hu.blackbelt.judo.meta.esm.runtime.EsmUtils.PlacementRole.COLUMN, "column",
+        hu.blackbelt.judo.meta.esm.runtime.EsmUtils.PlacementRole.RELATION_COLUMN, "relationColumn",
+        hu.blackbelt.judo.meta.esm.runtime.EsmUtils.PlacementRole.FILTER, "filter",
+        hu.blackbelt.judo.meta.esm.runtime.EsmUtils.PlacementRole.TABLE_ACTION, "tableAction",
+        hu.blackbelt.judo.meta.esm.runtime.EsmUtils.PlacementRole.BULK_ACTION, "bulkAction",
+        hu.blackbelt.judo.meta.esm.runtime.EsmUtils.PlacementRole.ROW_ACTION, "rowAction");
 
-    public static String roleName(hu.blackbelt.judo.meta.esm.runtime.PlacementRole role) {
+    public static String roleName(hu.blackbelt.judo.meta.esm.runtime.EsmUtils.PlacementRole role) {
         return ROLE_NAMES.getOrDefault(role, role.name().toLowerCase(java.util.Locale.ROOT));
     }
 
@@ -250,7 +250,7 @@ public final class EsmMutator {
             throw new IllegalArgumentException(name + " cannot be placed in " + describe(container));
         }
         String valid = "\nvalid " + String.join(" \u00b7 ", roles.stream().map(EsmMutator::roleName).toList());
-        hu.blackbelt.judo.meta.esm.runtime.PlacementRole role;
+        hu.blackbelt.judo.meta.esm.runtime.EsmUtils.PlacementRole role;
         if (as != null) {
             role = roles.stream().filter(r -> roleName(r).equals(as)).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("--as " + as + " is not a role for " + name + " here" + valid));

@@ -1194,11 +1194,11 @@ public class EsmMutations {
                     typeInput.remove(targetField.get());
                 }
             } else if (noContainment && route.isPresent()
-                    && route.get().kind() == hu.blackbelt.judo.meta.esm.runtime.CreationRoute.Kind.PLACEMENT) {
+                    && route.get().kind() == hu.blackbelt.judo.meta.esm.runtime.EsmUtils.CreationRoute.Kind.PLACEMENT) {
                 throw new MutationInputException(EsmMutator.placementError(eClass, container,
                     esmSchema.getFqn(container).orElse("<container>")));
             } else if (noContainment && route.isPresent()
-                    && route.get().kind() == hu.blackbelt.judo.meta.esm.runtime.CreationRoute.Kind.DEDICATED) {
+                    && route.get().kind() == hu.blackbelt.judo.meta.esm.runtime.EsmUtils.CreationRoute.Kind.DEDICATED) {
                 typeInput = new HashMap<>(typeInput);
                 viaEsmUtils = Optional.of(createDedicated(eClass, container, typeInput));
             }
@@ -2027,7 +2027,7 @@ public class EsmMutations {
             }
         }
 
-        private void check(hu.blackbelt.judo.meta.esm.runtime.EditResult result) {
+        private void check(hu.blackbelt.judo.meta.esm.runtime.EsmUtils.EditResult result) {
             if (!result.applied() && result.rejection().isPresent()) {
                 throw new MutationInputException("error " + cli + ": " + result.rejection().get());
             }

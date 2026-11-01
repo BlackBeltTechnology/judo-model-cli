@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import hu.blackbelt.judo.cli.JudoModelServer;
 import hu.blackbelt.judo.meta.esm.operation.Operation;
 import hu.blackbelt.judo.meta.esm.runtime.EsmUtils;
-import hu.blackbelt.judo.meta.esm.runtime.PlacementRole;
+import hu.blackbelt.judo.meta.esm.runtime.EsmUtils.PlacementRole;
 import hu.blackbelt.judo.meta.esm.structure.DataMember;
 import hu.blackbelt.judo.meta.esm.structure.InheritedDataFeatureReference;
 import hu.blackbelt.judo.meta.esm.structure.TransferObjectType;
