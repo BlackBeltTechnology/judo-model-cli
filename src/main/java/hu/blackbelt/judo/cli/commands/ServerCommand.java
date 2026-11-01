@@ -8,8 +8,6 @@ import hu.blackbelt.judo.cli.graphql.ModelSchemaRegistry;
 import hu.blackbelt.judo.cli.server.PersistenceThread;
 import java.util.Map;
 import java.util.concurrent.Callable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
@@ -29,16 +27,13 @@ import picocli.CommandLine.Option;
 )
 public class ServerCommand implements Callable<Integer> {
 
-    private static final Logger LOG = LoggerFactory.getLogger(
-        ServerCommand.class
-    );
+    @picocli.CommandLine.Spec
+    picocli.CommandLine.Model.CommandSpec spec;
 
     @Override
     public Integer call() {
         // Show help - picocli will handle this via mixinStandardHelpOptions
-        LOG.info("Usage: server <command>");
-        LOG.info("Commands: status, stop");
-        LOG.info("Run 'server --help' for more information.");
+        spec.commandLine().usage(spec.commandLine().getOut());
         return 0;
     }
 
@@ -52,12 +47,11 @@ public class ServerCommand implements Callable<Integer> {
     )
     public static class StatusCommand implements Callable<Integer> {
 
-        private static final Logger LOG = LoggerFactory.getLogger(
-            StatusCommand.class
-        );
-
         @Option(names = { "--json" }, description = "Output as JSON")
         private boolean jsonOutput;
+
+        @picocli.CommandLine.Spec
+        picocli.CommandLine.Model.CommandSpec spec;
 
         private final ObjectMapper objectMapper = new ObjectMapper().enable(
             SerializationFeature.INDENT_OUTPUT
@@ -65,12 +59,13 @@ public class ServerCommand implements Callable<Integer> {
 
         @Override
         public Integer call() {
+            java.io.PrintWriter out = spec.commandLine().getOut();
             JudoModelServer server = JudoModelServer.getInstance();
             if (server == null) {
                 if (jsonOutput) {
-                    LOG.info("{{\"running\": false}}");
+                    out.println("{\"running\": false}");
                 } else {
-                    LOG.info("Server: Not running");
+                    out.println("Server: Not running");
                 }
                 return 0;
             }
@@ -118,37 +113,31 @@ public class ServerCommand implements Callable<Integer> {
                 }
                 json.set("models", modelsNode);
                 try {
-                    LOG.info(objectMapper.writeValueAsString(json));
+                    out.println(objectMapper.writeValueAsString(json));
                 } catch (Exception e) {
-                    LOG.error("Failed to serialize status: {}", e.getMessage());
+                    out.println("error failed to serialize status: " + e.getMessage());
                     return 1;
                 }
             } else {
-                LOG.info("Server Status");
-                LOG.info("=============");
-                LOG.info("");
-                LOG.info("Running:      true");
-                LOG.info("Port:         {}", server.getPort());
-                LOG.info("Model Path:   {}", server.getModelPath());
-                LOG.info("Model State:  {}", modelState);
+                out.println("Server Status");
+                out.println("=============");
+                out.println("");
+                out.println("Running:      true");
+                out.println("Port:         " + server.getPort());
+                out.println("Model Path:   " + server.getModelPath());
+                out.println("Model State:  " + modelState);
                 if (modelError != null) {
-                    LOG.info("Model Error:  {}", modelError.getMessage());
+                    out.println("Model Error:  " + modelError.getMessage());
                 }
-                LOG.info("");
-                LOG.info(
-                    "Unsaved Changes: {}",
-                    hasUnsavedChanges ? "YES" : "no"
-                );
+                out.println("");
+                out.println("Unsaved Changes: " + (hasUnsavedChanges ? "YES" : "no"));
                 if (persistence != null) {
-                    LOG.info(
-                        "Dirty File:      {}",
-                        persistence.getDirtyFilePath()
-                    );
+                    out.println("Dirty File:      " + persistence.getDirtyFilePath());
                 }
 
                 // Show model loading status
-                LOG.info("");
-                LOG.info("Models:");
+                out.println("");
+                out.println("Models:");
                 for (Map.Entry<String, String> entry : modelStatus.entrySet()) {
                     String statusIcon = switch (entry.getValue()) {
                         case "loaded" -> "✓";
@@ -156,12 +145,7 @@ public class ServerCommand implements Callable<Integer> {
                         case "pending" -> "○";
                         default -> "?";
                     };
-                    LOG.info(
-                        "  {} {} ({})",
-                        statusIcon,
-                        entry.getKey().toUpperCase(),
-                        entry.getValue()
-                    );
+                    out.println("  " + statusIcon + " " + entry.getKey().toUpperCase() + " (" + entry.getValue() + ")");
                 }
             }
 
@@ -179,21 +163,21 @@ public class ServerCommand implements Callable<Integer> {
     )
     public static class StopCommand implements Callable<Integer> {
 
-        private static final Logger LOG = LoggerFactory.getLogger(
-            StopCommand.class
-        );
-
         @Option(
             names = { "-f", "--force" },
             description = "Stop even if there are unsaved changes"
         )
         private boolean force;
 
+        @picocli.CommandLine.Spec
+        picocli.CommandLine.Model.CommandSpec spec;
+
         @Override
         public Integer call() {
+            java.io.PrintWriter out = spec.commandLine().getOut();
             JudoModelServer server = JudoModelServer.getInstance();
             if (server == null) {
-                LOG.info("No server is running.");
+                out.println("No server is running.");
                 return 0;
             }
 
@@ -205,15 +189,14 @@ public class ServerCommand implements Callable<Integer> {
 
             // Check for unsaved changes unless --force is used
             if (!force && hasUnsavedChanges) {
-                LOG.warn(
-                    "There are unsaved changes. Use --force to stop anyway, or 'save' first."
-                );
+                out.println("error there are unsaved changes");
+                out.println("fix judo-cli -m " + server.getModelPath() + " save   # or: server stop --force");
                 return 1;
             }
 
             // Request shutdown
             server.requestShutdown();
-            LOG.info("Server stopping...");
+            out.println("Server stopping...");
             return 0;
         }
     }
