@@ -57,7 +57,13 @@ final class FlatMutation {
             CrossModelSchema.COMMENT.remove();
         }
         try {
-            return report(out, err, MAPPER.readTree(response), field, dryRun, json, brief, response);
+            int exit = report(out, err, MAPPER.readTree(response), field, dryRun, json, brief, response);
+            if (exit == EXIT_OK && !json) {
+                // advisory: iconName is free text, but an unknown name shows no icon in the app
+                IconsCommand.warnings((Map<?, ?>) (variables.get("in") instanceof Map<?, ?> m ? m : null))
+                    .forEach(w -> err.println("warn " + w));
+            }
+            return exit;
         } catch (Exception e) {
             err.println("error " + e.getMessage());
             return EXIT_REJECTED;

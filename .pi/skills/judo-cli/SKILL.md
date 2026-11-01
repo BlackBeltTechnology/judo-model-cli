@@ -73,6 +73,7 @@ The CLI uses a **daemon architecture**:
 | `fill` | `fill <toFqn> [--pages]` (create + populate pages, idempotent) |
 | `split` | `split <container> --layout VERTICAL\|HORIZONTAL` |
 | `status` | Unsaved edits, intent, unsaved changes |
+| `icons [query]` | Icon names for `iconName`/`applicationIcon` (Material Design Icons, as the Designer's picker); query matches name, alias or tag. An unknown icon name in `--set` is written but warned, with similar names |
 | `mermaid` | `mermaid model [--scope --depth --split aggregate\|package\|none --kinds --members --md]`: in-memory model as Mermaid; `mermaid from <file\|->`: saved JSON → Mermaid; `query/graphql --mermaid` |
 | `validate` | ESM EVL + esm2ui/UI EVL + transform dry-run on the in-memory model; `--skip esm2ui,transform` |
 | `transform` | Pipeline on the in-memory model (+ esm2ui) |

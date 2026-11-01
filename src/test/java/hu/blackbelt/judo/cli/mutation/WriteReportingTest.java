@@ -13,6 +13,7 @@ import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.stream.Collectors;
 import org.eclipse.emf.ecore.EObject;
 import org.junit.jupiter.api.AfterEach;
@@ -232,6 +233,37 @@ class WriteReportingTest {
         assertEquals(0, r.exit(), r.text());
         assertEquals("", element(column, DataColumn.class).getIconName());
         assertTrue(r.text().contains("changed " + column + ".iconName"), r.text());
+    }
+
+    /** An unknown icon name is written (iconName is free text) but warned, with similar known icons. */
+    @Test
+    void unknownIconNameIsWrittenWithAWarning() {
+        String column = "DebateTest::DebateTO::TransferObject_Table::title";
+        Result r = run("update " + column + " --set iconName=warehose");
+
+        assertEquals(0, r.exit(), r.text());
+        assertEquals("warehose", element(column, DataColumn.class).getIconName());
+        assertTrue(r.text().contains("warn iconName: 'warehose' is not a known icon"), r.text());
+        assertTrue(r.text().contains("warehouse"), "suggests similar icons: " + r.text());
+    }
+
+    /** Known icon names (MDI and the legacy underscore names) are not warned. */
+    @Test
+    void knownIconNameIsNotWarned() {
+        String column = "DebateTest::DebateTO::TransferObject_Table::title";
+        for (String icon : List.of("warehouse", "chevron_right")) {
+            Result r = run("update " + column + " --set iconName=" + icon);
+            assertEquals(0, r.exit(), r.text());
+            assertFalse(r.text().contains("warn iconName"), r.text());
+        }
+    }
+
+    /** icons <query> lists matching icon names (name, alias or tag), as the Designer's icon browser. */
+    @Test
+    void iconsCommandSearchesTheCatalog() {
+        Result r = run("icons warehouse");
+        assertEquals(0, r.exit(), r.text());
+        assertTrue(r.text().lines().anyMatch("warehouse"::equals), r.text());
     }
 
     /** cardinality 0..* clears reverseCascadeDelete on an entity relation; both visible in the result. */

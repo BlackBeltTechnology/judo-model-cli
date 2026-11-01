@@ -101,6 +101,7 @@ import picocli.CommandLine.ScopeType;
         FillCommand.class,
         hu.blackbelt.judo.cli.commands.SplitCommand.class,
         hu.blackbelt.judo.cli.commands.StatusCommand.class,
+        hu.blackbelt.judo.cli.commands.IconsCommand.class,
         hu.blackbelt.judo.cli.commands.MermaidCommand.class,
         SaveCommand.class,
         hu.blackbelt.judo.cli.commands.MergeCommand.class,

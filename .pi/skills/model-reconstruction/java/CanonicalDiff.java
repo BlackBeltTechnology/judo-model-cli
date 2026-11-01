@@ -17,7 +17,9 @@ public final class CanonicalDiff {
                 case MISSING -> "missing " + key + "  reference=" + reference;
                 case EXTRA -> "extra   " + key + "  rebuilt=" + rebuilt;
                 case CHANGED -> "changed " + key + "  reference=" + reference + "  rebuilt=" + rebuilt;
-                case EQUIVALENT -> "equiv   " + key + "  " + (reference == null ? "rebuilt=" + rebuilt + " (reference unset)" : "reference=" + reference + " (rebuilt unset)");
+                case EQUIVALENT -> "equiv   " + key + "  " + (reference == null ? "rebuilt=" + rebuilt + " (reference unset)"
+                    : rebuilt == null ? "reference=" + reference + " (rebuilt unset)"
+                    : "reference=" + reference + "  rebuilt=" + rebuilt + " (same member)");
             };
         }
     }
@@ -42,10 +44,20 @@ public final class CanonicalDiff {
             } else if (b == null) {
                 out.add(new Diff(isDefault(k, a, defaults) ? Kind.EQUIVALENT : Kind.MISSING, k, a, null));
             } else if (!a.equals(b)) {
-                out.add(new Diff(Kind.CHANGED, k, a, b));
+                out.add(new Diff(sameMember(k, a, b) ? Kind.EQUIVALENT : Kind.CHANGED, k, a, b));
             }
         }
         return out;
+    }
+
+    /**
+     * R24: a widget bound to a member or to the member's InheritedDataFeatureReference ({@code <member>/inherited})
+     * is the same binding: the UI generator reads both through {@code getMember()}. Which one a model holds
+     * depends on its edit history (Designer's purifyAttribute rebinds embedded-table columns/filters).
+     */
+    private static boolean sameMember(String key, String a, String b) {
+        return (key.endsWith("|dataFeature") || key.endsWith("|relationFeature"))
+            && (a.equals(b + "/inherited") || b.equals(a + "/inherited"));
     }
 
     private static boolean isDefault(String key, String value, Map<String, String> defaults) {

@@ -9,31 +9,39 @@ command, saves, compares). Work dir: `/tmp/ri`.
 Verdicts: **cli-defect** (fixed or open), **planner** (my tool, fixed), **reference** (leftover in the
 reference model the Designer would not produce today), **perf**.
 
-## Result (2026-11-01)
+## Result (2026-11-01, judo-meta-esm 1.2.0-SNAPSHOT with owner table actions)
 
-Rebuilt from an empty seed through CLI commands only, in waves until a wave made no progress
-(≈ 20,000 commands over the runs).
+Rebuilt from an empty seed through CLI commands only, in waves until a wave made no progress.
 
 | | Lines |
 |---|---|
 | Reference canonical lines | 54,278 |
-| Matched exactly | **53,151 (97.9%)** |
-| Equivalent (unset vs default / `""`, R21/R35) | 1,413 |
-| Real differences left | 1,206 (367 missing, 79 extra, 760 changed) |
+| Matched exactly | **54,208 (99.9%)** |
+| Equivalent | 2,158: unset vs default / `""` (R21/R35), and 745 member vs `member/inherited` bindings (R24) |
+| Real differences left | **149** (57 missing, 79 extra, 13 changed) |
 
-What is left, by cause (`/tmp/ri/classify.py` over the final diff):
+History: 53,151 matched / 1,206 left before judo-meta-esm `place-owner-operations-as-table-actions`
+(R18: 312 → 0, no CLI change needed); 894 left before R24 was recognised as equivalent.
 
-| Lines | Cause | Fix belongs to |
+R24 is not a reference leftover but Designer history: `addDataColumn` binds the member, `purifyAttribute`
+(run on many member/TO edits) rebinds embedded-table columns/filters to the `InheritedDataFeatureReference`.
+Rackinspect holds both forms, even within one TO. The UI generator reads both through `getMember()`, so the
+compare counts them as equivalent (`equiv … (same member)`).
+
+What is left, by cause (`/tmp/ri/classify.py` over the final diff). None is a CLI defect or an API gap:
+each value is one the current Designer cannot set either.
+
+| Lines | Cause | Why not reproducible |
 |---|---|---|
-| 745 | R24 relation-table columns/filters bound to the member's inherited reference (older Designer); API offers members only | reference (re-save) or judo-meta-esm |
-| 312 | R18 the page owner's operations as relation-table actions; `getPlaceableFeatures` does not offer them | **judo-meta-esm** |
-| 79 | R26 entity members without self-binding; `binding` cannot be cleared | reference (re-save) |
-| 42 | R33 `rowsPerPage`/`autocompleteRows`/`smallTable` set where the bound relation's cardinality makes them read-only | reference leftover |
-| 8 | R29 `representationComponent=button` not allowed for these relations | reference leftover / judo-meta-esm rule |
-| 20 | single leftovers: binding on members of an unmapped TO, a self-bound DERIVED TO member, R27 dangling operation binding, R28 field enabled by itself, a column in a `button` table | reference leftovers |
+| 79 | R26 entity members without self-binding | Designer sets it on create since 2020 (`createAttribute`); not clearable in Designer or API |
+| 42 | R33 `rowsPerPage`/`autocompleteRows`/`smallTable` on relations whose cardinality makes them read-only | set before a cardinality change; read-only in Designer and API |
+| 8 | R29 `representationComponent=button` not allowed for the relation | same: not offered for the current cardinality |
+| 20 | single leftovers: binding on members of an unmapped TO, a self-bound DERIVED TO member, R27 dangling operation binding, R28 field enabled by itself, a column in a `button` table | invalid or not offered today |
 
-No remaining difference is a CLI defect. Every CLI defect the run found is fixed and covered by a test
-(R1, R2, R3, R11, R13, R15, R20, R37, R38).
+Icon check: the 125 distinct icon names in the reference were checked with `EsmUtils.isKnownIconName`;
+one is unknown, `mdi:office-building-marker-outline` (menu item `GenericUser::prsesPartnerMenu`). Nothing in
+the generator strips an `mdi:` prefix, so that menu item shows no icon: a reference bug the new CLI icon
+warning catches.
 
 ## Issues
 
@@ -50,7 +58,7 @@ No remaining difference is a CLI defect. Every CLI defect the run found is fixed
 | R15 | `--set required=true` on a mapped TO member is rejected (`required: does not apply … MAPPED and read-only`) although the member already has that value from its binding. 220+ commands, and every placement of those members failed after it. | cli-defect | **fixed**: setting a read-only / not-applicable field to the value it already has is a no-op; a different value is still rejected; test `WriteReportingTest.settingAReadOnlyFieldToItsValueIsANoOp` |
 | R16 | Widget rename right after placement guessed the FQN (`container::<feature>`), but default widget names differ (`toggleActive` vs `toggleActiveCompanyAddress`) and a filter's FQN can hit the column of the same feature (`name: computed on DataColumn`). | planner | fixed: renames next wave, paired by the feature the widget shows |
 | R17 | `--as field` for an operation in a group: valid role is `action`. | planner | fixed: `--as` only where the slot decides (row/table/bulk actions, filters, columns) |
-| R18 | The reference places operations of the **owning** TO as table/row actions of a relation table (`Configuration.importCitiesAndPostalCodes` on the `cities` table, `FaultRegistryPanel.createFaultRegistry` on `myFaultRegisters`, `FaultRegistry.removeHeader` on `faultHeaders`). `EsmUtils.getPlaceableFeatures(<TabularReferenceField>)` offers only the target TO's features → `error feature: 'importCitiesAndPostalCodes' is not a feature of City placeable here`. Inconsistent inside judo-meta-esm: `EsmCandidates.operationCandidates` documents table actions of a relation table as "operations of the page TO". | esm-api gap | open — judo-meta-esm: `getPlaceableFeatures`/`getPlacementRoles` of a relation table must offer the page owner's operations for `tableAction` |
+| R18 | The reference places operations of the **owning** TO as table/row actions of a relation table (`Configuration.importCitiesAndPostalCodes` on the `cities` table, `FaultRegistryPanel.createFaultRegistry` on `myFaultRegisters`, `FaultRegistry.removeHeader` on `faultHeaders`). `EsmUtils.getPlaceableFeatures(<TabularReferenceField>)` offers only the target TO's features → `error feature: 'importCitiesAndPostalCodes' is not a feature of City placeable here`. Inconsistent inside judo-meta-esm: `EsmCandidates.operationCandidates` documents table actions of a relation table as "operations of the page TO". | esm-api gap | **fixed in judo-meta-esm** (`place-owner-operations-as-table-actions`, 1.2.0-SNAPSHOT): owner operations offered as `tableAction`; 312 lines → 0. Handoff: `handoff-owner-operation-table-actions.md` |
 | R19 | A `TableOperation`'s `operationForm` was planned as a placement. | planner | fixed: single-valued slots are made with their owner |
 | R20 | `--set rowsPerPage=15` → `Variable 'in' has an invalid value: Expected a String input, but it was a 'Integer'`. GraphQL input types were picked by type **name** (`EInt`, `Integer` …), so boxed types (`EIntegerObject`, `EBooleanObject`, `EDoubleObject`) fell back to String. 48+ commands. | cli-defect | **fixed** for edits: `EmfScalars.kind` maps by instance class; test `WriteReportingTest.boxedIntegerFieldTakesANumber`. Query output/filter types in `CrossModelSchema` still map by name (open, not hit here) |
 | R21 | Unset vs explicitly set to the default / `""` (e.g. `defaultExpression=""`, `getterExpression=""`, empty `rangeExpression`, `iconName=""`): 1,424 lines. Invisible in the Designer; the API refuses to "clear" such fields (`'ordinal' cannot be cleared`). | compare | `recon.sh compare` reports them as `equivalent=N` (listed after the real differences, never hidden); planner leaves them alone |

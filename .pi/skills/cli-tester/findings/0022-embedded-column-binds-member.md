@@ -1,6 +1,6 @@
 # 0022 — Columns placed in an embedded table bind the member, not its inherited reference
 
-**Status: closed (task 5.1), reference history.** Columns are placed with `EsmUtils.placeFeature` → `addDataColumn`, which binds `attrRef.getMember()`, as today's Designer does. The inherited wrapper in the northwind reference is from an older Designer.
+**Status: closed — equivalent binding, history-dependent (rackinspect run, R24).** Both forms come from today's Designer: `addDataColumn`/`addDataFilter` bind the member; `EsmUtils.purifyAttribute` (run by the Designer on many member/TO edits, e.g. mapping, data type, supertype changes) rebinds every embedded-table column/filter to the member's `InheritedDataFeatureReference`. Rackinspect holds both, even within one TO (864 member vs 387 inherited columns). The UI generator reads both through `getMember()` (judo-tatami-esm2ui `column.etl`, `dataColumn.eol`), so the app is the same. The reconstruction compare reports them as `equiv … (same member)`.
 
 Source: reconstruction-test (northwind), northwind: 55 columns.
 
