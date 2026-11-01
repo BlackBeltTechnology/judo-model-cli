@@ -1,6 +1,6 @@
 # 0039 — Comma in a scalar `--set` value gives a raw GraphQL coercion error
 
-**Status: open.**
+**Status: open (not hit in the rackinspect run).**
 
 Source: usability benchmark 2026-10-27 (@fast, DebateTest G01). 3 calls.
 

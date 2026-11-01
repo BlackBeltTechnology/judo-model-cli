@@ -30,6 +30,15 @@ Canonical paths look like `/elements[entities]/elements[Order]/attributes[total]
 `<path>|<feature>`. References are compared as paths, and list order as `<feature>.order`.
 xmi:ids are ignored.
 
+## Automated rebuild (large models)
+
+For a large model, let the planner do the waves instead of hand-written commands:
+`python3 rebuild.py <ref> <work>/model.model <work>/run [--waves 25]`. Every wave plans the commands
+that turn the current model into the reference (`recon.sh plan`), runs them through the CLI, saves and
+compares; it stops when nothing is left or a wave repeats. Read `<work>/run/calls.jsonl` for every
+failed command (`exit != 0`) and `diff.txt` for what is left; classify each into cli-defect /
+not-expressible / reference leftover. Example run: `cli-tester/results/rackinspect-reconstruction.md`.
+
 ## Procedure
 
 1. Pick a scratch work dir `<work>`, then run `recon.sh seed <ref> <work>/model.model`.

@@ -67,7 +67,6 @@ public class EsmMutations {
 
     private final GenericModelSchema esmSchema;
     private final ObjectMapper objectMapper;
-    private final Supplier<Logger> validationLoggerSupplier;
     private final EsmMutator mutator;
 
     /**
@@ -97,7 +96,7 @@ public class EsmMutations {
      * Creates a new EsmMutations handler with a custom validation logger supplier.
      *
      * @param esmSchema                the GenericModelSchema for ESM model
-     * @param validationLoggerSupplier supplier for the validation logger
+     * @param validationLoggerSupplier unused (validation findings are captured, 0041); kept for callers
      */
     public EsmMutations(
         GenericModelSchema esmSchema,
@@ -109,10 +108,6 @@ public class EsmMutations {
         );
         this.objectMapper = new ObjectMapper();
         this.mutator = new EsmMutator(esmSchema::getFqn);
-        this.validationLoggerSupplier =
-            validationLoggerSupplier != null
-                ? validationLoggerSupplier
-                : () -> LoggerFactory.getLogger("ESM.Validation");
     }
 
     /**
@@ -946,40 +941,13 @@ public class EsmMutations {
      * Maps an EAttribute to a GraphQL input type.
      */
     private GraphQLInputType mapEAttributeToInputType(EAttribute attr) {
-        EClassifier type = attr.getEAttributeType();
-
-        if (
-            type.getName().equals("EString") || type.getName().equals("String")
-        ) {
-            return GraphQLString;
-        } else if (
-            type.getName().equals("EBoolean") ||
-            type.getName().equals("Boolean")
-        ) {
-            return GraphQLBoolean;
-        } else if (
-            type.getName().equals("EInt") ||
-            type.getName().equals("Integer") ||
-            type.getName().equals("ELong") ||
-            type.getName().equals("Long")
-        ) {
-            return GraphQLInt;
-        } else if (
-            type.getName().equals("EFloat") ||
-            type.getName().equals("Float") ||
-            type.getName().equals("EDouble") ||
-            type.getName().equals("Double")
-        ) {
-            return GraphQLFloat;
-        } else if (
-            type.getInstanceClass() != null && type.getInstanceClass().isEnum()
-        ) {
-            // Enums are represented as strings
-            return GraphQLString;
-        }
-
-        // Default to String for unknown types
-        return GraphQLString;
+        // by instance class: boxed types (EIntegerObject rowsPerPage) are numbers too (R20); enums as strings
+        return switch (hu.blackbelt.judo.cli.util.EmfScalars.kind(attr.getEAttributeType())) {
+            case BOOLEAN -> GraphQLBoolean;
+            case INT -> GraphQLInt;
+            case FLOAT -> GraphQLFloat;
+            case STRING, ENUM -> GraphQLString;
+        };
     }
 
     /**
@@ -1986,39 +1954,53 @@ public class EsmMutations {
     @SuppressWarnings("unchecked")
     private int setAttributes(EObject element, Map<String, Object> input) {
         int count = 0;
-        List<String> rejected = new ArrayList<>();
+        List<Map.Entry<String, Object>> pending = new ArrayList<>();
         for (Map.Entry<String, Object> entry : input.entrySet()) {
-            String key = entry.getKey();
-            Object value = entry.getValue();
-            if (ROUTING_FIELDS.contains(key)) continue;
-            try {
-                // each field is validated against the state the earlier fields of this command left
-                // (e.g. accessType=DERIVED enables getterExpression), then written
-                List<Write> writes = switch (key) {
-                    case OP_UNSET -> asStringList(value).stream().map(f -> planUnset(element, f, false)).toList();
-                    case OP_CLEAR -> asStringList(value).stream().map(f -> planUnset(element, f, true)).toList();
-                    case OP_ADD -> planListOp(element, (Map<String, Object>) value, true);
-                    case OP_REMOVE -> planListOp(element, (Map<String, Object>) value, false);
-                    default -> List.of(planSet(element, key, value));
-                };
-                for (Write w : writes) {
-                    w.apply(element);
-                    count++;
+            if (!ROUTING_FIELDS.contains(entry.getKey())) pending.add(entry);
+        }
+        Map<String, String> rejected = new LinkedHashMap<>();
+        // fields in command order; a rejected field is retried after the others, so a field enabled by a
+        // later one (getterExpression before memberType=DERIVED) still lands (0040). Stops when a pass
+        // writes nothing new.
+        while (!pending.isEmpty()) {
+            List<Map.Entry<String, Object>> retry = new ArrayList<>();
+            rejected.clear();
+            int before = count;
+            for (Map.Entry<String, Object> entry : pending) {
+                try {
+                    count += write(element, entry.getKey(), entry.getValue());
+                } catch (MutationInputException | IllegalArgumentException ex) {
+                    retry.add(entry);
+                    rejected.put(entry.getKey(), ex.getMessage());
                 }
-            } catch (MutationInputException | IllegalArgumentException ex) {
-                rejected.add(ex.getMessage());
             }
+            if (retry.isEmpty() || count == before) break;
+            pending = retry;
         }
         if (!rejected.isEmpty()) {
             // any failure fails the step: the transaction rolls every write of this command back
-            throw new MutationInputException(String.join("\n", rejected));
+            throw new MutationInputException(String.join("\n", rejected.values()));
         }
         return count;
     }
 
+    /** Validates one field (or field op) against the current state and writes it; returns the write count. */
+    @SuppressWarnings("unchecked")
+    private int write(EObject element, String key, Object value) {
+        List<Write> writes = switch (key) {
+            case OP_UNSET -> asStringList(value).stream().map(f -> planUnset(element, f, false)).toList();
+            case OP_CLEAR -> asStringList(value).stream().map(f -> planUnset(element, f, true)).toList();
+            case OP_ADD -> planListOp(element, (Map<String, Object>) value, true);
+            case OP_REMOVE -> planListOp(element, (Map<String, Object>) value, false);
+            default -> List.of(planSet(element, key, value));
+        };
+        for (Write w : writes) w.apply(element);
+        return writes.size();
+    }
+
     /** One planned API edit: {@code values} are candidate objects / converted literals. */
     private record Write(String cli, String api, Kind kind, List<Object> values) {
-        enum Kind { SET, UNSET, REPLACE, ADD, REMOVE }
+        enum Kind { SET, UNSET, REPLACE, ADD, REMOVE, NONE }
 
         void apply(EObject element) {
             var esm = hu.blackbelt.judo.meta.esm.runtime.EsmUtils.class;
@@ -2035,7 +2017,13 @@ public class EsmMutations {
                     for (Object v : values) {
                         if (!current.contains(v)) check(hu.blackbelt.judo.meta.esm.runtime.EsmUtils.addValue(element, api, v));
                     }
+                    // R38: the requested order too — re-add the entries in order when it differs
+                    if (!currentList(element, api).equals(values)) {
+                        for (Object v : values) check(hu.blackbelt.judo.meta.esm.runtime.EsmUtils.removeValue(element, api, v));
+                        for (Object v : values) check(hu.blackbelt.judo.meta.esm.runtime.EsmUtils.addValue(element, api, v));
+                    }
                 }
+                case NONE -> { }
             }
         }
 
@@ -2111,13 +2099,34 @@ public class EsmMutations {
             throw new MutationInputException("error " + cli + ": null is not a value; use --unset " + cli);
         }
         Field f = field(element, cli);
-        requireWritable(element, f);
+        try {
+            requireWritable(element, f);
+        } catch (MutationInputException notWritable) {
+            // R15: the value it already has is accepted as a no-op (a mapped member's required
+            // follows its binding; a computed name equals the bound feature's)
+            if (hasValue(element, f, value)) return new Write(cli, f.api(), Write.Kind.NONE, List.of());
+            throw notWritable;
+        }
         if (f.many()) {
             List<Object> values = new ArrayList<>();
             for (Object v : asList(value)) values.add(convert(element, f, v));
             return new Write(cli, f.api(), Write.Kind.REPLACE, values);
         }
         return new Write(cli, f.api(), Write.Kind.SET, List.of(convert(element, f, value)));
+    }
+
+    /** True when the element's current value of {@code f} equals the requested one. */
+    private boolean hasValue(EObject element, Field f, Object value) {
+        if (!(f.feature() instanceof EStructuralFeature sf) || sf.isMany()) return false;
+        Object current = element.eGet(sf);
+        if (current == null) return false;
+        if (String.valueOf(current).equals(String.valueOf(value))) return true;
+        try {
+            Object converted = convert(element, f, value);
+            return Objects.equals(current, converted) || String.valueOf(current).equals(String.valueOf(converted));
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     private Write planUnset(EObject element, String cli, boolean clear) {
@@ -2600,22 +2609,72 @@ public class EsmMutations {
      */
     public static final ThreadLocal<List<String>> VALIDATION = ThreadLocal.withInitial(ArrayList::new);
 
+    /** Findings of the previous validation; null before the first one (0041). */
+    private Set<String> previousFindings;
+
     /**
-     * Runs validation using the GenericModelSchema and records the findings.
+     * Runs the ESM validation after an edit and records only the findings the edit introduced
+     * (0041): the whole model's report is not repeated on every edit. The first validation of a
+     * session reports a count instead (pre-existing findings; {@code validate} lists them).
      */
     private void runValidation() {
+        if (hu.blackbelt.judo.cli.util.RequestOptions.noCheck()) return; // R3: the next checked edit reports it
+        CapturingLogger capture = new CapturingLogger();
+        Set<String> findings = new LinkedHashSet<>();
         try {
-            Logger validationLogger = validationLoggerSupplier.get();
-            esmSchema.validate(validationLogger);
+            esmSchema.validate(capture);
         } catch (CliValidationException e) {
-            VALIDATION.get().addAll(e.getErrors());
+            findings.addAll(capture.findings());
+            if (findings.isEmpty()) findings.addAll(e.getErrors());
             LOG.debug("ESM validation errors: {}", String.join(", ", e.getErrors()));
         } catch (Exception e) {
             VALIDATION.get().add("validation could not run: " + e.getMessage());
             LOG.debug("ESM validation failed: {}", e.getMessage());
+            return;
         }
+        findings.addAll(capture.findings());
+        if (previousFindings == null) {
+            if (!findings.isEmpty()) {
+                VALIDATION.get().add("validation: " + findings.size() + " finding(s) in the model (run validate to list them)");
+            }
+        } else {
+            for (String f : findings) if (!previousFindings.contains(f)) VALIDATION.get().add(f);
+        }
+        previousFindings = findings;
     }
 
+    /** Collects the finding lines of the EVL report (warn/error messages), one per constraint hit. */
+    private static final class CapturingLogger extends org.slf4j.helpers.LegacyAbstractLogger {
+        private final List<String> lines = new ArrayList<>();
+
+        List<String> findings() {
+            List<String> out = new ArrayList<>();
+            for (String l : lines) {
+                for (String t : l.split("\n")) {
+                    String x = t.strip();
+                    if (x.isEmpty() || x.startsWith("- ") || x.matches("\\d+ (error|warning)\\(s\\).*")
+                        || x.startsWith("EVL validation failed") || x.endsWith(":")) continue;
+                    out.add(x);
+                }
+            }
+            return out;
+        }
+
+        @Override public String getName() { return "ESM.Validation.capture"; }
+        @Override public boolean isTraceEnabled() { return false; }
+        @Override public boolean isDebugEnabled() { return false; }
+        @Override public boolean isInfoEnabled() { return false; }
+        @Override public boolean isWarnEnabled() { return true; }
+        @Override public boolean isErrorEnabled() { return true; }
+        @Override protected String getFullyQualifiedCallerName() { return null; }
+
+        @Override
+        protected void handleNormalizedLoggingCall(org.slf4j.event.Level level, org.slf4j.Marker marker, String msg,
+                                                   Object[] args, Throwable t) {
+            if (level.toInt() < org.slf4j.event.Level.WARN.toInt()) return;
+            lines.add(args == null ? msg : org.slf4j.helpers.MessageFormatter.basicArrayFormat(msg, args));
+        }
+    }
 
     /**
      * Creates an error result for create/update mutations (backward compatible).

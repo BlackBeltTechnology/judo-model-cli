@@ -41,18 +41,25 @@ public final class CompareMain {
                 }
             }
         }
-        Map<String, String> ref = scoped(Canonical.of(Load.load(reference), volatileFeatures), scopes);
+        var refRes = Load.load(reference);
+        Map<String, String> ref = scoped(Canonical.of(refRes, volatileFeatures), scopes);
         if (dump != null) Files.writeString(dump, Canonical.text(ref));
-        Map<String, String> reb = scoped(Canonical.of(Load.load(rebuilt), volatileFeatures), scopes);
-        List<CanonicalDiff.Diff> diffs = new ArrayList<>(CanonicalDiff.diff(ref, reb));
+        var rebRes = Load.load(rebuilt);
+        Map<String, String> reb = scoped(Canonical.of(rebRes, volatileFeatures), scopes);
+        Map<String, String> defaults = new java.util.HashMap<>(Canonical.defaults(refRes));
+        defaults.putAll(Canonical.defaults(rebRes));
+        List<CanonicalDiff.Diff> diffs = new ArrayList<>(CanonicalDiff.diff(ref, reb, defaults));
+        long equivalent = count(diffs, CanonicalDiff.Kind.EQUIVALENT);
         long missing = count(diffs, CanonicalDiff.Kind.MISSING);
         long changed = count(diffs, CanonicalDiff.Kind.CHANGED);
         long extra = count(diffs, CanonicalDiff.Kind.EXTRA);
-        out.printf("score matched=%d missing=%d extra=%d changed=%d of=%d %n",
-            ref.size() - missing - changed, missing, extra, changed, ref.size());
+        out.printf("score matched=%d missing=%d extra=%d changed=%d of=%d equivalent=%d %n",
+            ref.size() - missing - changed, missing, extra, changed, ref.size(), equivalent);
+        // real differences first, then equivalents (unset vs default / "")
+        diffs.sort(java.util.Comparator.comparing(d -> d.kind() == CanonicalDiff.Kind.EQUIVALENT));
         diffs.stream().limit(limit).forEach(d -> out.println(d.line()));
         if (diffs.size() > limit) out.println("... " + (diffs.size() - limit) + " more");
-        return diffs.isEmpty() ? 0 : 1;
+        return missing + extra + changed == 0 ? 0 : 1;
     }
 
     private static Map<String, String> scoped(Map<String, String> c, List<String> scopes) {

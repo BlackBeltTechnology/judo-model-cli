@@ -150,6 +150,8 @@ final class FlatMutation {
      */
     static Object parseValue(String raw) {
         if (raw == null) return null;
+        // R37: exactly "" is the empty string (as --help documents), also when no shell strips the quotes
+        if ("\"\"".equals(raw)) return "";
         if ("true".equalsIgnoreCase(raw) || "false".equalsIgnoreCase(raw)) {
             return Boolean.parseBoolean(raw);
         }

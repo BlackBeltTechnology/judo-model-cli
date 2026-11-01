@@ -1,6 +1,6 @@
 # 0033 — `create` fails once with "Activated transaction while another is active"
 
-**Status: open.** Not reproduced yet.
+**Status: closed (rackinspect run, R11).** Root cause: edit commands did not hold the model lock while the persistence thread serialized the model under it; the overlap corrupted the open EMF transaction ("transaction already active", "domain is null"). Every command now runs under the lock and `EsmTransaction` refuses a step without it (`WriteReportingTest.editTransactionRequiresTheModelLock`); repro loop 2/400 failures before, 0/632 after.
 
 Source: model-reconstruction (DebateTest, 2nd run), 2026-10-27. 1 of ~600 calls.
 

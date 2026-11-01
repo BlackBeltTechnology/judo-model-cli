@@ -298,6 +298,8 @@ public class CrossModelSchema {
                     if (outcome.failure() instanceof EsmTransaction.Rejected rejected) {
                         result = markRolledBack((ExecutionResult) rejected.getPayload());
                     } else {
+                        // unexpected failure (not a rejection): keep the stack trace for the daemon log
+                        LOG.warn("Mutation failed unexpectedly: {}", rootMessage(outcome.failure()), outcome.failure());
                         return createErrorResponse(rootMessage(outcome.failure()));
                     }
                 } else {

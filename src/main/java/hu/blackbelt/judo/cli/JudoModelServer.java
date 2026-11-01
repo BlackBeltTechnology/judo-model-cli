@@ -162,6 +162,13 @@ public class JudoModelServer implements Callable<Integer> {
     boolean quiet;
 
     @Option(
+        names = { "--no-check" },
+        scope = ScopeType.INHERIT,
+        description = "Edits: skip the validation after the edit (bulk edits on large models; run validate at the end)"
+    )
+    boolean noCheck;
+
+    @Option(
         names = { "--mermaid" },
         scope = ScopeType.INHERIT,
         description = "query/graphql: also print the result as a Mermaid classDiagram (-q: only the diagram). Whole model: see 'mermaid model'"
@@ -528,6 +535,7 @@ public class JudoModelServer implements Callable<Integer> {
             // Reset per-request flags before parsing new args
             // (picocli doesn't reset boolean fields when absent)
             this.mermaid = false;
+            this.noCheck = false;
             this.quiet = false;
             this.verbose = false;
 
@@ -536,7 +544,14 @@ public class JudoModelServer implements Callable<Integer> {
                 .setOut(writer)
                 .setErr(writer);
 
-            return cmd.execute(args);
+            // one command at a time under the model lock: the persistence thread serializes the model
+            // under the same lock, so it never reads a model an open edit transaction is changing (0033)
+            modelLock.lock();
+            try {
+                return cmd.execute(args);
+            } finally {
+                modelLock.unlock();
+            }
         } finally {
             requestOptions.close();
             requestLogging.close();
@@ -819,6 +834,7 @@ public class JudoModelServer implements Callable<Integer> {
                 esmTransaction.dispose();
             }
             esmTransaction = EsmTransaction.open(loadedEsmModel);
+            esmTransaction.setGuard(modelLock);
             esmTransaction.setFqn(o -> esmSchema.getFqn(o).orElseGet(() -> "id:" + o.eResource().getURIFragment(o)));
             // Intent of edits recovered from an overlay stays visible in `status`.
             if (path.getFileName().toString().endsWith(PersistenceThread.DIRTY_FILE_SUFFIX)) {

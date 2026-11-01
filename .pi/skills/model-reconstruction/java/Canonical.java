@@ -57,6 +57,40 @@ public final class Canonical {
         return out;
     }
 
+    /**
+     * Default of every single-valued attribute of every element ({@code <path>|<feature>} → text):
+     * the feature's EMF default, or "" when it has none. A value present on one side only and equal
+     * to its default (or "") is serialization residue, not a model difference.
+     */
+    public static Map<String, String> defaults(Resource resource) {
+        Map<String, String> out = new HashMap<>();
+        paths(resource).forEach((o, path) -> {
+            for (EAttribute a : o.eClass().getEAllAttributes()) {
+                if (a.isMany() || a.isDerived() || a.isTransient()) continue;
+                out.put(path + "|" + a.getName(), defaultValue(o, a));
+            }
+        });
+        return out;
+    }
+
+    /**
+     * Effective value of an unset attribute: its EMF default, or "" when it has none. A relation
+     * table's unset representationComponent is computed from isNavigation (TabularReferenceFieldImpl
+     * isTable/isButton): "button" for navigation, else "table".
+     */
+    public static String defaultValue(EObject o, EAttribute a) {
+        if (a.getName().equals("representationComponent") && o.eClass().getName().equals("TabularReferenceField")) {
+            try {
+                Object nav = o.getClass().getMethod("isNavigation").invoke(o);
+                return Boolean.TRUE.equals(nav) ? "button" : "table";
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                return "";
+            }
+        }
+        Object d = a.getDefaultValue();
+        return d == null ? "" : String.valueOf(d);
+    }
+
     /** Canonical text: one {@code key=value} line per entry, sorted. */
     public static String text(Map<String, String> canonical) {
         StringBuilder sb = new StringBuilder();

@@ -68,6 +68,7 @@ public final class EsmTransaction {
      * Failures (exceptions or {@link Rejected}) roll back the full step.
      */
     public <T> Outcome<T> run(String comment, boolean dryRun, Supplier<T> work) {
+        requireLock();
         Resource resource = model.getResource();
         Resource before = ModelSnapshots.copy(resource);
         Object[] holder = new Object[1];
@@ -99,6 +100,7 @@ public final class EsmTransaction {
      * undo/redo stacks are as before. Returns what {@code work} returned.
      */
     public <T> T probe(Supplier<T> work) {
+        requireLock();
         Object[] holder = new Object[1];
         try {
             session.execute("probe", () -> {
@@ -186,5 +188,22 @@ public final class EsmTransaction {
 
     public void dispose() {
         session.dispose();
+    }
+
+    private java.util.concurrent.locks.ReentrantLock guard;
+
+    /**
+     * The lock the persistence thread serializes the model under (0033/R11). When set, a step only
+     * runs on a thread that holds it: an edit transaction and a background serialization must never
+     * overlap (that corrupted the transaction: "domain is null", "transaction already active").
+     */
+    public void setGuard(java.util.concurrent.locks.ReentrantLock guard) {
+        this.guard = guard;
+    }
+
+    private void requireLock() {
+        if (guard != null && !guard.isHeldByCurrentThread()) {
+            throw new IllegalStateException("edit outside the model lock: run it as a command (the model lock guards the persistence thread)");
+        }
     }
 }

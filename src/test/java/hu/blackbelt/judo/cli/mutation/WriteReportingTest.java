@@ -3,6 +3,7 @@ package hu.blackbelt.judo.cli.mutation;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import hu.blackbelt.judo.cli.JudoModelServer;
@@ -100,6 +101,106 @@ class WriteReportingTest {
         assertEquals(0, r.exit(), r.text());
         var access = element("DebateTest::Actor.allDebates", hu.blackbelt.judo.meta.esm.accesspoint.Access.class);
         assertEquals("DebateTest::Debate.all()", access.getGetterExpression());
+    }
+
+    /** 0040: field order does not matter — a field enabled by a later field of the same command is retried. */
+    @Test
+    void enablingFieldMayComeLast() {
+        Result r = run("create -t DataMember --ns DebateTest::Debate -n titleCopy --set dataType=DebateTest::types::String"
+            + " --set getterExpression=self.title --set memberType=DERIVED");
+
+        assertEquals(0, r.exit(), r.text());
+        var member = element("DebateTest::Debate.titleCopy", hu.blackbelt.judo.meta.esm.structure.DataMember.class);
+        assertEquals("self.title", member.getGetterExpression());
+    }
+
+    /** 0041: an edit prints only the validation findings it introduced, not the whole model's. */
+    @Test
+    void editPrintsOnlyNewValidationFindings() {
+        // a static operation without body is an ESM validation error ("must have implementation")
+        Result first = run("create -t Operation --ns DebateTest::Debate -n broken1 --set operationType=STATIC --set customImplementation=false");
+        assertEquals(0, first.exit(), first.text());
+        Result second = run("create -t Operation --ns DebateTest::Debate -n broken2 --set operationType=STATIC --set customImplementation=false");
+        Result third = run("update DebateTest::Debate.title --set documentation=x");
+
+        assertTrue(second.text().contains("broken2"), second.text());
+        assertFalse(second.text().contains("broken1 must"), "old finding not repeated:\n" + second.text());
+        assertFalse(third.text().lines().anyMatch(l -> l.startsWith("warn") && l.contains("must have implementation")),
+            "unrelated edit repeats no finding:\n" + third.text());
+    }
+
+    /**
+     * 0033/R11: an edit transaction only runs while its thread holds the model lock, so the
+     * persistence thread (which serializes the model under that lock) never reads a model that an
+     * open transaction is changing. Commands take the lock; a bare call without it is refused.
+     */
+    @Test
+    void editTransactionRequiresTheModelLock() {
+        var tx = server.getEsmTransaction();
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> tx.run("x", false, () -> null));
+        assertTrue(e.getMessage().contains("model lock"), e.getMessage());
+
+        Result r = run("update DebateTest::Debate.title --set documentation=locked");
+        assertEquals(0, r.exit(), r.text());
+    }
+
+    /**
+     * R15: setting a read-only / not-applicable field to the value it already has is a no-op, not an
+     * error (a mapped member's required follows its binding; a reference model lists that value).
+     */
+    @Test
+    void settingAReadOnlyFieldToItsValueIsANoOp() {
+        String member = "DebateTest::DebateTO.title";
+        Result same = run("update " + member + " --set required=true");
+        assertEquals(0, same.exit(), same.text());
+
+        Result other = run("update " + member + " --set required=false");
+        assertEquals(2, other.exit(), other.text());
+    }
+
+    /** R3: --no-check skips the post-edit validation (bulk edits); the next checked edit reports what it missed. */
+    @Test
+    void noCheckSkipsThePostEditValidation() {
+        run("update DebateTest::Debate.title --set documentation=first");   // baseline validation
+        Result skipped = run("create -t Operation --ns DebateTest::Debate -n broken3 --set operationType=STATIC"
+            + " --set customImplementation=false --no-check");
+        assertEquals(0, skipped.exit(), skipped.text());
+        assertFalse(skipped.text().contains("must have implementation"), skipped.text());
+
+        Result checked = run("update DebateTest::Debate.title --set documentation=second");
+        assertTrue(checked.text().contains("broken3 must have implementation"), checked.text());
+    }
+
+    /** R20: boxed numeric fields (EIntegerObject rowsPerPage) take a number, not a GraphQL String. */
+    @Test
+    void boxedIntegerFieldTakesANumber() {
+        String table = "DebateTest::ConTO::TransferObject_Form::cons";
+        Result r = run("update " + table + " --set rowsPerPage=15");
+        assertEquals(0, r.exit(), r.text());
+        assertEquals(Integer.valueOf(15), element(table, hu.blackbelt.judo.meta.esm.ui.TabularReferenceField.class).getRowsPerPage());
+    }
+
+    /** R37: a value of exactly "" (as --help documents) is the empty string, not two quote characters. */
+    @Test
+    void quotedEmptyValueIsTheEmptyString() {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        // raw argument, as a client that does not go through a shell sends it
+        int exit = server.executeInProcess("update DebateTest::Debate.title --set", "documentation=\"\"", out);
+        assertEquals(0, exit, out.toString(StandardCharsets.UTF_8));
+        assertEquals("", element("DebateTest::Debate.title", hu.blackbelt.judo.meta.esm.structure.DataMember.class).getDocumentation());
+    }
+
+    /** R38: --set on a list field gives exactly the requested list, in the requested order. */
+    @Test
+    void settingAListKeepsTheRequestedOrder() {
+        String to = "DebateTest::Actor.debates";
+        Result first = run("update " + to + " --set appliedAnnotations=dashboard,profile");
+        assertEquals(0, first.exit(), first.text());
+        Result r = run("update " + to + " --set appliedAnnotations=profile,dashboard");
+        assertEquals(0, r.exit(), r.text());
+        var names = element(to, hu.blackbelt.judo.meta.esm.accesspoint.Access.class).getAppliedAnnotations()
+            .stream().map(hu.blackbelt.judo.meta.esm.namespace.Annotation::getName).toList();
+        assertEquals(java.util.List.of("profile", "dashboard"), names);
     }
 
     /** Two rejected fields: both reported, nothing written. */
