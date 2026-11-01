@@ -56,8 +56,8 @@ Complete API documentation:
 | List entities | `query esm EntityType --select fqn,name` |
 | Filter entities | `graphql '{ esm { entitytypes(where: {name: {eq: "Person"}}) { items { fqn } } } }'` |
 | Create element | `create -t EntityType --ns demo::entities -n Customer` |
-| Update element | `update -f demo::entities::Customer --set createable=true` |
-| Delete element | `delete -f demo::entities::Customer --yes` |
+| Update element | `update demo::entities::Customer --set createable=true` |
+| Delete element | `delete demo::entities::Customer` |
 | Transform and load | `transform --load` |
 | Skip RDBMS | `transform --skip rdbms,keycloak,liquibase --load` |
 | Validate model | `validate` |
