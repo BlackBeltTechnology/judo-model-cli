@@ -347,7 +347,41 @@ public class GenericModelSchema {
      * Resolves a Fully Qualified Name to an EObject.
      */
     public Optional<EObject> resolve(String fqn) {
-        return fqnResolver.resolve(fqn);
+        Optional<EObject> found = fqnResolver.resolve(fqn);
+        if (found.isPresent() || fqn == null || !(fqn.contains("::") || fqn.contains("."))) return found;
+        // An FQN given without the model-name prefix (measures::Mass, as describe prints it) (0035)
+        String root = rootName();
+        return root == null || fqn.startsWith(root + "::") ? found : fqnResolver.resolve(root + "::" + fqn);
+    }
+
+    private String rootName() {
+        Resource resource = getResource();
+        if (resource == null || resource.getContents().isEmpty()) return null;
+        EObject root = resource.getContents().get(0);
+        var name = root.eClass().getEStructuralFeature("name");
+        return name == null ? null : (String) root.eGet(name);
+    }
+
+    /**
+     * Every element {@code ref} can mean, in model (document) order: an exact FQN, an
+     * {@code id:<xmi:id>}, or all elements with that simple name. Callers report more than
+     * one match as ambiguous with the candidates (tasks Slice 5). judo-cli-api is unchanged;
+     * this lives in the CLI.
+     */
+    public List<EObject> resolveAll(String ref) {
+        if (ref == null || ref.isBlank()) return List.of();
+        Resource resource = getResource();
+        if (ref.startsWith("id:")) {
+            EObject o = resource == null ? null : resource.getEObject(ref.substring(3));
+            return o == null ? List.of() : List.of(o);
+        }
+        Optional<EObject> exact = resolve(ref);
+        if (exact.isPresent()) return List.of(exact.get());
+        if (ref.contains("::") || ref.contains(".")) return List.of();
+        return streamInstances(org.eclipse.emf.ecore.EcorePackage.Literals.EOBJECT)
+            .filter(o -> o.eClass().getEStructuralFeature("name") != null
+                && ref.equals(o.eGet(o.eClass().getEStructuralFeature("name"))))
+            .collect(Collectors.toList());
     }
 
     /**

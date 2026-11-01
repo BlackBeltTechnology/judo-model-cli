@@ -1,0 +1,17 @@
+hu.blackbelt.judo.meta.esm.model-1.2.0-SNAPSHOT.jar
+org.eclipse.emf.edapt.history.jar
+org.eclipse.emf.edapt.common.jar
+org.eclipse.emf.edapt.declaration.jar
+judo-model-cli-1.1.0.20260512_085126_670ebc47_develop-standalone.jar
+org.eclipse.emf.transaction-1.10.0.202409160716.jar
+org.eclipse.emf.workspace-1.6.0.202409160716.jar
+org.eclipse.core.commands-3.12.300.v20241229-1638.jar
+org.eclipse.emf.edit-2.22.0.v20240604-0832.jar
+org.eclipse.equinox.common-3.20.300.v20251111-0312.jar
+org.eclipse.core.runtime-3.33.0.v20250206-0919.jar
+org.eclipse.osgi-3.24.0.v20251126-0427.jar
+org.eclipse.emf.validation-1.9.0.202408231629.jar
+org.eclipse.core.jobs-3.15.500.v20250204-0817.jar
+org.eclipse.equinox.registry-3.12.300.v20250129-1129.jar
+org.eclipse.equinox.preferences-3.11.300.v20250130-0533.jar
+org.eclipse.core.contenttype-3.9.600.v20241001-1711.jar
