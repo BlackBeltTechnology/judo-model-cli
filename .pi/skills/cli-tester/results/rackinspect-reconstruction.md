@@ -43,6 +43,31 @@ one is unknown, `mdi:office-building-marker-outline` (menu item `GenericUser::pr
 the generator strips an `mdi:` prefix, so that menu item shows no icon: a reference bug the new CLI icon
 warning catches.
 
+## Application build from the rebuilt model (2026-11-01)
+
+The rackinspect repo (3954ae1) built with the rebuilt model in place of `model/rackinspect.model`
+(worktree `~/Projects/Rackinspect/wt/rackinspect-cli-rebuilt`), and as a baseline with the original model
+(`wt/rackinspect-cli-original`). `./judo.sh build`: **BUILD SUCCESS** for both (23 modules: transformed models,
+schema, SDK, REST, React frontend, e2e model, Karaf assembly; 3:50 min).
+
+Generated output compared with `xmi:id`s masked:
+
+| Area | Files | Differ | Cause |
+|---|---|---|---|
+| Backend (SDK, REST, DAO, …) | 13,135 | 0 real | 12 files: declaration order / build timestamp only |
+| Frontend React | 9,523 / 9,539 | 51 + 16 new | 8 relation widgets `button` → inline table (R29 leftovers): new table components; 3 swapped dialogs (below); rest masked-id noise |
+| E2E playwright helpers | 55 | 1 | `VisualElementIds.ts`: ids only |
+
+Found on the way (not CLI, not model content):
+- **Generator picks one of two same-named operations by xmi:id.** `copyRack` (FaultRegistry/Partner),
+  `createFaultRegistry` (ExternalSafetyOfficerPanel/Partner), `addPicture` (Rack/Partner racks): each pair shares
+  an input form, and only one dialog's `submit` calls the operation. Same model content and element order, only
+  the ids differ, and the wired dialog flips. Both builds have three dialogs whose submit does nothing — a
+  judo-tatami UI generator issue.
+- **New ids break id-based consumers.** The hand-written e2e suite selects by xmi:id (`application/e2e/suite/src/ui.ts`,
+  170 ids) and liquibase changesets carry ids in `remarks`. A model rebuilt from scratch has new ids; the CLI
+  keeps ids when editing an existing model, so this only concerns from-scratch reconstruction.
+
 ## Issues
 
 | # | Issue | Verdict | Status |
