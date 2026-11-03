@@ -68,6 +68,15 @@ public final class DerivedAttributes {
     private static final ConcurrentHashMap<MethodCacheKey, Optional<Method>> METHOD_CACHE =
             new ConcurrentHashMap<>();
 
+    /**
+     * Whether {@code attr} is a fallback name: the widget keeps a manually set name and derives it
+     * only when empty. The rule is {@code EsmUtils.isNameFallback} (esm-authoring-api-migration 2.1).
+     */
+    public static boolean isNameFallback(EClass cls, EAttribute attr) {
+        return attr != null && "name".equals(attr.getName())
+            && hu.blackbelt.judo.meta.esm.runtime.EsmUtils.isNameFallback(cls);
+    }
+
     private DerivedAttributes() {
         // utility class
     }

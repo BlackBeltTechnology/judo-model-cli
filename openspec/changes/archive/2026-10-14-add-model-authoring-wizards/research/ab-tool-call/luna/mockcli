@@ -1,0 +1,1045 @@
+#!/usr/bin/env python3
+# mockcli -- deterministic JUDO-like model editor exposing two equivalent
+# surfaces over ONE core:
+#   Surface A (flat CLI) : create / update / delete / move / schema
+#   Surface B (GraphQL)  : graphql '<doc>'  |  graphql -f file.graphql
+#
+# Both surfaces parse into the same argument dicts and call the same core
+# functions, so behaviour and output are identical by construction.
+import copy
+import json
+import os
+import sys
+
+# ------------------------------------------------------------------ schema --
+# Every EClass declares its container EClasses and its field schema:
+#   type    String | Integer | Boolean | Enum | Ref | RefList
+#   enum    allowed literals (Enum)
+#   target  allowed referenced EClasses (Ref / RefList)
+#   scope   project | package | container
+#   required / default
+SCHEMA = {
+    "EntityType": {
+        "containers": ["Package"],
+        "fields": {
+            "name": {"type": "String", "required": True},
+            "abstract": {"type": "Boolean", "default": False},
+        },
+    },
+    "TransferObjectType": {
+        "containers": ["Package"],
+        "fields": {
+            "name": {"type": "String", "required": True},
+            "entity": {"type": "Ref", "target": ["EntityType"], "scope": "project",
+                       "required": True},
+            "abstract": {"type": "Boolean", "default": False},
+        },
+    },
+    "DataMember": {
+        "containers": ["EntityType", "TransferObjectType", "View", "Group"],
+        "fields": {
+            "name": {"type": "String", "required": True},
+            "type": {"type": "Ref", "scope": "project", "default": "String",
+                     "target": ["DataType", "EnumerationType", "EntityType",
+                                "TransferObjectType"]},
+            "default": {"type": "String"},
+            "required": {"type": "Boolean", "default": False},
+            "label": {"type": "String"},
+            "description": {"type": "String"},
+        },
+    },
+    "OneWayRelationMember": {
+        "containers": ["EntityType"],
+        "fields": {
+            "name": {"type": "String", "required": True},
+            "type": {"type": "Ref", "target": ["EntityType"], "scope": "project",
+                     "required": True},
+            "required": {"type": "Boolean", "default": False},
+        },
+    },
+    "Operation": {
+        "containers": ["EntityType", "TransferObjectType"],
+        "fields": {
+            "name": {"type": "String", "required": True},
+            "input": {"type": "Ref", "target": ["TransferObjectType"],
+                      "scope": "project"},
+            "output": {"type": "Ref", "target": ["TransferObjectType"],
+                       "scope": "project"},
+            "implementation": {"type": "String"},
+        },
+    },
+    "EnumerationType": {
+        "containers": ["Package"],
+        "fields": {"name": {"type": "String", "required": True}},
+    },
+    "EnumerationMember": {
+        "containers": ["EnumerationType"],
+        "fields": {
+            "name": {"type": "String", "required": True},
+            "ordinal": {"type": "Integer"},
+        },
+    },
+    "Access": {
+        "containers": ["ActorType"],
+        "fields": {
+            "name": {"type": "String", "required": True},
+            "target": {"type": "Ref", "target": ["TransferObjectType"],
+                       "scope": "project", "required": True},
+            "upper": {"type": "Integer", "default": -1},
+            "lower": {"type": "Integer", "default": 0},
+            "create": {"type": "Enum", "enum": ["NONE", "SELF", "OWNER", "ALL"],
+                       "default": "NONE"},
+            "update": {"type": "Enum", "enum": ["NONE", "SELF", "OWNER", "ALL"],
+                       "default": "NONE"},
+            "delete": {"type": "Enum", "enum": ["NONE", "SELF", "OWNER", "ALL"],
+                       "default": "NONE"},
+        },
+    },
+    "DataColumn": {
+        "containers": ["Table"],
+        "fields": {
+            "name": {"type": "String", "required": True},
+            "type": {"type": "Ref", "scope": "project", "default": "String",
+                     "target": ["DataType", "EnumerationType", "EntityType"]},
+            "label": {"type": "String"},
+            "description": {"type": "String"},
+            "nullable": {"type": "Boolean", "default": True},
+        },
+    },
+    "DataField": {
+        "containers": ["View", "Group"],
+        "fields": {
+            "name": {"type": "String", "required": True},
+            "type": {"type": "Ref", "scope": "project",
+                     "target": ["DataType", "EnumerationType", "EntityType",
+                                "TransferObjectType"]},
+            "label": {"type": "String"},
+            "description": {"type": "String"},
+            "widget": {"type": "Enum",
+                       "enum": ["TEXT", "NUMBER", "CHECKBOX", "SELECT", "DATE"],
+                       "default": "TEXT"},
+        },
+    },
+    "Group": {
+        "containers": ["View"],
+        "fields": {
+            "name": {"type": "String", "required": True},
+            "label": {"type": "String"},
+            "members": {"type": "RefList", "target": ["DataField"],
+                        "scope": "container"},
+        },
+    },
+    "TableOperation": {
+        "containers": ["Table"],
+        "fields": {
+            "name": {"type": "String", "required": True},
+            "operation": {"type": "Ref", "target": ["Operation"],
+                          "scope": "project", "required": True},
+            "label": {"type": "String"},
+            "description": {"type": "String"},
+            "type": {"type": "Enum", "enum": ["ROW", "TOOLBAR"], "default": "ROW"},
+        },
+    },
+    "ActorType": {
+        "containers": ["Package"],
+        "fields": {"name": {"type": "String", "required": True}},
+    },
+    # ---- supporting / auto-generated structural classes (not user creatable)
+    "Table": {"internal": True, "containers": ["TransferObjectType"],
+              "fields": {"name": {"type": "String", "required": True}}},
+    "View": {"internal": True, "containers": ["TransferObjectType"],
+             "fields": {"name": {"type": "String", "required": True}}},
+    "Mapping": {"internal": True, "containers": ["EntityType"],
+                "fields": {"name": {"type": "String", "required": True}}},
+    "DataType": {"internal": True, "containers": [],
+                 "fields": {"name": {"type": "String", "required": True}}},
+}
+
+CREATABLE = sorted(k for k, v in SCHEMA.items() if not v.get("internal"))
+GQL_FIELDS = ["create", "update", "delete", "move", "schema", "nodes"]
+
+
+class Fail(Exception):
+    def __init__(self, msg, valid=None):
+        Exception.__init__(self, msg)
+        self.msg = msg
+        self.valid = valid
+
+
+def err(msg, valid=None):
+    raise Fail(msg, valid)
+
+
+# ----------------------------------------------------------------- helpers --
+def rv(v):
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, list):
+        return "[" + ", ".join(rv(x) for x in v) + "]"
+    return str(v)
+
+
+def load_model(path):
+    try:
+        with open(path) as fh:
+            return json.load(fh)
+    except OSError:
+        err("cannot read model file '%s'" % path)
+    except ValueError as e:
+        err("corrupt model file '%s': %s" % (path, e))
+
+
+def save_model(path, model):
+    tmp = path + ".tmp"
+    with open(tmp, "w") as fh:
+        json.dump(model, fh, indent=2, sort_keys=True)
+        fh.write("\n")
+    os.replace(tmp, path)
+
+
+def package_of(model, fqn):
+    node = model["nodes"].get(fqn)
+    while node is not None and node.get("parent"):
+        fqn = node["parent"]
+        node = model["nodes"].get(fqn)
+    return fqn
+
+
+def as_list(v):
+    return v if isinstance(v, list) else [v]
+
+
+def splitkv(s):
+    if "=" not in s:
+        err("expected k=v, got '%s'" % s, "k=v")
+    return s.split("=", 1)
+
+
+# ------------------------------------------------------------- conversions --
+def resolve_ref(model, value, spec, scope_root):
+    nodes = model["nodes"]
+    value = str(value)
+    if "::" in value:
+        if value not in nodes:
+            err("unknown reference '%s'" % value,
+                "an existing FQN or a unique short name")
+        target = value
+    else:
+        hits = sorted(f for f, n in nodes.items()
+                      if n["name"] == value and n["eClass"] != "Package")
+        if not hits:
+            err("unknown reference '%s'" % value,
+                "an existing FQN or a unique short name")
+        if len(hits) > 1:
+            err("ambiguous reference '%s': %s" % (value, ", ".join(hits)),
+                "a full FQN")
+        target = hits[0]
+    tnode = nodes[target]
+    if tnode["eClass"] not in spec["target"]:
+        err("reference '%s' has class %s, expected one of %s"
+            % (value, tnode["eClass"], ", ".join(spec["target"])),
+            ", ".join(spec["target"]))
+    scope = spec.get("scope", "project")
+    if scope == "package":
+        if package_of(model, target) != package_of(model, scope_root):
+            err("reference '%s' is outside package '%s'"
+                % (value, package_of(model, scope_root)), "a peer in the package")
+    elif scope == "container":
+        if not target.startswith(scope_root + "::"):
+            err("reference '%s' is outside container '%s'" % (value, scope_root),
+                "a descendant of %s" % scope_root)
+    return target
+
+
+def convert_value(model, spec, value, scope_root):
+    t = spec["type"]
+    if t == "String":
+        if isinstance(value, (bool, int, float)) or value is None:
+            err("String cannot represent non-string value: %s" % json.dumps(value),
+                "a quoted string")
+        return str(value)
+    if t == "Integer":
+        try:
+            return int(str(value))
+        except ValueError:
+            err("invalid integer '%s'" % value, "an integer")
+    if t == "Boolean":
+        s = str(value).strip().lower()
+        if s in ("true", "1", "yes"):
+            return True
+        if s in ("false", "0", "no"):
+            return False
+        err("invalid boolean '%s'" % value, "true, false")
+    if t == "Enum":
+        s = str(value)
+        if s not in spec["enum"]:
+            err("invalid value '%s'" % value, ", ".join(spec["enum"]))
+        return s
+    if t == "Ref":
+        return resolve_ref(model, value, spec, scope_root)
+    if t == "RefList":
+        items = value if isinstance(value, list) else \
+            [x for x in str(value).split(",") if x != ""]
+        return [resolve_ref(model, x, spec, scope_root) for x in items]
+    return value
+
+
+def default_value(model, spec, scope_root):
+    if spec["type"] == "Ref":
+        return resolve_ref(model, spec["default"], spec, scope_root)
+    return spec["default"]
+
+
+def validate_fields(model, eclass, raw, container, name):
+    sc = SCHEMA[eclass]
+    for k in raw:
+        if k == "name":
+            continue
+        if k not in sc["fields"]:
+            err("unknown field '%s' for %s" % (k, eclass),
+                ", ".join(sorted(sc["fields"])))
+    out = {"name": name}
+    for k, f in sc["fields"].items():
+        if k == "name":
+            continue
+        if k in raw:
+            out[k] = convert_value(model, f, raw[k], container)
+        elif "default" in f:
+            out[k] = default_value(model, f, container)
+        elif f.get("required"):
+            err("missing required field '%s'" % k,
+                ", ".join(sorted(sc["fields"])))
+    return out
+
+
+# --------------------------------------------------------------- rendering --
+def render_type(eclass):
+    sc = SCHEMA[eclass]
+    lines = ["schema " + eclass,
+             "container " + (", ".join(sc["containers"]) or "-")]
+    for k in sorted(sc["fields"]):
+        f = sc["fields"][k]
+        parts = [f["type"]]
+        if f["type"] == "Enum":
+            parts.append("[" + ",".join(f["enum"]) + "]")
+        if f["type"] in ("Ref", "RefList"):
+            parts.append("->" + "|".join(f["target"]))
+            parts.append("scope=" + f.get("scope", "project"))
+        if f.get("required"):
+            parts.append("required")
+        if "default" in f:
+            parts.append("default=" + rv(f["default"]))
+        lines.append("field %s %s" % (k, " ".join(parts)))
+    lines.append("valid " + ", ".join(sorted(sc["fields"])))
+    return "\n".join(lines)
+
+
+def render_node(model, fqn):
+    node = model["nodes"][fqn]
+    sc = SCHEMA.get(node["eClass"], {"fields": {}})
+    kids = ", ".join(model["nodes"][c]["name"] for c in node["children"]) or "-"
+    lines = ["node " + fqn,
+             "eclass " + node["eClass"],
+             "parent " + (node["parent"] or "-"),
+             "children " + kids]
+    for k in sorted(sc["fields"]):
+        lines.append("field %s = %s" % (k, rv(node["fields"][k])
+                                        if k in node["fields"] else "-"))
+    lines.append("valid " + ", ".join(sorted(sc["fields"])))
+    return "\n".join(lines)
+
+
+# -------------------------------------------------------------------- core --
+def add_child(model, parent_fqn, eclass, name, fields=None):
+    fqn = parent_fqn + "::" + name
+    model["nodes"][fqn] = {
+        "eClass": eclass,
+        "name": name,
+        "parent": parent_fqn,
+        "fields": fields if fields is not None else {"name": name},
+        "children": [],
+    }
+    model["nodes"][parent_fqn]["children"].append(fqn)
+    return fqn
+
+
+def auto_children(model, fqn, eclass, name):
+    if eclass == "EntityType":
+        add_child(model, fqn, "Mapping", "mapping")
+    elif eclass == "TransferObjectType":
+        add_child(model, fqn, "Table", name + "_Table")
+        add_child(model, fqn, "View", name + "_View_Edit")
+
+
+def do_create(model, spec):
+    eclass = spec["type"]
+    if eclass not in CREATABLE:
+        err("unknown type '%s'" % eclass, ", ".join(CREATABLE))
+    sc = SCHEMA[eclass]
+    container = spec["container"]
+    name = spec["name"]
+    if name is None or name == "":
+        err("missing name")
+    if "::" in name:
+        err("invalid name '%s'" % name, "a name without '::'")
+    if container not in model["nodes"]:
+        err("unknown container '%s'" % container,
+            ", ".join(sorted(model["nodes"])))
+    parent = model["nodes"][container]
+    if parent["eClass"] not in sc["containers"]:
+        err("cannot create %s inside %s" % (eclass, parent["eClass"]),
+            ", ".join(sc["containers"]))
+    fqn = container + "::" + name
+    if fqn in model["nodes"]:
+        err("duplicate name '%s' in '%s'" % (name, container),
+            ", ".join(sorted(model["nodes"][c]["name"]
+                             for c in parent["children"])) or "a new name")
+    raw = dict(spec["fields"] or {})
+    if eclass == "EnumerationMember" and "ordinal" not in raw:
+        used = [model["nodes"][c]["fields"].get("ordinal", -1)
+                for c in parent["children"]
+                if model["nodes"][c]["eClass"] == "EnumerationMember"]
+        raw["ordinal"] = max(used + [-1]) + 1
+    fields = validate_fields(model, eclass, raw, container, name)
+    model["nodes"][fqn] = {"eClass": eclass, "name": name, "parent": container,
+                           "fields": fields, "children": []}
+    parent["children"].append(fqn)
+    auto_children(model, fqn, eclass, name)
+    return "ok " + fqn
+
+
+def rewrite_refs(model, mapping):
+    for node in model["nodes"].values():
+        sc = SCHEMA.get(node["eClass"])
+        if not sc:
+            continue
+        for k, f in sc["fields"].items():
+            if k not in node["fields"]:
+                continue
+            if f["type"] == "Ref":
+                v = node["fields"][k]
+                if v in mapping:
+                    node["fields"][k] = mapping[v]
+            elif f["type"] == "RefList":
+                node["fields"][k] = [mapping.get(x, x)
+                                     for x in node["fields"][k]]
+
+
+def rename_node(model, old_fqn, new_name):
+    nodes = model["nodes"]
+    parent = nodes[old_fqn]["parent"]
+    new_fqn = parent + "::" + new_name
+    if new_fqn in nodes:
+        err("duplicate name '%s' in '%s'" % (new_name, parent))
+    mapping = {}
+
+    def collect(f):
+        mapping[f] = new_fqn + f[len(old_fqn):]
+        for c in nodes[f]["children"]:
+            collect(c)
+
+    collect(old_fqn)
+    for oldf in list(mapping):
+        node = nodes.pop(oldf)
+        node["parent"] = mapping.get(node["parent"], node["parent"])
+        node["children"] = [mapping.get(c, c) for c in node["children"]]
+        nodes[mapping[oldf]] = node
+    nodes[new_fqn]["name"] = new_name
+    nodes[new_fqn]["fields"]["name"] = new_name
+    nodes[parent]["children"] = [mapping.get(c, c)
+                                 for c in nodes[parent]["children"]]
+    rewrite_refs(model, mapping)
+
+
+def do_update(model, spec):
+    fqn = spec["fqn"]
+    if fqn not in model["nodes"]:
+        err("unknown node '%s'" % fqn, ", ".join(sorted(model["nodes"])))
+    setd = dict(spec.get("set") or {})
+    unset = list(spec.get("unset") or [])
+    add = dict(spec.get("add") or {})
+    rem = dict(spec.get("remove") or {})
+    if "name" in setd:
+        new_name = str(setd.pop("name"))
+        if new_name == "" or "::" in new_name:
+            err("invalid name '%s'" % new_name, "a name without '::'")
+        parent = model["nodes"][fqn]["parent"]
+        if not parent:
+            err("cannot rename a root node")
+        new_fqn = parent + "::" + new_name
+        if new_fqn != fqn and new_fqn in model["nodes"]:
+            err("duplicate name '%s' in '%s'" % (new_name, parent))
+        rename_node(model, fqn, new_name)
+        fqn = new_fqn
+    node = model["nodes"][fqn]
+    eclass = node["eClass"]
+    sc = SCHEMA.get(eclass, {"fields": {}})
+    root = node["parent"]
+    for k in list(setd) + list(unset) + list(add) + list(rem):
+        if k not in sc["fields"]:
+            err("unknown field '%s' for %s" % (k, eclass),
+                ", ".join(sorted(sc["fields"])))
+    if "name" in unset:
+        err("cannot unset 'name'", "update with --set name=<new> to rename")
+    for k, v in setd.items():
+        node["fields"][k] = convert_value(model, sc["fields"][k], v, root)
+    for k in unset:
+        node["fields"].pop(k, None)
+    for k, v in add.items():
+        f = sc["fields"][k]
+        if f["type"] != "RefList":
+            err("field '%s' is not a list" % k, "a RefList field")
+        lst = node["fields"].setdefault(k, [])
+        for item in as_list(v):
+            for val in as_list(convert_value(model, f, item, root)):
+                if val not in lst:
+                    lst.append(val)
+    for k, v in rem.items():
+        f = sc["fields"][k]
+        if f["type"] != "RefList":
+            err("field '%s' is not a list" % k, "a RefList field")
+        lst = node["fields"].get(k, [])
+        for item in as_list(v):
+            for val in as_list(convert_value(model, f, item, root)):
+                while val in lst:
+                    lst.remove(val)
+    return "ok " + fqn
+
+
+def subtree(model, fqn):
+    out = [fqn]
+    for c in model["nodes"][fqn]["children"]:
+        out.extend(subtree(model, c))
+    return out
+
+
+def find_refs(model, victims):
+    vs = set(victims)
+    hits = []
+    for fqn, node in model["nodes"].items():
+        if fqn in vs:
+            continue
+        sc = SCHEMA.get(node["eClass"], {"fields": {}})
+        for k, f in sc["fields"].items():
+            if k not in node["fields"]:
+                continue
+            if f["type"] == "Ref" and node["fields"][k] in vs:
+                hits.append(fqn)
+            elif f["type"] == "RefList" and \
+                    any(x in vs for x in node["fields"][k]):
+                hits.append(fqn)
+    return sorted(set(hits))
+
+
+def strip_refs(model, victims):
+    vs = set(victims)
+    for fqn, node in model["nodes"].items():
+        sc = SCHEMA.get(node["eClass"], {"fields": {}})
+        for k, f in sc["fields"].items():
+            if k not in node["fields"]:
+                continue
+            if f["type"] == "Ref" and node["fields"][k] in vs:
+                del node["fields"][k]
+            elif f["type"] == "RefList":
+                node["fields"][k] = [x for x in node["fields"][k]
+                                     if x not in vs]
+
+
+def do_delete(model, spec):
+    fqn = spec["fqn"]
+    if fqn not in model["nodes"]:
+        err("unknown node '%s'" % fqn, ", ".join(sorted(model["nodes"])))
+    node = model["nodes"][fqn]
+    victims = subtree(model, fqn)
+    if not spec.get("cascade", False):
+        if len(victims) > 1:
+            err("node '%s' has children; use --cascade" % fqn, "cascade=true")
+        refs = find_refs(model, victims)
+        if refs:
+            err("node '%s' is referenced by %s; use --cascade"
+                % (fqn, ", ".join(refs)), "cascade=true")
+    parent = node["parent"]
+    for v in victims:
+        model["nodes"].pop(v, None)
+    if parent and parent in model["nodes"]:
+        model["nodes"][parent]["children"] = [
+            c for c in model["nodes"][parent]["children"] if c not in victims]
+    strip_refs(model, victims)
+    return "ok " + fqn
+
+
+def do_move(model, spec):
+    fqn = spec["fqn"]
+    if fqn not in model["nodes"]:
+        err("unknown node '%s'" % fqn, ", ".join(sorted(model["nodes"])))
+    node = model["nodes"][fqn]
+    parent = node["parent"]
+    if not parent:
+        err("cannot move root node '%s'" % fqn)
+    kids = model["nodes"][parent]["children"]
+    idx = spec["index"]
+    if not isinstance(idx, int):
+        err("index must be an integer", "0..%d" % (len(kids) - 1))
+    if idx < 0 or idx >= len(kids):
+        err("index %d out of range" % idx, "0..%d" % (len(kids) - 1))
+    kids.remove(fqn)
+    kids.insert(idx, fqn)
+    return "ok " + fqn
+
+
+def do_schema(model, spec):
+    if spec.get("arg") is not None:
+        a = spec["arg"]
+        if a in SCHEMA:
+            return render_type(a)
+        if a in model["nodes"]:
+            return render_node(model, a)
+        err("unknown type or node '%s'" % a, ", ".join(sorted(SCHEMA)))
+    if spec.get("type"):
+        t = spec["type"]
+        if t not in SCHEMA:
+            err("unknown type '%s'" % t, ", ".join(sorted(SCHEMA)))
+        return render_type(t)
+    if spec.get("fqn"):
+        f = spec["fqn"]
+        if f not in model["nodes"]:
+            err("unknown node '%s'" % f, ", ".join(sorted(model["nodes"])))
+        return render_node(model, f)
+    err("schema requires a type or an fqn", "schema <Type> | schema <fqn>")
+
+
+def do_query(model, spec):
+    rows = []
+    where = spec.get("where") or {}
+    for fqn, node in model["nodes"].items():
+        if spec.get("type") and node["eClass"] != spec["type"]:
+            continue
+        if spec.get("ns") and not fqn.startswith(spec["ns"] + "::") and fqn != spec["ns"]:
+            continue
+        if spec.get("refsTo"):
+            target = spec["refsTo"]
+            if not any(v == target or (isinstance(v, list) and target in v) for v in node["fields"].values()):
+                continue
+        ok = True
+        for k, wanted in where.items():
+            actual = node.get(k) if k in ("name", "parent", "eClass") else node["fields"].get(k)
+            if actual != wanted:
+                ok = False
+                break
+        if ok:
+            rows.append((fqn, node))
+    order = spec.get("orderBy") or "fqn"
+    def value(fqn, node, key):
+        if key == "fqn": return fqn
+        if key in ("name", "parent", "eClass"): return node.get(key)
+        return node["fields"].get(key)
+    rows.sort(key=lambda x: str(value(x[0], x[1], order)))
+    group = spec.get("groupBy")
+    if group:
+        counts = {}
+        for f, n in rows:
+            k = value(f, n, group)
+            counts[str(k)] = counts.get(str(k), 0) + 1
+        return json.dumps(dict(sorted(counts.items())), sort_keys=True)
+    if spec.get("count"):
+        return json.dumps({"count": len(rows)})
+    select = spec.get("select") or ["fqn", "eClass", "name", "parent"]
+    result = [{k: value(f, n, k) for k in select} for f, n in rows]
+    return json.dumps(result, sort_keys=True)
+
+
+# ------------------------------------------------------------ flat parsing --
+def parse_query(args):
+    spec = {"where": {}}
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in ("--type", "--ns", "--where", "--select", "--order-by", "--refs-to", "--group-by"):
+            if i + 1 >= len(args): err("missing value for '%s'" % a)
+            v = args[i + 1]
+            if a == "--where":
+                k, val = splitkv(v); spec["where"][k] = val
+            elif a == "--select": spec["select"] = v.split(",")
+            else: spec[{"--type":"type", "--ns":"ns", "--order-by":"orderBy", "--refs-to":"refsTo", "--group-by":"groupBy"}[a]] = v
+            i += 2
+        elif a == "--count": spec["count"] = True; i += 1
+        else: err("unexpected query argument '%s'" % a)
+    return spec
+
+
+def parse_create(args):
+    eclass = container = name = None
+    fields = {}
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in ("-t", "--ns", "-n", "--set"):
+            if i + 1 >= len(args):
+                err("missing value for '%s'" % a)
+            val = args[i + 1]
+            if a == "-t":
+                eclass = val
+            elif a == "--ns":
+                container = val
+            elif a == "-n":
+                name = val
+            else:
+                k, v = splitkv(val)
+                fields[k] = v
+            i += 2
+        else:
+            err("unexpected argument '%s'" % a,
+                "create -t <Type> --ns <parentFqn> -n <name> [--set k=v]...")
+    if eclass is None:
+        err("missing -t <Type>", ", ".join(CREATABLE))
+    if container is None:
+        err("missing --ns <parentFqn>")
+    if name is None:
+        err("missing -n <name>")
+    return {"type": eclass, "container": container, "name": name, "fields": fields}
+
+
+def parse_update(args):
+    if not args:
+        err("missing <fqn>")
+    spec = {"fqn": args[0], "set": {}, "unset": [], "add": {}, "remove": {}}
+    i = 1
+    while i < len(args):
+        a = args[i]
+        if a in ("--set", "--unset", "--add", "--remove"):
+            if i + 1 >= len(args):
+                err("missing value for '%s'" % a)
+            val = args[i + 1]
+            if a == "--unset":
+                spec["unset"].append(val)
+            else:
+                k, v = splitkv(val)
+                spec[{"--set": "set", "--add": "add",
+                      "--remove": "remove"}[a]][k] = v
+            i += 2
+        else:
+            err("unexpected argument '%s'" % a,
+                "update <fqn> [--set k=v] [--unset k] [--add k=v] [--remove k=v]")
+    return spec
+
+
+def parse_delete(args):
+    if not args:
+        err("missing <fqn>")
+    cascade = False
+    for a in args[1:]:
+        if a == "--cascade":
+            cascade = True
+        else:
+            err("unexpected argument '%s'" % a, "delete <fqn> [--cascade]")
+    return {"fqn": args[0], "cascade": cascade}
+
+
+def parse_move(args):
+    if not args:
+        err("missing <fqn>")
+    fqn = args[0]
+    index = None
+    i = 1
+    while i < len(args):
+        if args[i] == "--index" and i + 1 < len(args):
+            try:
+                index = int(args[i + 1])
+            except ValueError:
+                err("index must be an integer", "0..N")
+            i += 2
+        else:
+            err("unexpected argument '%s'" % args[i], "move <fqn> --index N")
+    if index is None:
+        err("missing --index N")
+    return {"fqn": fqn, "index": index}
+
+
+def parse_schema(args):
+    if len(args) != 1:
+        err("schema takes exactly one argument",
+            "schema <Type> | schema <fqn>")
+    return {"arg": args[0]}
+
+
+# -------------------------------------------------------- graphql parsing --
+def tokenize(s):
+    toks = []
+    i, n = 0, len(s)
+    while i < n:
+        c = s[i]
+        if c.isspace() or c == ",":
+            i += 1
+        elif c in "{}[]():":
+            toks.append(("punct", c))
+            i += 1
+        elif c == '"':
+            j, buf = i + 1, []
+            while j < n and s[j] != '"':
+                if s[j] == "\\" and j + 1 < n:
+                    buf.append({"n": "\n", "t": "\t"}.get(s[j + 1], s[j + 1]))
+                    j += 2
+                else:
+                    buf.append(s[j])
+                    j += 1
+            if j >= n:
+                err("graphql: unterminated string")
+            toks.append(("str", "".join(buf)))
+            i = j + 1
+        elif (c == "-" and i + 1 < n and s[i + 1].isdigit()) or c.isdigit():
+            j = i + 1 if c != "-" else i + 1
+            while j < n and s[j].isdigit():
+                j += 1
+            toks.append(("num", int(s[i:j])))
+            i = j
+        elif c.isalpha() or c == "_":
+            j = i
+            while j < n and (s[j].isalnum() or s[j] == "_"):
+                j += 1
+            toks.append(("name", s[i:j]))
+            i = j
+        else:
+            err("graphql: unexpected character '%s'" % c)
+    return toks
+
+
+class Parser(object):
+    def __init__(self, toks):
+        self.t = toks
+        self.i = 0
+
+    def peek(self):
+        return self.t[self.i] if self.i < len(self.t) else (None, None)
+
+    def next(self):
+        tok = self.peek()
+        self.i += 1
+        return tok
+
+    def expect(self, kind, val=None):
+        k, v = self.next()
+        if k != kind or (val is not None and v != val):
+            err("graphql: expected %s%s, got %s%s"
+                % (kind, "" if val is None else " '%s'" % val,
+                   k, "" if v is None else " '%s'" % v))
+
+    def value(self):
+        kind, val = self.peek()
+        if kind == "str":
+            self.next()
+            return val
+        if kind == "num":
+            self.next()
+            return val
+        if kind == "name":
+            self.next()
+            return {"true": True, "false": False, "null": None}.get(val, val)
+        if (kind, val) == ("punct", "{"):
+            return self.obj()
+        if (kind, val) == ("punct", "["):
+            return self.lst()
+        err("graphql: unexpected value %r" % (val,))
+
+    def obj(self):
+        self.expect("punct", "{")
+        out = {}
+        while True:
+            kind, val = self.peek()
+            if (kind, val) == ("punct", "}"):
+                self.next()
+                return out
+            if (kind, val) == ("punct", ","):
+                self.next()
+                continue
+            if kind != "name":
+                err("graphql: expected field name, got %r" % (val,))
+            self.next()
+            self.expect("punct", ":")
+            out[val] = self.value()
+
+    def lst(self):
+        self.expect("punct", "[")
+        out = []
+        while True:
+            kind, val = self.peek()
+            if (kind, val) == ("punct", "]"):
+                self.next()
+                return out
+            if (kind, val) == ("punct", ","):
+                self.next()
+                continue
+            out.append(self.value())
+
+
+def gql_field(model, field, a):
+    if field == "create":
+        inp = a.get("input")
+        if not isinstance(inp, dict):
+            err("create requires input:{...}")
+        return do_create(model, {"type": inp.get("type"),
+                                 "container": inp.get("container"),
+                                 "name": inp.get("name"),
+                                 "fields": inp.get("fields") or {}})
+    if field == "update":
+        return do_update(model, {"fqn": a.get("fqn"),
+                                 "set": a.get("set") or {},
+                                 "unset": a.get("unset") or [],
+                                 "add": a.get("add") or {},
+                                 "remove": a.get("remove") or {}})
+    if field == "delete":
+        return do_delete(model, {"fqn": a.get("fqn"),
+                                 "cascade": bool(a.get("cascade", False))})
+    if field == "move":
+        return do_move(model, {"fqn": a.get("fqn"), "index": a.get("index")})
+    if field == "schema":
+        return do_schema(model, {"type": a.get("type"), "fqn": a.get("fqn")})
+    if field == "nodes":
+        return do_query(model, {"type": a.get("type"), "ns": a.get("ns"),
+                                "where": a.get("where") or {}, "select": a.get("select") or [],
+                                "orderBy": a.get("orderBy"), "refsTo": a.get("refsTo"),
+                                "groupBy": a.get("groupBy"), "count": bool(a.get("count", False))})
+    err("unknown field '%s'" % field, ", ".join(GQL_FIELDS))
+
+
+def do_graphql(model, args):
+    if not args:
+        err("graphql: empty document")
+    if args[0] == "-f":
+        if len(args) < 2:
+            err("graphql: -f requires a file path")
+        try:
+            with open(args[1]) as fh:
+                doc = fh.read()
+        except OSError as e:
+            err("graphql: cannot read '%s': %s" % (args[1], e))
+    else:
+        doc = " ".join(args)
+    p = Parser(tokenize(doc))
+    kind, val = p.peek()
+    if kind == "name" and val in ("mutation", "query", "subscription"):
+        p.next()
+        if p.peek()[0] == "name":
+            p.next()
+    p.expect("punct", "{")
+    out = []
+    while True:
+        kind, val = p.peek()
+        if (kind, val) == ("punct", "}"):
+            p.next()
+            break
+        if (kind, val) == ("punct", ","):
+            p.next()
+            continue
+        if kind != "name":
+            err("graphql: expected field name, got %r" % (val,))
+        p.next()
+        if p.peek() == ("punct", ":"):
+            p.next()
+            kind, val = p.next()
+        a = {}
+        if p.peek() == ("punct", "("):
+            p.next()
+            while True:
+                kk = p.peek()
+                if kk == ("punct", ")"):
+                    p.next()
+                    break
+                if kk == ("punct", ","):
+                    p.next()
+                    continue
+                if kk[0] != "name":
+                    err("graphql: expected argument name, got %r" % (kk[1],))
+                p.next()
+                p.expect("punct", ":")
+                a[kk[1]] = p.value()
+        out.append(gql_field(model, val, a))
+    return "\n".join(out)
+
+
+# ------------------------------------------------------------------- entry --
+def run(model, cmd, args):
+    if cmd == "create":
+        return do_create(model, parse_create(args))
+    if cmd == "update":
+        return do_update(model, parse_update(args))
+    if cmd == "delete":
+        return do_delete(model, parse_delete(args))
+    if cmd == "move":
+        return do_move(model, parse_move(args))
+    if cmd == "schema":
+        return do_schema(model, parse_schema(args))
+    if cmd == "query":
+        return do_query(model, parse_query(args))
+    if cmd == "graphql":
+        return do_graphql(model, args)
+    err("unknown command '%s'" % cmd,
+        "create, update, delete, move, schema, graphql")
+
+
+def dispatch(model, cmd, args):
+    """Apply a command atomically on a copy; commit only on full success."""
+    work = copy.deepcopy(model)
+    out = run(work, cmd, args)
+    model.clear()
+    model.update(work)
+    return out
+
+
+def main(argv):
+    exitcode = 0
+    stderr_text = ""
+    model_path = None
+    rest = []
+    i = 0
+    while i < len(argv):
+        if argv[i] == "-m":
+            if i + 1 >= len(argv):
+                stderr_text = "error missing value for '-m'"
+                return finish(None, argv, 2, stderr_text)
+            model_path = argv[i + 1]
+            i += 2
+            continue
+        rest.append(argv[i])
+        i += 1
+    try:
+        if model_path is None:
+            err("missing -m <model.json>")
+        model = load_model(model_path)
+        if not rest:
+            err("missing command",
+                "create, update, delete, move, schema, graphql")
+        out = dispatch(model, rest[0], rest[1:])
+        save_model(model_path, model)
+        sys.stdout.write(out + "\n")
+    except Fail as e:
+        exitcode = 2
+        lines = ["error " + e.msg]
+        if e.valid:
+            lines.append("valid " + e.valid)
+        stderr_text = "\n".join(lines)
+        sys.stderr.write(stderr_text + "\n")
+    except Exception as e:  # pragma: no cover - defensive
+        exitcode = 2
+        stderr_text = "error " + str(e)
+        sys.stderr.write(stderr_text + "\n")
+    return finish(model_path, argv, exitcode, stderr_text)
+
+
+def finish(model_path, argv, exitcode, stderr_text):
+    log = os.environ.get("ABLOG")
+    if log:
+        rec = {"arm": os.environ.get("ABARM", ""),
+               "task": os.environ.get("ABTASK", ""),
+               "argv/doc": " ".join(argv),
+               "exit": exitcode,
+               "stderr": stderr_text}
+        try:
+            with open(log, "a") as fh:
+                fh.write(json.dumps(rec) + "\n")
+        except OSError:
+            pass
+    return exitcode
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -54,6 +54,9 @@ class EsmMutationsReferenceErrorTest {
         Field f = EsmMutations.class.getDeclaredField("esmSchema");
         f.setAccessible(true);
         f.set(m, schema.delegate());
+        Field mf = EsmMutations.class.getDeclaredField("mutator");
+        mf.setAccessible(true);
+        mf.set(m, new hu.blackbelt.judo.cli.mutation.EsmMutator(schema.delegate()::getFqn));
         return m;
     }
 
@@ -104,13 +107,9 @@ class EsmMutationsReferenceErrorTest {
             "expected MutationInputException, got " + cause.getClass().getName()
         );
         String msg = cause.getMessage();
-        assertTrue(msg.contains("Could not resolve reference target"), msg);
-        assertTrue(msg.contains("ns::nonexistent#oops"), msg);
-        assertTrue(msg.contains("dataFeature"), msg);
-        assertTrue(
-            msg.contains("DataColumnSurrogate"),
-            "host EClass name should appear in the diagnostic: " + msg
-        );
+        assertTrue(msg.startsWith("error dataFeature: 'ns::nonexistent#oops' does not resolve to a "), msg);
+        assertTrue(msg.contains("DataFeatureReferenceSurrogate"), msg);
+        assertTrue(msg.contains("\nvalid "), "a valid line must follow the error: " + msg);
     }
 
     @Test
@@ -142,9 +141,8 @@ class EsmMutationsReferenceErrorTest {
             "expected MutationInputException, got " + cause.getClass().getName()
         );
         String msg = cause.getMessage();
-        assertTrue(msg.contains("UnrelatedType"), msg);
-        assertTrue(msg.contains("ExpectedRefType"), msg);
-        assertTrue(msg.contains("not assignable"), msg);
+        assertTrue(msg.contains("is a UnrelatedType, not a ExpectedRefType"), msg);
+        assertTrue(msg.contains("\nvalid "), msg);
     }
 
     @Test

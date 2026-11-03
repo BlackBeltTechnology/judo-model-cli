@@ -29,8 +29,8 @@ The `graphql` command executes GraphQL queries against loaded JUDO models. It su
 | `--vars, --variables <JSON>` | JSON string containing query variables |
 | `--variables-file <FILE>` | Read variables from JSON file |
 | `-o, --operation <NAME>` | Operation name (for multi-operation documents) |
-| `-q, --quiet` | Suppress log output (for piping) |
-| `-v, --verbose` | Enable verbose (DEBUG) logging |
+| `-q, --quiet` | Only warnings and errors in the log (logs go to stderr) |
+| `-v, --verbose` | DEBUG log lines from the CLI, libraries stay at INFO (logs go to stderr; may follow the command) |
 | `-h, --help` | Show help message |
 | `-V, --version` | Print version information and exit |
 
@@ -232,13 +232,17 @@ judo-cli -m model.model graphql '{
 # Backward trace - trace transformation history
 judo-cli -m model.model graphql '{
   trace {
-    backward(fqn: "T_ENTITIES_PERSON", sourceModel: "rdbms", targetModel: "esm") {
+    backward(fqn: "demo.entities.Person", sourceModel: "rdbms", targetModel: "esm") {
       targetFqn
       hops { modelType fqn xmiId }
     }
   }
 }'
 ```
+
+Models load on demand; a wrong FQN, model name or direction, or a missing derived model is a
+GraphQL error with exit 2. `forward` skips annotations/map entries unless `includeInternal: true`.
+See [Cross-Model Tracing](../user-guide/tracing.md).
 
 ## Output Format
 
@@ -266,6 +270,25 @@ On error:
   ]
 }
 ```
+
+
+## Mermaid Diagrams
+
+`--mermaid` prints the queried data as a classDiagram after the JSON (`-q`: only the diagram).
+Ask for cardinality, kind and partner to get full arrows:
+
+```bash
+judo-cli -m model.model graphql '{ esm { entitytypes(where: {fqn: {startsWith: "app::entities::"}}) { items {
+  name _type abstract
+  attributes { items { name ... on ESM_DataMember { dataType { name } } } }
+  relations { items { name lower upper relationKind
+    ... on ESM_OneWayRelationMember { target { name } }
+    ... on ESM_TwoWayRelationMember { target { name } partner { name lower upper } } } }
+  generalizations { items { target { name } } } } } } }' -q --mermaid
+```
+
+A result with errors is not drawn: the errors are printed and the exit code is 2. For the whole
+model without writing a query, use [mermaid model](mermaid.md).
 
 ## Exit Codes
 
