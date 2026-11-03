@@ -1,0 +1,100 @@
+== T1 load time (2.8 MB rackinspect.model)
+load #1: 281 ms, elements=11175
+load #2: 96 ms, elements=11175
+load #3: 99 ms, elements=11175
+
+== T2..T4 record CLI commands with Edapt ChangeRecorder
+
+$ create -t EntityType --ns entities --set name=SpikeEntity
+  attach 7 ms, run 11 ms, getChanges 0 ms, primitive changes=2
+  {Create=2, Create.init=8}
+  commit message:
+    create -t EntityType --ns entities --set name=SpikeEntity
+    created EntityType entities::SpikeEntity
+    created DataMember entities::SpikeEntity::spikeName
+
+$ create -t TransferObjectType --set mapping=SpikeEntity
+  attach 3 ms, run 22 ms, getChanges 0 ms, primitive changes=15
+  {Create=2, Create.init=10, Set=13}
+  commit message:
+    create -t TransferObjectType --set mapping=SpikeEntity
+    created TransferObjectType entities::SpikeEntity_2
+    changed entities::SpikeEntity_2::Mapping.target
+    created DataMember entities::SpikeEntity_2::spikeName
+    changed entities::SpikeEntity_2::SpikeEntity_2_View_Edit.name
+    changed entities::SpikeEntity_2::SpikeEntity_2_View_Edit.label
+    changed entities::SpikeEntity_2::SpikeEntity_2_Form.name
+    changed entities::SpikeEntity_2::SpikeEntity_2_Form.label
+    changed entities::SpikeEntity_2::SpikeEntity_2_Table.name
+    changed entities::SpikeEntity_2::SpikeEntity_2_Table.label
+
+$ move SpikeEntity 0
+  attach 3 ms, run 3 ms, getChanges 0 ms, primitive changes=0
+  {}
+  commit message:
+    move SpikeEntity 0
+
+== T5 failing command (step 2 throws after step 1 changed the model) + undo
+
+$ create -t EntityType --ns entities --add superTypes=<self> (cycle)
+  attach 3 ms, run 0 ms, getChanges 0 ms, primitive changes=1
+  {Create=1, Create.init=2}
+  FAILED: IllegalArgumentException: EntityType Broken as supertype of EntityType Broken would create a cycle
+  undo from Edapt changes: 0 ms, model byte-identical to before: true
+
+== T6 relocate (other package) and delete --cascade, committed
+
+$ relocate SpikeEntity --to measures
+  attach 3 ms, run 2 ms, getChanges 0 ms, primitive changes=1
+  {Move=1}
+  commit message:
+    relocate SpikeEntity --to measures
+    moved measures::SpikeEntity
+referrers of Brand: 7
+
+$ delete entities::Brand --cascade
+  attach 3 ms, run 115 ms, getChanges 0 ms, primitive changes=43
+  {Delete=8, Set=35}
+  commit message:
+    delete entities::Brand --cascade
+    removed DataMember name from CompositeChange::Delete::Brand
+    removed DataMember manufacturer from CompositeChange::Delete::Brand
+    removed DataMember default from CompositeChange::Delete::Brand
+    removed DataMember type from CompositeChange::Delete::Brand
+    removed DataMember aggregatedName from CompositeChange::Delete::Brand
+    removed OneWayRelationMember brand from entities::Item
+    removed OneWayRelationMember brand from entities::Rack
+    changed services::item_service::Brand::manufacturer.memberType
+    changed services::item_service::Item::Item_View_Edit::itemDetails::brand::manufacturer.dataFeature
+    changed services::item_service::Item::Item_View_Edit::itemDetails::brand::manufacturerFilter.dataFeature
+    changed services::item_service::ItemInput::ItemInput_Form::itemDetails::brand::manufacturer.dataFeature
+    ... +32 more
+
+== T7 persist history next to the model, reload both, check references
+saved model+history: 26 ms, history file 23325 bytes
+history reloaded: releases=1 changes=5 refs=175 unresolved=0
+
+== T8 undo of delete --cascade (fresh copy, order-sensitive)
+referrers of Address: 38
+
+$ delete entities::Address --cascade [then fail]
+  attach 4 ms, run 471 ms, getChanges 0 ms, primitive changes=155
+  {Delete=37, Set=118}
+  FAILED: RuntimeException: simulated failure after delete
+  undo from Edapt changes: 0 ms, model byte-identical to before: false
+  first diff: len 1992874 vs 1991635; at line 4:
+    before: <elements xsi:type="structure:EntityType" xmi:id="_M-aBQArKEe602_7YsQhzNw" name="Address">
+    after:  <elements xsi:type="structure:EntityType" xmi:id="_--zV0IfdEfCjnppsMrcYlA" name="AssessmentSheet">
+  reload from disk would take: 38 ms
+
+== T9 reorder is recorded? (fresh copy)
+
+$ move FaultRegistryError 0 [then fail]
+  attach 2 ms, run 0 ms, getChanges 0 ms, primitive changes=0
+  {}
+  FAILED: RuntimeException: simulated failure after move
+  undo from Edapt changes: 0 ms, model byte-identical to before: false
+  first diff: len 1992874 vs 1992874; at line 4:
+    before: <elements xsi:type="structure:EntityType" xmi:id="_M-aBQArKEe602_7YsQhzNw" name="Address">
+    after:  <elements xsi:type="structure:EntityType" xmi:id="_SaO3YcJZEfGjR8PbUlVeRw" name="FaultRegistryError" documentation="One readiness problem found by the latest guarded check of a fault registry (fla
+  reload from disk would take: 39 ms

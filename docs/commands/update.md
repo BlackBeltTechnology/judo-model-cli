@@ -2,169 +2,127 @@
 
 **Navigation**: [Documentation Hub](../index.md) > [Commands](index.md) > update
 
-Update existing ESM elements.
+Change fields of an existing ESM element, or place features into a UI container.
 
 ## Synopsis
 
 ```bash
-judo-cli -m <model-path> update -f <FQN> [OPTIONS]
+judo-cli -m <model> update <fqn> [--set f=v]... [--unset f]... [--add f=v]... [--remove f=v]... [--clear f]...
+judo-cli -m <model> update <container> --add feature --feature <name>[,<name>] [--as <role>]
+judo-cli -m <model> update <fqn> --schema [<field>|feature]
 ```
+
+`<fqn>` is an FQN, `id:<xmi:id>` or a unique short name (`Customer`, `Customer.email`).
+The old `-f/--fqn` flag still works but is deprecated.
 
 ## Description
 
-The `update` command modifies existing elements in the ESM model. Changes are made in memory and must be saved with the `save` command to persist.
+All changes of one `update` run as **one transaction**: if any field fails, none is applied
+and every rejected field is named.
 
-## Required Options
+| Operation | Meaning |
+|-----------|---------|
+| `--set f=v` | Set a value. `--set f=a,b` replaces a whole list |
+| `--set f=""` | Empty string (string fields only) |
+| `--set f=null` | **Rejected** — null and empty are different in JUDO; use `--unset` |
+| `--unset f` | EMF unset (back to "not set") |
+| `--add f=v` / `--remove f=v` | Add to / remove from a list field |
+| `--clear f` | Empty a list field |
+
+Connector fields are wired through EsmUtils, exactly like the Designer:
+
+| Field | On | Effect |
+|-------|----|--------|
+| `mapping` | TransferObjectType | creates the Mapping; `--unset mapping` removes it |
+| `superTypes` | EntityType / Class | creates Generalizations; cycles are rejected |
+| `principal` | ActorType | sets both ends (`ActorType.principal` and `TO.actorType`) |
+| `input` / `output` | Operation | creates the Parameter |
+| `faults` | Operation | list of fault Parameters |
+| `operation` | OperationForm | accepts a short name or FQN, stores the simple name, checks it resolves |
+
+Names: `DataField`, `ReferenceField` and `OperationForm` can be renamed with `--set name=`.
+`DataColumn`, `RelationColumn` and `DataFilter` names are computed from the bound feature:
+
+```
+error name: computed on DataColumn from its bound feature; rename the bound member instead
+fix update <boundMember> --set name=<newName>
+```
+
+## Place features
+
+`--add feature` places attributes, relations or operations of the container's transfer
+object. The CLI picks the widget, like the Designer's *Feature from transfer object*:
+
+| Container | Attribute | Relation | Operation |
+|-----------|-----------|----------|-----------|
+| view / form / Group | `DataField` | `TabularReferenceField` | `OperationForm` |
+| table / tabular reference | `DataColumn` (`--as filter` → `DataFilter`) | `RelationColumn` | `TableOperation` (`--as rowAction\|tableAction\|bulkAction`) |
+| ActionGroup | — | — | `OperationForm` |
+
+```
+$ judo-cli -m model.model update demo::entities::Currency::Currency_View_Edit --schema feature
+feature of Currency not yet in demo::entities::Currency::Currency_View_Edit
+  code attribute
+  name attribute
+  ...
+$ judo-cli -m model.model update demo::entities::Currency::Currency_View_Edit::extra --add feature --feature code,scale
+created DataField demo::entities::Currency::Currency_View_Edit::extra::code
+created DataField demo::entities::Currency::Currency_View_Edit::extra::scale
+$ judo-cli -m model.model update demo::entities::Currency::Currency_Table --add feature --feature code --as filter
+created DataFilter demo::entities::Currency::Currency_Table::codeFilter
+```
+
+## Options
 
 | Option | Description |
 |--------|-------------|
-| `-f, --fqn <FQN>` | Fully Qualified Name of element to update |
+| `<fqn>` | Element to change |
+| `-s, --set <f=v>` | Set a field (repeatable) |
+| `-u, --unset <f>` | Unset a field (repeatable, comma list) |
+| `--add <f=v>` / `--remove <f=v>` / `--clear <f>` | List operations |
+| `--add feature --feature <names> [--as <role>]` | Place features (see above) |
+| `-n, --name <name>` | Shorthand for `--set name=` |
+| `-d, --description <text>` | Description |
+| `--schema [<field>\|feature]` | Current values, valid values and legal ops; changes nothing |
+| `--dry-run` | Apply, report, undo |
+| `--json` / `--brief` | Output format |
 
-## Optional Options
+## --schema on an element
 
-| Option | Description |
-|--------|-------------|
-| `-n, --name <NAME>` | New name for the element (shorthand for --set name=...) |
-| `-d, --description <TEXT>` | New description for the element |
-| `-s, --set <KEY=VALUE>` | Attributes to update (format: key=value). Can be specified multiple times |
-| `-u, --unset <ATTR>` | Attributes to unset/clear. Can be specified multiple times |
-| `--dry-run` | Validate the operation without actually updating the element |
-| `--brief` | Only output the FQN of the updated element (or error) |
-| `-q, --quiet` | Suppress log output (for piping) |
-| `-v, --verbose` | Enable verbose (DEBUG) logging |
-| `-V, --version` | Print version information and exit |
-| `-h, --help` | Show help message |
+```
+$ judo-cli -m model.model update demo::entities::Currency::Currency_Table::code --schema
+schema DataColumn demo::entities::Currency::Currency_Table::code
+  name string (computed from the bound feature, read-only) = code
+  label string = Code
+  sort enum(NONE|ASC|DESC) = ASC
+  dataFeature ref DataFeatureReference required = code
+      valid code · name · formattedString · scale · paymentMethodForSap
+ops --set --unset --add --remove --clear move relocate delete
+```
 
 ## Examples
 
-### Update Single Attribute
-
 ```bash
-judo-cli -m model.model update \
-  -f demo::entities::Customer \
-  --set createable=true
-```
-
-### Update Multiple Attributes
-
-```bash
-judo-cli -m model.model update \
-  -f demo::entities::Customer \
-  --set createable=true \
-  --set updateable=true \
-  --set deleteable=false
-```
-
-### Rename Element
-
-```bash
-judo-cli -m model.model update \
-  -f demo::entities::Customer \
-  -n Client
-```
-
-After renaming, the element's FQN becomes `demo::entities::Client`.
-
-### Update Description
-
-```bash
-judo-cli -m model.model update \
-  -f demo::entities::Customer \
-  -d "Updated customer entity description"
-```
-
-### Unset Attributes
-
-Clear attribute values:
-
-```bash
-judo-cli -m model.model update \
-  -f demo::entities::Customer \
-  --unset description
-
-# Unset multiple
-judo-cli -m model.model update \
-  -f demo::entities::Customer \
-  --unset description \
-  --unset customField
-```
-
-### Combine Operations
-
-```bash
-judo-cli -m model.model update \
-  -f demo::entities::Customer \
-  -n Client \
-  -d "Renamed from Customer" \
-  --set createable=true
-```
-
-### Dry-Run Mode
-
-Validate update without making changes:
-
-```bash
-judo-cli -m model.model update \
-  -f demo::entities::Customer \
-  --set createable=false \
-  --dry-run
-```
-
-Output:
-```
-Dry-run: Would update demo::entities::Customer
-Changes:
-  - createable: true -> false
-Validation: PASSED
-```
-
-### Brief Mode
-
-For scripting (only outputs FQN):
-
-```bash
-judo-cli -m model.model update \
-  -f demo::entities::Customer \
-  --set createable=true \
-  --brief
-```
-
-## Workflow
-
-```bash
-# Check current state
-judo-cli -m model.model graphql '{
-  esm { list(type: "EntityType", filter: "name=Customer") { fqn createable } }
-}'
-
-# Update
-judo-cli -m model.model update \
-  -f demo::entities::Customer \
-  --set createable=true
-
-# Verify
-judo-cli -m model.model graphql '{
-  esm { list(type: "EntityType", filter: "name=Customer") { fqn createable } }
-}'
-
-# Save
-judo-cli -m model.model save
+judo-cli -m model.model update Customer --set createable=true --set updateable=true
+judo-cli -m model.model update Customer.email --set required=true --unset defaultExpression
+judo-cli -m model.model update demo::services::CustomerView --set mapping=Customer
+judo-cli -m model.model update Premium --add superTypes=Customer
+judo-cli -m model.model update Order.place --set input=OrderInput --add faults=OrderProblem
+judo-cli -m model.model update Staff --set principal=StaffPrincipal
+judo-cli -m model.model update Customer -n Client --dry-run
 ```
 
 ## Exit Codes
 
 | Code | Description |
 |------|-------------|
-| 0 | Success |
-| 1 | Validation error |
-| 2 | Element not found |
+| 0 | Updated (or `unchanged`) |
+| 2 | Rejected; nothing written |
+| 1 | Other failure |
 
 ## See Also
 
-- [create](create.md) - Create elements
-- [delete](delete.md) - Delete elements
-- [save](save.md) - Save changes
-- [Model Mutations](../user-guide/model-mutations.md) - User guide
+- [create](create.md), [delete](delete.md), [move](move.md), [relocate](relocate.md), [fill](fill.md)
 
 ---
 
