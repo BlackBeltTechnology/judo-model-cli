@@ -242,3 +242,39 @@ Copy the jar (new mtime), run a command with the copy; then with unsaved edits
 ### Expected
 - Without edits: daemon restarts transparently
 - With edits: `error the running server was started from another judo-cli build ...` + `fix save` / `fix server stop --force`, exit 2
+
+---
+
+## Test 580: Page Owner's Operation as Relation-Table Action
+
+Relation table on a page of transfer object X that lists X.r (rows Y); X and Y both have an operation `op`.
+
+### Action
+1. `update <table> --schema feature`
+2. `update <table> --add feature --feature op --as tableAction`
+3. `update <table> --schema feature` again; repeat step 2
+4. `update <table> --add feature --feature <Y>::op --as tableAction`
+
+### Expected
+- 1: `op operation tableAction` (X's) and `op operation rowAction` (Y's) both listed
+- 2: `created TableOperation …::opTableOperation (+1 contained)`, bound to **X**.op; its operation form accepts a
+  boolean member of X as `hiddenBy` / `enabledBy`
+- 3: X's `op` no longer offered; placing again: exit 2
+- 4: exit 2 (a row type's operation is not a table action)
+- Automated: `OwnerTableActionTest`
+
+---
+
+## Test 581: Icon Names
+
+### Action
+1. `icons warehouse`; `icons warehose`
+2. `update <widget> --set iconName=warehose`; `--set iconName=warehouse`; `--set iconName=chevron_right`
+3. Same as 2 with `--json`; `update <actor> --set applicationIcon=<unknown>`
+
+### Expected
+- 1: icon names containing the query (name, alias or tag), exit 0; no match: `error no icon matches …; similar: warehouse`, exit 2
+- 2: unknown name written (free text) **and** `warn iconName: 'warehose' is not a known icon …; similar: warehouse`;
+  known MDI names and the legacy underscore names: no warning
+- 3: `--json`: no warn line; `applicationIcon` warned like `iconName`
+- Automated: `WriteReportingTest` (`*Icon*`, `icons*`)

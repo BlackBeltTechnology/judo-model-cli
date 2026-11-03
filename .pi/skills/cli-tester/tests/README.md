@@ -59,7 +59,9 @@ Use `--help` on CLI commands to discover exact syntax.
 ## Reconstruction
 
 Not a spec category. Rebuild any Designer-made ESM `.model` with an agent through the
-`model-reconstruction` skill.
+`model-reconstruction` skill. Automated check of the tools (seed, plan, compare, `rebuild.py`; DebateTest rebuilt
+from an empty seed must match exactly): `python3 .pi/skills/model-reconstruction/test_reconstruction.py` (~3 min,
+needs the standalone jar). Large-model run and its findings: `results/rackinspect-reconstruction.md`.
 
 ## Running Tests
 

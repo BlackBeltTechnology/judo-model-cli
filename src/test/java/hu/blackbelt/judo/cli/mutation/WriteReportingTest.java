@@ -258,6 +258,39 @@ class WriteReportingTest {
         }
     }
 
+    /** applicationIcon is checked like iconName. */
+    @Test
+    void unknownApplicationIconIsWarned() {
+        Result r = run("update DebateTest::Actor --set applicationIcon=no-such-icon-at-all");
+        assertEquals(0, r.exit(), r.text());
+        assertTrue(r.text().contains("warn applicationIcon: 'no-such-icon-at-all' is not a known icon"), r.text());
+    }
+
+    /** create --set iconName=... is checked too. */
+    @Test
+    void createWithUnknownIconIsWarned() {
+        Result r = run("create -t Divider --ns DebateTest::DebateTO::TransferObject_View::group -n line --set iconName=warehose");
+        assertEquals(0, r.exit(), r.text());
+        assertTrue(r.text().contains("warn iconName: 'warehose' is not a known icon"), r.text());
+    }
+
+    /** --json output stays the raw response: no warn lines mixed in. */
+    @Test
+    void jsonOutputHasNoIconWarning() {
+        String column = "DebateTest::DebateTO::TransferObject_Table::title";
+        Result r = run("update " + column + " --set iconName=warehose --json");
+        assertEquals(0, r.exit(), r.text());
+        assertFalse(r.text().contains("warn iconName"), r.text());
+    }
+
+    /** icons with a query nothing matches: exit 2 with similar names. */
+    @Test
+    void iconsWithoutMatchFailsWithSuggestions() {
+        Result r = run("icons warehose");
+        assertEquals(2, r.exit(), r.text());
+        assertTrue(r.text().contains("no icon matches 'warehose'") && r.text().contains("warehouse"), r.text());
+    }
+
     /** icons <query> lists matching icon names (name, alias or tag), as the Designer's icon browser. */
     @Test
     void iconsCommandSearchesTheCatalog() {

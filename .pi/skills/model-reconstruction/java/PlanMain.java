@@ -187,14 +187,19 @@ public final class PlanMain {
                 a.add("-n"); a.add(name);
             }
             boolean twoWay = "TwoWayRelationMember".equals(type);
+            if (o instanceof hu.blackbelt.judo.meta.esm.operation.Operation op && !operationReady(op)) {
+                return; // Designer order: parameter types and the base operation first (parameters lock once bound)
+            }
             for (EStructuralFeature f : settable(o)) {
                 if (twoWay && f.getName().equals("partner")) continue; // createTwoWayRelation makes the partner end
+                if (o.eGet(f) == o) continue; // self-binding of an entity member: the API sets it on create
                 if (f instanceof EReference fr && isMandatoryOnCreate(fr) && valueForCommand(o, f, true).isEmpty()) {
                     return; // its target is not built yet: next wave
                 }
             }
             for (EStructuralFeature f : settable(o)) {
                 if (f.getName().equals("name")) continue;
+                if (o.eGet(f) == o) continue; // self-binding: set by the API on create
                 if (twoWay && f.getName().equals("partner")) continue;
                 if (f instanceof EAttribute && "".equals(o.eGet(f))) continue; // empty strings: set by the update wave
                 if (f instanceof EAttribute && isLeftover(o, f)) continue;      // kept from an earlier state: update wave (enabler round trip)
@@ -297,6 +302,40 @@ public final class PlanMain {
             if (!r.isContainment() && !r.isContainer() && !r.isMany() && !r.isDerived() && o.eGet(r) instanceof EObject t) return t;
         }
         return null;
+    }
+
+    /**
+     * An operation is created together with its parameters: once it is bound (MAPPED) or overrides / is
+     * bound by another operation, its parameter types are locked (EsmCandidates.isParameterLocked), and
+     * a separate connector later is refused. So wait until every parameter type exists, and until the
+     * base operation (bound entity operation, same-name supertype operation) is created.
+     */
+    private boolean operationReady(hu.blackbelt.judo.meta.esm.operation.Operation op) {
+        for (EObject child : op.eContents()) {
+            if (isConnector(child)) {
+                EObject target = connectorTarget(child);
+                if (target != null && !available(target)) return false;
+            }
+        }
+        if (!(op.eContainer() instanceof hu.blackbelt.judo.meta.esm.structure.Class owner)) return true;
+        List<hu.blackbelt.judo.meta.esm.structure.Class> bases = new ArrayList<>();
+        owner.getGeneralizations().forEach(g -> { if (g.getTarget() != null) bases.add(g.getTarget()); });
+        if (op.getOperationType() == hu.blackbelt.judo.meta.esm.operation.OperationType.MAPPED
+            && owner instanceof hu.blackbelt.judo.meta.esm.structure.TransferObjectType to && to.isMapped()
+            && to.getMapping().getTarget() != null) {
+            bases.add(to.getMapping().getTarget());
+        }
+        for (hu.blackbelt.judo.meta.esm.structure.Class base : bases) {
+            if (!(base instanceof hu.blackbelt.judo.meta.esm.structure.TransferObjectType baseTo)) continue;
+            for (hu.blackbelt.judo.meta.esm.operation.Operation b : baseTo.getOperations()) {
+                if (b != op && Objects.equals(b.getName(), op.getName())
+                    && b.getOperationType() != hu.blackbelt.judo.meta.esm.operation.OperationType.STATIC
+                    && refPaths.containsKey(b) && !available(b)) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     private boolean available(EObject refTarget) {

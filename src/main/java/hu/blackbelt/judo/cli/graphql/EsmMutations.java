@@ -1158,7 +1158,7 @@ public class EsmMutations {
                     throw new MutationInputException("error " + esmSchema.getFqn(container).orElse("container")
                         + " is not a UI container of a transfer object");
                 }
-                Object feature = placeableFeature(container, String.valueOf(typeInput.get(placement.get()[0])));
+                Object feature = placeableFeature(container, String.valueOf(typeInput.get(placement.get()[0])), placement.get()[1]);
                 EObject placed;
                 try {
                     placed = mutator.placeFeature(container, feature, placement.get()[1]);
@@ -1753,7 +1753,7 @@ public class EsmMutations {
                     + hu.blackbelt.judo.cli.mutation.SchemaDescriber.inline(placeable(container), 20));
             }
             for (String name : features) {
-                Object feature = placeableFeature(container, name);
+                Object feature = placeableFeature(container, name, as);
                 try {
                     mutator.placeFeature(container, feature, as);
                 } catch (IllegalArgumentException e) {
@@ -1777,18 +1777,45 @@ public class EsmMutations {
             .map(f -> f instanceof EObject o ? memberName(o) : String.valueOf(f)).distinct().toList();
     }
 
-    /** The placeable feature of {@code container} named {@code value} (short name or FQN). */
-    private Object placeableFeature(EObject container, String value) {
-        String simple = value.substring(Math.max(value.lastIndexOf('.'), value.lastIndexOf(':')) + 1);
+    /**
+     * The placeable feature of {@code container} named {@code value}. A qualified name ({@code ::} or {@code .})
+     * matches only that feature. A simple name shared by several features (a relation table offers the row
+     * type's and the page owner's operations, R18) takes the one that has role {@code as}, else the first.
+     */
+    private Object placeableFeature(EObject container, String value, String as) {
+        boolean qualified = value.contains(":") || value.contains(".");
+        List<Object> matches = new ArrayList<>();
         for (Object f : hu.blackbelt.judo.meta.esm.runtime.EsmUtils.getPlaceableFeatures(container)) {
-            if (f instanceof EObject o && (simple.equals(memberName(o)) || value.equals(esmSchema.getFqn(o).orElse(null)))) {
-                return f;
+            if (!(f instanceof EObject o)) continue;
+            if (qualified ? sameFqn(value, esmSchema.getFqn(o).orElse(null)) : value.equals(memberName(o))) {
+                matches.add(f);
             }
+        }
+        if (matches.size() > 1 && as != null) {
+            for (Object f : matches) {
+                if (hu.blackbelt.judo.meta.esm.runtime.EsmUtils.getPlacementRoles(container, f).stream()
+                    .anyMatch(r -> hu.blackbelt.judo.cli.mutation.EsmMutator.roleName(r).equals(as))) {
+                    return f;
+                }
+            }
+        }
+        if (!matches.isEmpty()) {
+            return matches.get(0);
         }
         var to = hu.blackbelt.judo.meta.esm.runtime.EsmUtils.getFeatureSource(container);
         throw new MutationInputException("error feature: '" + value + "' is not a feature "
             + (to == null ? "this container can place" : "of " + to.getName() + " placeable here")
             + "\nvalid " + hu.blackbelt.judo.cli.mutation.SchemaDescriber.inline(placeable(container), 20));
+    }
+
+    /**
+     * {@code a} names {@code fqn}, up to the member separator ({@code Type.member} vs {@code Type::member}); a
+     * partly qualified name ({@code Type.member}) matches the end of the full one.
+     */
+    private static boolean sameFqn(String a, String fqn) {
+        if (fqn == null) return false;
+        String x = a.replace(".", "::"), y = fqn.replace(".", "::");
+        return y.equals(x) || y.endsWith("::" + x);
     }
 
     /** Handles {@code split(fqn, layout)} through {@code EsmUtils.splitContainer}. */

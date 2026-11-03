@@ -68,6 +68,22 @@ Found on the way (not CLI, not model content):
   170 ids) and liquibase changesets carry ids in `remarks`. A model rebuilt from scratch has new ids; the CLI
   keeps ids when editing an existing model, so this only concerns from-scratch reconstruction.
 
+## Rebuilt model with the original ids: generated code, derived models, e2e (2026-11-03)
+
+`recon.sh adopt-ids` gave the rebuilt model the reference's xmi:ids (11,174 of 11,176; the 2 left are the
+missing button-table columns). `./judo.sh build -d` on a clean worktree: BUILD SUCCESS.
+
+- **Derived models identical** to the original build (build-version stamp and per-build expression ids
+  masked): PSM (also `body=""` vs unset on custom operations), ASM, RDBMS, Liquibase, expression model.
+  The backend cannot differ.
+- **Generated frontend**: 16 files + 16 new, all the 8 `button` → table widgets (R29). The swapped
+  same-name-operation dialogs are gone: with equal ids the generator picks the same dialog.
+- **E2E** (`run.ts --all`, seed rebuilt from an empty DB by the rebuilt app): 521 passed, 102 failed,
+  75 did not run — report 15/15, jobsheet 27/27, ticketing-global 17/17, roles 304/306, ai 12/13,
+  g1 119/157, ticketing 27/88. Failures cluster in registry close (`DEFAULT_RACK_ELEMENT_IN_FAULT_ELEMENT`,
+  a business rule over identical derived models) and ticketing; FRAMEWORK.md lists known-red tests and not
+  every spec runs in prod. No baseline on the original was run.
+
 ## Issues
 
 | # | Issue | Verdict | Status |
