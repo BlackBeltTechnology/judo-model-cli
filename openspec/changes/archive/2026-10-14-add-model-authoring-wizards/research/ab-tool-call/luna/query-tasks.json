@@ -1,0 +1,164 @@
+{
+ "tasks": [
+  {
+   "id": "qq_string_entity_members",
+   "prompt": "Find every DataMember below `app::entities` whose type is `app::types::String`. Return a sorted JSON array of FQNs. Return exactly `ANSWER <JSON>` with no explanation.",
+   "expected": [
+    "app::entities::Invoice::number",
+    "app::entities::Order::orderNo",
+    "app::entities::Partner::name",
+    "app::entities::Partner::vatId"
+   ]
+  },
+  {
+   "id": "qq_refs_partner",
+   "prompt": "Find every model node that directly references `app::entities::Partner`. Return a sorted JSON array of objects with `fqn` and `eClass`. Return exactly `ANSWER <JSON>` with no explanation.",
+   "expected": [
+    {
+     "eClass": "OneWayRelationMember",
+     "fqn": "app::entities::Order::customer"
+    },
+    {
+     "eClass": "TransferObjectType",
+     "fqn": "app::svc::AdminPartner"
+    },
+    {
+     "eClass": "TransferObjectType",
+     "fqn": "app::svc::ArchiveInput"
+    },
+    {
+     "eClass": "TransferObjectType",
+     "fqn": "app::svc::ArchiveResult"
+    },
+    {
+     "eClass": "TransferObjectType",
+     "fqn": "app::svc::Partner"
+    }
+   ]
+  },
+  {
+   "id": "qq_invoice_counts",
+   "prompt": "Count nodes below `app::svc::Invoice`, grouped by eClass. Return one JSON object mapping eClass to count. Return exactly `ANSWER <JSON>` with no explanation.",
+   "expected": {
+    "DataColumn": 2,
+    "DataField": 2,
+    "Operation": 1,
+    "Table": 1,
+    "TableOperation": 1,
+    "TransferObjectType": 1,
+    "View": 1
+   }
+  },
+  {
+   "id": "qq_ambiguous_name",
+   "prompt": "Find every node whose simple name is `name`. Return a sorted JSON array with `fqn`, `eClass`, and `parent`. Return exactly `ANSWER <JSON>` with no explanation.",
+   "expected": [
+    {
+     "eClass": "DataMember",
+     "fqn": "app::entities::Partner::name",
+     "parent": "app::entities::Partner"
+    },
+    {
+     "eClass": "DataColumn",
+     "fqn": "app::svc::Partner::Partner_Table::name",
+     "parent": "app::svc::Partner::Partner_Table"
+    },
+    {
+     "eClass": "DataField",
+     "fqn": "app::svc::Partner::Partner_View_Edit::name",
+     "parent": "app::svc::Partner::Partner_View_Edit"
+    },
+    {
+     "eClass": "DataMember",
+     "fqn": "app::svc::Partner::name",
+     "parent": "app::svc::Partner"
+    }
+   ]
+  },
+  {
+   "id": "qq_access_permissions",
+   "prompt": "Find every Access and report only those whose update permission is not NONE. Return a sorted JSON array with `fqn`, `target`, and `update`. Return exactly `ANSWER <JSON>` with no explanation.",
+   "expected": [
+    {
+     "fqn": "app::actors::Admin::partners",
+     "target": "app::svc::AdminPartner",
+     "update": "ALL"
+    },
+    {
+     "fqn": "app::actors::GenericUser::invoices",
+     "target": "app::svc::Invoice",
+     "update": "OWNER"
+    },
+    {
+     "fqn": "app::actors::GenericUser::self",
+     "target": "app::svc::Partner",
+     "update": "SELF"
+    }
+   ]
+  },
+  {
+   "id": "qq_operation_io",
+   "prompt": "Find every Operation. Return a sorted JSON array with `fqn`, `input`, `output`, and `implementation`; use JSON null for unset fields. Return exactly `ANSWER <JSON>` with no explanation.",
+   "expected": [
+    {
+     "fqn": "app::entities::Invoice::markPaid",
+     "implementation": null,
+     "input": null,
+     "output": null
+    },
+    {
+     "fqn": "app::entities::Order::cancel",
+     "implementation": null,
+     "input": null,
+     "output": null
+    },
+    {
+     "fqn": "app::entities::Partner::toggleActive",
+     "implementation": null,
+     "input": null,
+     "output": null
+    },
+    {
+     "fqn": "app::svc::Invoice::markPaid",
+     "implementation": null,
+     "input": null,
+     "output": null
+    },
+    {
+     "fqn": "app::svc::Partner::archive",
+     "implementation": "custom",
+     "input": "app::svc::ArchiveInput",
+     "output": "app::svc::ArchiveResult"
+    }
+   ]
+  },
+  {
+   "id": "qq_status_references",
+   "prompt": "Find every node that directly references enumeration `app::types::Status`. Return a sorted JSON array with `fqn` and `eClass`. Return exactly `ANSWER <JSON>` with no explanation.",
+   "expected": [
+    {
+     "eClass": "DataMember",
+     "fqn": "app::entities::Order::status"
+    }
+   ]
+  },
+  {
+   "id": "qq_invoice_columns",
+   "prompt": "List the DataColumns below `app::svc::Invoice::Invoice_Table`. Return a sorted JSON array with `fqn`, `type`, `nullable`, and `label`; use JSON null for unset fields. Return exactly `ANSWER <JSON>` with no explanation.",
+   "expected": [
+    {
+     "fqn": "app::svc::Invoice::Invoice_Table::number",
+     "label": null,
+     "nullable": true,
+     "type": "app::types::String"
+    },
+    {
+     "fqn": "app::svc::Invoice::Invoice_Table::paid",
+     "label": null,
+     "nullable": false,
+     "type": "app::types::Boolean"
+    }
+   ]
+  }
+ ]
+}

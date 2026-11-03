@@ -50,13 +50,19 @@
         <!-- JUDO dependencies -->
         <judo-cli-api-version>1.0.0.20260311_102700_de7f8e2a_develop</judo-cli-api-version>
         <judo-tatami-version>1.1.0.20260511_090024_efcd03f5_develop</judo-tatami-version>
+        <!-- esm2ui + UI EVL; same meta-esm/meta-ui/tatami-core/epsilon pins as judo-tatami -->
+        <judo-tatami-client-version>1.1.0.20260511_084509_f2af5314_develop</judo-tatami-client-version>
 
         <!-- Model versions -->
-        <judo-meta-esm-version>1.2.0.20260511_080739_35082541_develop</judo-meta-esm-version>
+        <judo-meta-esm-version>1.2.0.20261103_123046_b78cc703_develop</judo-meta-esm-version>
         <judo-meta-psm-version>1.3.0.20260312_045505_a2b65e27_develop</judo-meta-psm-version>
         <judo-meta-asm-version>1.1.4.20260312_050057_b71fcea9_develop</judo-meta-asm-version>
         <judo-meta-rdbms-version>1.0.2.20260312_050056_974b151c_develop</judo-meta-rdbms-version>
         <judo-meta-ui-version>1.1.0.20260316_094025_bc053f8c_develop</judo-meta-ui-version>
+
+        <!-- Sirius/GMF model bundles, as in the judo-epp-common p2 site used by the ESM designer -->
+        <sirius-version>7.4.10.202505160804</sirius-version>
+        <gmf-notation-version>1.10.0.202211151334</gmf-notation-version>
 
         <!-- Build plugins -->
         <surefire-version>3.5.1</surefire-version>
@@ -123,6 +129,11 @@
                 <artifactId>judo-tatami-workflow</artifactId>
                 <version>${judo-tatami-version}</version>
             </dependency>
+            <dependency>
+                <groupId>hu.blackbelt.judo.tatami</groupId>
+                <artifactId>judo-tatami-client-workflow</artifactId>
+                <version>${judo-tatami-client-version}</version>
+            </dependency>
 
             <!-- JUDO Models -->
             <dependency>
@@ -164,6 +175,12 @@
         <dependency>
             <groupId>hu.blackbelt.judo.tatami</groupId>
             <artifactId>judo-tatami-workflow</artifactId>
+        </dependency>
+
+        <!-- Tatami client: esm2ui + UI validation on the in-memory ESM model -->
+        <dependency>
+            <groupId>hu.blackbelt.judo.tatami</groupId>
+            <artifactId>judo-tatami-client-workflow</artifactId>
         </dependency>
 
         <!-- Picocli for CLI framework -->
@@ -215,6 +232,55 @@
         <dependency>
             <groupId>org.eclipse.emf</groupId>
             <artifactId>org.eclipse.emf.ecore.xmi</artifactId>
+        </dependency>
+
+        <!-- EMF Transaction + Compare, required by EsmEditingSession / EsmModelCompare (p2 bundles) -->
+        <dependency>
+            <groupId>p2.osgi.bundle</groupId>
+            <artifactId>org.eclipse.emf.transaction</artifactId>
+            <version>1.10.0.202409160716</version>
+        </dependency>
+        <dependency>
+            <groupId>p2.osgi.bundle</groupId>
+            <artifactId>org.eclipse.emf.compare</artifactId>
+            <version>3.5.3.202406060900</version>
+        </dependency>
+        <dependency>
+            <groupId>p2.osgi.bundle</groupId>
+            <artifactId>org.eclipse.emf.validation</artifactId>
+            <version>1.9.0.202408231629</version>
+        </dependency>
+        <dependency>
+            <groupId>p2.osgi.bundle</groupId>
+            <artifactId>org.eclipse.emf.edit</artifactId>
+            <version>2.22.0.v20240604-0832</version>
+        </dependency>
+
+        <!-- Sirius/GMF model-only bundles (judo-epp-common p2 site), required by EsmRepresentationMerge (merge with aird) -->
+        <dependency>
+            <groupId>p2.osgi.bundle</groupId>
+            <artifactId>org.eclipse.sirius.model</artifactId>
+            <version>${sirius-version}</version>
+        </dependency>
+        <dependency>
+            <groupId>p2.osgi.bundle</groupId>
+            <artifactId>org.eclipse.sirius.diagram.model</artifactId>
+            <version>${sirius-version}</version>
+        </dependency>
+        <dependency>
+            <groupId>p2.osgi.bundle</groupId>
+            <artifactId>org.eclipse.sirius.tree.model</artifactId>
+            <version>${sirius-version}</version>
+        </dependency>
+        <dependency>
+            <groupId>p2.osgi.bundle</groupId>
+            <artifactId>org.eclipse.sirius.table.model</artifactId>
+            <version>${sirius-version}</version>
+        </dependency>
+        <dependency>
+            <groupId>p2.osgi.bundle</groupId>
+            <artifactId>org.eclipse.gmf.runtime.notation</artifactId>
+            <version>${gmf-notation-version}</version>
         </dependency>
 
         <!-- GraphQL Java -->
@@ -346,8 +412,16 @@
                             <transformers>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
                                     <mainClass>hu.blackbelt.judo.cli.JudoModelClient</mainClass>
+                                    <manifestEntries>
+                                        <Implementation-Version>${project.version}</Implementation-Version>
+                                    </manifestEntries>
                                 </transformer>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer" />
+                                <!-- Every EMF bundle ships a root plugin.properties; merge them so EMF
+                                     (ecore, edit, transaction, validation) finds its message keys. -->
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
+                                    <resource>plugin.properties</resource>
+                                </transformer>
                             </transformers>
                             <filters>
                                 <filter>
@@ -372,6 +446,33 @@
     <profiles>
         <profile>
             <id>release-judong</id>
+            <build>
+                <plugins>
+                    <!-- esm-authoring-api-migration 8.3: never release against a local judo-meta-esm snapshot -->
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-enforcer-plugin</artifactId>
+                        <version>3.5.0</version>
+                        <executions>
+                            <execution>
+                                <id>no-esm-snapshot</id>
+                                <goals>
+                                    <goal>enforce</goal>
+                                </goals>
+                                <configuration>
+                                    <rules>
+                                        <requireProperty>
+                                            <property>judo-meta-esm-version</property>
+                                            <regex>^(?!.*-SNAPSHOT$).+$</regex>
+                                            <regexMessage>judo-meta-esm-version is a -SNAPSHOT; pin a CI-published judo-meta-esm version before release</regexMessage>
+                                        </requireProperty>
+                                    </rules>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
             <distributionManagement>
                 <snapshotRepository>
                     <id>judong-nexus-distribution</id>
@@ -388,6 +489,29 @@
             <id>release-central</id>
             <build>
                 <plugins>
+                    <!-- esm-authoring-api-migration 8.3: never release against a local judo-meta-esm snapshot -->
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-enforcer-plugin</artifactId>
+                        <version>3.5.0</version>
+                        <executions>
+                            <execution>
+                                <id>no-esm-snapshot</id>
+                                <goals>
+                                    <goal>enforce</goal>
+                                </goals>
+                                <configuration>
+                                    <rules>
+                                        <requireProperty>
+                                            <property>judo-meta-esm-version</property>
+                                            <regex>^(?!.*-SNAPSHOT$).+$</regex>
+                                            <regexMessage>judo-meta-esm-version is a -SNAPSHOT; pin a CI-published judo-meta-esm version before release</regexMessage>
+                                        </requireProperty>
+                                    </rules>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
                     <plugin>
                         <groupId>org.sonatype.plugins</groupId>
                         <artifactId>nexus-staging-maven-plugin</artifactId>

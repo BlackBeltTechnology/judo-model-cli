@@ -1,0 +1,10 @@
+# util — shared helpers
+
+| File | Purpose |
+|------|---------|
+| `DerivedAttributes.java` | Reflective getter-override detection: `findGetterOverride(EClass, EAttribute)` (cached), `readEffective(EObject, EAttribute)`. `isNameFallback(EClass, EAttribute)`: `name` + `EsmUtils.isNameFallback` (DataField, ReferenceField, OperationForm keep a manual name). See change: esm-authoring-api-migration (2.1). |
+| `EmfScalars.java` | `kind(EClassifier)` → STRING/INT/BOOLEAN/FLOAT/ENUM by instance class (boxed `EIntegerObject` etc. map too). Used for GraphQL edit input types (R20). See: rackinspect run. |
+| `EsmClassDiagram.java` | ESM → Mermaid classDiagram straight from EMF. `collect(scope,kinds)`, `neighbourhood(root,center,depth,kinds)`, `split(elements, AGGREGATE|PACKAGE|NONE, ...)`, `draw(title, only, kinds, members)`, `kindOf`, `card`. Spec mermaid-output "ESM class mapping". See change: add-mermaid-model-diagrams. |
+| `MermaidFormatter.java` | JSON (query/graphql) → classDiagram. `errors(json)` (callers print `error`, exit 2), `toMermaid(json)`. Abstract → stereotype, stub upgrade, relation-item cardinality (target end), `relationKind` arrows, two-way once, ESM generalizations. See change: add-mermaid-model-diagrams. |
+| `RequestLogging.java` | Per-request daemon logging. `open(writer, level)` tags thread (MDC `judoRequest`), TurboFilter applies request level (CLI loggers `hu.blackbelt.judo.cli` at level, libraries floor INFO), appender writes `LOG:[LEVEL] msg` per line; client prints `LOG:` lines to stderr. Untagged worker lines go to every open request at that request's level; daemon threads (persistence, watchers) never. `applyProcessLevel`, `levelFor`, `verbose/quiet/conflict(args)`. Never mutates root level per request. |
+| `RequestOptions.java` | Per-request `-q`/`--mermaid` (ThreadLocal, from the request args anywhere). `open(args)` in `JudoModelServer.executeCommand`; `quiet()`/`mermaid()` return empty outside a request. `JudoModelServer.isQuiet/isMermaid` read it first: the shared picocli fields race across concurrent requests. `noCheck()` = `--no-check` (skip post-edit validation, R3). |
