@@ -105,6 +105,67 @@ public class PersistenceThread implements Runnable {
      * @param originalPath the original model file path
      * @return the dirty file path
      */
+    /** Sidecar holding the intent (step comments) of the overlay's edits, one per line. */
+    public static Path computeIntentPath(Path originalPath) {
+        Path dirty = computeDirtyFilePath(originalPath);
+        return dirty.resolveSibling(dirty.getFileName() + ".intent");
+    }
+
+    /** Intent lines recorded with an overlay, empty when none. */
+    public static java.util.List<String> readIntent(Path originalPath) {
+        try {
+            Path p = computeIntentPath(originalPath);
+            return Files.exists(p) ? Files.readAllLines(p).stream().filter(l -> !l.isBlank()).toList()
+                : java.util.List.of();
+        } catch (IOException e) {
+            return java.util.List.of();
+        }
+    }
+
+    private volatile java.util.function.Supplier<java.util.List<String>> intent = java.util.List::of;
+
+    /** Source of the intent lines written next to the overlay (the session's step comments). */
+    public void setIntentSupplier(java.util.function.Supplier<java.util.List<String>> intent) {
+        this.intent = intent;
+    }
+
+    /** Sidecar holding the SHA-256 of the model file the overlay was based on (field report 0001). */
+    public static Path computeBaseHashPath(Path originalPath) {
+        Path dirty = computeDirtyFilePath(originalPath);
+        return dirty.resolveSibling(dirty.getFileName() + ".base");
+    }
+
+    /** SHA-256 hex of a file, or {@code null} when it cannot be read. */
+    public static String sha256(Path file) {
+        try {
+            byte[] d = java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file));
+            return java.util.HexFormat.of().formatHex(d);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * Checks that the overlay belongs to the current model file. Overlays without a base
+     * record (written by older CLI versions) are accepted.
+     *
+     * @return {@code null} when consistent, otherwise the reason
+     */
+    public static String checkOverlayBase(Path originalPath) {
+        Path base = computeBaseHashPath(originalPath);
+        if (!Files.exists(computeDirtyFilePath(originalPath)) || !Files.exists(base)) {
+            return null;
+        }
+        try {
+            String recorded = Files.readString(base).trim();
+            String current = sha256(originalPath);
+            return recorded.equals(current) ? null
+                : originalPath.getFileName() + " changed on disk since the unsaved edits were made";
+        } catch (IOException e) {
+            return "cannot read " + base.getFileName() + ": " + e.getMessage();
+        }
+    }
+
     public static Path computeDirtyFilePath(Path originalPath) {
         Path parent = originalPath.getParent();
         String fileName = originalPath.getFileName().toString();
@@ -218,6 +279,8 @@ public class PersistenceThread implements Runnable {
      */
     public boolean deleteDirtyFile() {
         try {
+            Files.deleteIfExists(computeBaseHashPath(originalModelPath));
+            Files.deleteIfExists(computeIntentPath(originalModelPath));
             boolean deleted = Files.deleteIfExists(dirtyFilePath);
             if (deleted) {
                 LOG.info("Deleted dirty file: {}", dirtyFilePath);
@@ -295,6 +358,11 @@ public class PersistenceThread implements Runnable {
     private void persistDirtyState() {
         modelLock.lock();
         try {
+            // Re-check under the lock: a save/discard that held the lock may have just cleaned
+            // the session; writing now would resurrect the overlay of already-saved edits.
+            if (!isDirty.get()) {
+                return;
+            }
             LOG.debug("Persisting dirty state to: {}", dirtyFilePath);
 
             // Get the primary resource from the resource set
@@ -319,6 +387,15 @@ public class PersistenceThread implements Runnable {
                         "UTF-8"
                     )
                 );
+            }
+            Files.write(computeIntentPath(originalModelPath), intent.get());
+            // Record the base once per overlay: the hash of the model file the edits started from.
+            Path base = computeBaseHashPath(originalModelPath);
+            if (!Files.exists(base)) {
+                String hash = sha256(originalModelPath);
+                if (hash != null) {
+                    Files.writeString(base, hash + "\n");
+                }
             }
 
             isDirty.set(false);

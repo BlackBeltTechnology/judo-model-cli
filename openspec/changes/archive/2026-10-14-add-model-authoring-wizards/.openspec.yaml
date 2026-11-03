@@ -1,0 +1,7 @@
+schema: spec-driven
+created: 2026-06-16
+status: draft-evolving
+note: >
+  Living design spec. This change is intentionally kept open and evolved as new
+  wizard-shaped authoring features are invented. Do NOT archive until the wizard
+  catalog in design.md is declared frozen. No branch / no commit yet.
