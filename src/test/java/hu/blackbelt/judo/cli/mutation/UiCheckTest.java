@@ -21,4 +21,26 @@ class UiCheckTest {
                 "the masking message is never reported: " + findings);
         }
     }
+
+    /**
+     * Field report item 13: esm2ui runs the build's Esm2UiWork, so judo.transformation.mode picks the engine.
+     * ETL needs the optional judo-tatami-esm2ui-etl engine, exactly as in the build; the CLI does not ship it.
+     */
+    @Test
+    void transformationModePropertySelectsTheEngineLikeTheBuild() throws Exception {
+        String key = hu.blackbelt.judo.tatami.core.TransformationMode.SYSTEM_PROPERTY;
+        String previous = System.getProperty(key);
+        try (MutationFixture f = new MutationFixture()) {
+            MutationLayerTest.create(f, "EntityType", MutationLayerTest.in("container", "M::entities", "name", "User"));
+            System.setProperty(key, "ETL");
+            List<UiCheck.Finding> etl = UiCheck.run(f.esm.getResource());
+            assertTrue(etl.stream().anyMatch(x -> x.stage().equals("esm2ui") && x.message().contains("judo-tatami-esm2ui-etl")),
+                "ETL mode asks for the ETL engine: " + etl);
+            System.setProperty(key, "ZETA");
+            List<UiCheck.Finding> zeta = UiCheck.run(f.esm.getResource());
+            assertTrue(zeta.stream().noneMatch(x -> x.stage().equals("esm2ui")), "ZETA esm2ui runs: " + zeta);
+        } finally {
+            if (previous == null) System.clearProperty(key); else System.setProperty(key, previous);
+        }
+    }
 }

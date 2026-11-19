@@ -25,6 +25,15 @@ kept. `moveUp` / `moveDown` were removed; use `--index`, `--before` or `--after`
 | `--before <fqn>` / `--after <fqn>` | Place next to a sibling |
 | `--dry-run` / `--json` | As for every edit command |
 
+The result names the moved element with its index before and after the move:
+
+```
+moved demo::entities::Order.total index 3 -> 0
+```
+
+A move to the current position prints `unchanged <fqn> (index <n>)`. With `--json`, the
+GraphQL result carries `index` and `fromIndex`.
+
 ## Examples
 
 ```bash

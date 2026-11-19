@@ -12,7 +12,7 @@ judo-cli -m <model-path> discard [OPTIONS]
 
 ## Description
 
-The `discard` command reverts all in-memory ESM changes and reloads from the original file. This clears the dirty state.
+The `discard` command reverts all in-memory ESM changes and reloads from the original file. This clears the dirty state. It is also how to recover from a script that failed part way: see [Recover a failed script](../user-guide/model-mutations.md#recover-a-failed-script).
 
 With the `--derived` flag, it reloads only derived models (PSM, ASM, RDBMS, UI) while **preserving the ESM state**. This is essential for the dirty ESM + transform workflow.
 
