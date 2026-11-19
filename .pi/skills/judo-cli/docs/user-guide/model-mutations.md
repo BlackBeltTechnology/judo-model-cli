@@ -54,7 +54,9 @@ judo-cli -m model.model update demo::services::CustomerView::CustomerView_View_E
 | xmi:id | `id:_0pY0oAq9Ee6tvPbknJiimg` |
 | Unique short name | `Customer`, `Customer.email` |
 
-An ambiguous short name is rejected and every match is listed.
+An ambiguous short name is rejected and every match is listed. So is an FQN that matches
+several elements (an older model with duplicate names): write commands refuse it and list
+each element's `id:`, which selects exactly one.
 
 ## 3. Creating
 
@@ -134,6 +136,20 @@ judo-cli -m model.model discard --force   # drop unsaved edits
 `save` prints the EMF Compare summary of what it writes. Committing is up to you. If the
 write fails the session stays dirty; rerun `save`. If the model file
 changed on disk under your unsaved edits, commands are refused until you `discard --force`.
+
+### Recover a failed script
+
+Each command is its own step, so when a command in a script fails, the commands before it
+stay applied. Save before running a script; if it fails, return to the saved file, fix the
+script and run it again:
+
+```bash
+judo-cli -m model.model save
+./my-script.sh || judo-cli -m model.model discard --force
+```
+
+Rerunning a script without `discard` stops at its first `create`, because duplicate names
+are refused.
 
 ## 9. Validation
 

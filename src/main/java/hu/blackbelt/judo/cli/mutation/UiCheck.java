@@ -10,7 +10,8 @@ import hu.blackbelt.epsilon.runtime.execution.exceptions.EvlScriptExecutionExcep
 import hu.blackbelt.judo.meta.esm.runtime.EsmModel;
 import hu.blackbelt.judo.meta.ui.runtime.UiModel;
 import hu.blackbelt.judo.meta.ui.runtime.UiUtils;
-import hu.blackbelt.judo.tatami.esm2ui.Esm2Ui;
+import hu.blackbelt.judo.tatami.core.workflow.work.TransformationContext;
+import hu.blackbelt.judo.tatami.esm2ui.Esm2UiWork;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -59,7 +60,11 @@ public final class UiCheck {
         }
     }
 
-    /** esm2ui on a snapshot of the given ESM state; the live model is never touched. */
+    /**
+     * esm2ui on a snapshot of the given ESM state; the live model is never touched. Runs the
+     * build's own {@code Esm2UiWork}, so the engine (ZETA or ETL) is chosen exactly as in the
+     * build: {@code judo.transformation.mode}, ZETA when unset (field report item 13).
+     */
     public static UiModel transform(Resource esmState, String name) throws Exception {
         Resource copy = ModelSnapshots.copy(esmState);
         EsmModel esm = EsmModel.buildEsmModel()
@@ -67,16 +72,14 @@ public final class UiCheck {
             .uri(copy.getURI())
             .build();
         UiModel ui = UiModel.buildUiModel().name(name).uri(URI.createURI("urn:" + name + "-ui.model")).build();
-        Esm2Ui.executeEsm2UiTransformation(Esm2Ui.Esm2UiParameter.esm2UiParameter()
-            .esmModel(esm)
-            .uiModel(ui)
-            .applicationType("default")
-            .applicationColumns(12)
+        TransformationContext context = new TransformationContext(name);
+        context.put(esm);
+        context.put(ui);
+        context.put(Esm2UiWork.Esm2UiWorkParameter.esm2UiWorkParameter()
             .createTrace(false)
-            .parallel(true) // tatami Esm2UiWork default; esm2ui is the expensive step
-            .useCache(true)
             .log(LOG)
             .build());
+        new Esm2UiWork(context).execute();
         return ui;
     }
 

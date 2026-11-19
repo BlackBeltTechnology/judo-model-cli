@@ -21,6 +21,12 @@ disk. Without `--model` it runs three steps:
 | UI | esm2ui on the in-memory model, then UI EVL | ~5 min | `--skip esm2ui` |
 | transform | ESM → PSM → ASM → RDBMS dry-run (nothing saved) | ~3 min | `--skip transform` |
 
+esm2ui runs tatami's `Esm2UiWork`, the same step as the Maven build, so it uses the same
+engine: the `judo.transformation.mode` system property (`ZETA` or `ETL`), or Zeta when it is
+not set. To validate with ETL, start the daemon with `-Djudo.transformation.mode=ETL` and put
+`judo-tatami-esm2ui-etl` on the classpath, as the build would need. `--strict` is deprecated:
+it prints a warning, and validation errors always give a non-zero exit.
+
 UI findings name the constraint and element (`error ui <constraint> <element>: <message>`);
 a failing transform names the stage (`error transform esm2psm: <message>`). Edit commands
 never run the expensive steps — they run only the quick ESM EVL and print its findings as

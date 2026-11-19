@@ -97,6 +97,14 @@ created EntityType demo::entities::Customer (+2 contained)
 
 ## Errors
 
+A name that is already used in the container (ignoring case) is refused, and nothing is
+written. The same applies to a rename (`update --set name=`) and to `relocate`:
+
+```
+error name 'code' is already used in demo::entities::Customer
+fix choose another name
+```
+
 A wrong value is rejected before anything is written, with the valid set:
 
 ```

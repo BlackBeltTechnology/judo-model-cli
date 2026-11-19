@@ -79,6 +79,10 @@ public class ValidateCommand implements Callable<Integer> {
     @Override
     public Integer call() {
         PrintWriter out = spec.commandLine().getOut();
+        if (strict) {
+            spec.commandLine().getErr().println(
+                "warn --strict is deprecated: validation errors always give a non-zero exit");
+        }
         JudoModelServer server = JudoModelServer.getInstance();
         if (server == null) {
             out.println("error server not initialized");

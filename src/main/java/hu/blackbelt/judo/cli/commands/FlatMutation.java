@@ -126,6 +126,15 @@ final class FlatMutation {
         }
         JsonNode changes = root.path("changes");
         String prefix = dryRun ? "dry-run " : "";
+        if (payload.hasNonNull("fromIndex")) {
+            // move: the moved element itself, not the siblings EMF Compare sees shift (field report item 7)
+            int from = payload.path("fromIndex").asInt();
+            int to = payload.path("index").asInt();
+            out.println(prefix + (from == to ? "unchanged " + fqn + " (index " + to + ")"
+                : "moved " + fqn + " index " + from + " -> " + to));
+            printValidation(err, root);
+            return EXIT_OK;
+        }
         int printed = 0;
         for (String kind : List.of("created", "changed", "removed")) {
             for (JsonNode c : changes.path(kind)) {
@@ -140,12 +149,16 @@ final class FlatMutation {
         if (printed == 0) {
             out.println(prefix + "unchanged " + fqn);
         }
+        printValidation(err, root);
+        return EXIT_OK;
+    }
+
+    private static void printValidation(PrintWriter err, JsonNode root) {
         for (JsonNode finding : root.path("validation")) {
             for (String line : finding.asText().split("\n")) {
                 if (!line.isBlank()) err.println("warn " + line.trim());
             }
         }
-        return EXIT_OK;
     }
 
     /**
@@ -259,7 +272,7 @@ final class FlatMutation {
         if (ref.startsWith("id:") && esm.getResource() != null) {
             found = esm.getResource().getEObject(ref.substring(3));
         } else {
-            found = esm.resolve(ref).orElse(null);
+            found = esm.resolveExact(ref).orElse(null);
             if (found == null && !ref.contains("::") && ref.contains(".")) {
                 int dot = ref.indexOf('.');
                 String ownerType = resolveType(ref.substring(0, dot));
