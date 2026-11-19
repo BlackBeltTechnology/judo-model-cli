@@ -286,6 +286,13 @@ public class EsmMutations {
                     )
                     .build()
             )
+            .field(
+                newFieldDefinition()
+                    .name("fromIndex")
+                    .type(GraphQLInt)
+                    .description("move only: 0-based position of the element before the move; null for other mutations.")
+                    .build()
+            )
             .build();
 
         // Delete result type
@@ -1230,6 +1237,7 @@ public class EsmMutations {
             if (missing != null) {
                 throw new MutationInputException(missing);
             }
+            requireUniqueName(newElement);
 
             // Run validation
             runValidation();
@@ -1341,6 +1349,9 @@ public class EsmMutations {
 
             // Update attributes
             int updatedCount = setAttributes(element, input);
+            if (input.containsKey("name")) {
+                requireUniqueName(element);
+            }
 
             if (updatedCount == 0) {
                 // Still return element data even when no attributes were updated
@@ -1486,6 +1497,8 @@ public class EsmMutations {
                 "message",
                 "Deleted successfully"
             );
+        } catch (MutationInputException e) {
+            return createDeleteErrorResult(e.getMessage());
         } catch (Exception e) {
             LOG.error("Delete mutation failed", e);
             return createDeleteErrorResult("Delete failed: " + e.getMessage());
@@ -1534,7 +1547,9 @@ public class EsmMutations {
             }
             EsmFqnResolverImpl.invalidateCurrentCache();
             String newFqn = esmSchema.getFqn(element).orElse(fqn);
-            return moveResult(element, newFqn, list.indexOf(element));
+            Map<String, Object> result = moveResult(element, newFqn, list.indexOf(element));
+            result.put("fromIndex", currentIndex);
+            return result;
         } catch (EsmMutationException | MutationInputException ex) {
             LOG.debug("move rejected: {}", ex.getMessage());
             return createErrorResult(ex.getMessage());
@@ -1577,6 +1592,7 @@ public class EsmMutations {
             }
             String fromFqn = esmSchema.getFqn(element).orElse(fqn);
             mutator.relocate(element, newParent, feature, index);
+            requireUniqueName(element);
             runValidation();
             EsmFqnResolverImpl.invalidateCurrentCache();
             String toFqn = esmSchema.getFqn(element).orElse(fqn);
@@ -1948,6 +1964,20 @@ public class EsmMutations {
         return missing.isEmpty() ? null
             : "error required field(s) missing on " + element.eClass().getName() + ": "
                 + String.join(", ", missing) + "\nfix --set " + missing.get(0) + "=<value>";
+    }
+
+    /**
+     * Refuses a name already used in the element's container, as judo-meta-esm's
+     * {@code EsmUtils.isUniqueName} decides (field report item 4). Called inside the step, so
+     * the exception rolls the whole step back.
+     */
+    private void requireUniqueName(EObject element) {
+        if (element instanceof hu.blackbelt.judo.meta.esm.namespace.NamedElement named && named.getName() != null
+                && !hu.blackbelt.judo.meta.esm.runtime.EsmUtils.isUniqueName(named)) {
+            throw new MutationInputException("error name '" + named.getName() + "' is already used in "
+                + esmSchema.getFqn(element.eContainer()).orElse(element.eContainer().eClass().getName())
+                + "\nfix choose another name");
+        }
     }
 
     /**
@@ -2343,7 +2373,12 @@ public class EsmMutations {
             return Optional.ofNullable(esmSchema.getResource())
                 .map(r -> r.getEObject(value.substring(3)));
         }
-        Optional<EObject> byFqn = esmSchema.resolve(value);
+        Optional<EObject> byFqn;
+        try {
+            byFqn = esmSchema.resolveExact(value);
+        } catch (IllegalArgumentException ambiguous) {
+            throw new MutationInputException("error " + ambiguous.getMessage());
+        }
         if (byFqn.isPresent()) return byFqn;
         if (type == null) return Optional.empty();
         if (!value.contains("::") && value.contains(".")) {

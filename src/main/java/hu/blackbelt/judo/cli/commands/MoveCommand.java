@@ -79,7 +79,7 @@ public class MoveCommand implements Callable<Integer> {
         variables.put("fqn", fqn);
         variables.put("in", input);
         String document = "mutation($fqn: String!, $in: MoveInput!) { move(fqn: $fqn, input: $in) "
-            + "{ success fqn type message index } }";
+            + "{ success fqn type message index fromIndex } }";
         return FlatMutation.run(spec.commandLine().getOut(), spec.commandLine().getErr(),
             document, variables, "move", dryRun, json, brief);
     }

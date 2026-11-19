@@ -375,13 +375,45 @@ public class GenericModelSchema {
             EObject o = resource == null ? null : resource.getEObject(ref.substring(3));
             return o == null ? List.of() : List.of(o);
         }
-        Optional<EObject> exact = resolve(ref);
-        if (exact.isPresent()) return List.of(exact.get());
+        List<EObject> exact = sameFqn(ref);
+        if (!exact.isEmpty()) return exact;
         if (ref.contains("::") || ref.contains(".")) return List.of();
         return streamInstances(org.eclipse.emf.ecore.EcorePackage.Literals.EOBJECT)
             .filter(o -> o.eClass().getEStructuralFeature("name") != null
                 && ref.equals(o.eGet(o.eClass().getEStructuralFeature("name"))))
             .collect(Collectors.toList());
+    }
+
+    /**
+     * Every element whose FQN is exactly {@code fqn}: the resolved element and the siblings in
+     * its container that the FQN resolver gives the same FQN (duplicate names). Empty when the
+     * FQN does not resolve.
+     */
+    public List<EObject> sameFqn(String fqn) {
+        Optional<EObject> exact = resolve(fqn);
+        if (exact.isEmpty()) return List.of();
+        EObject found = exact.get();
+        Optional<String> canonical = getFqn(found);
+        if (found.eContainer() == null || canonical.isEmpty()) return List.of(found);
+        return found.eContainer().eContents().stream()
+            .filter(o -> o == found || canonical.equals(getFqn(o)))
+            .collect(Collectors.toList());
+    }
+
+    /**
+     * Resolves an exact FQN to the one element a write acts on (field report item 5). Throws
+     * {@link IllegalArgumentException} listing each candidate's {@code id:} when several elements
+     * share the FQN.
+     */
+    public Optional<EObject> resolveExact(String fqn) {
+        List<EObject> all = sameFqn(fqn);
+        if (all.size() > 1) {
+            throw new IllegalArgumentException("'" + fqn + "' is ambiguous: " + all.size() + " elements"
+                + all.stream().map(o -> "\nvalid id:" + o.eResource().getURIFragment(o) + " (" + o.eClass().getName() + ")")
+                    .collect(Collectors.joining())
+                + "\nfix use one of the id: values instead of the FQN");
+        }
+        return all.stream().findFirst();
     }
 
     /**
