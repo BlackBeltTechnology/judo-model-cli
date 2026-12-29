@@ -67,7 +67,7 @@
 
         <!-- Build plugins -->
         <surefire-version>3.5.1</surefire-version>
-        <jacoco-version>0.8.12</jacoco-version>
+        <jacoco-version>0.8.16</jacoco-version>
     </properties>
 
     <dependencyManagement>
@@ -365,6 +365,7 @@
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.13.0</version>
                 <configuration>
+                    <proc>full</proc>
                     <source>${maven.compiler.source}</source>
                     <target>${maven.compiler.target}</target>
                 </configuration>
