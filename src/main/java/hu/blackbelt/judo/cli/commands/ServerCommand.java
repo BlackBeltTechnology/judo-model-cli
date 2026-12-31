@@ -81,6 +81,15 @@ public class ServerCommand implements Callable<Integer> {
             Map<String, String> modelStatus = registry != null
                 ? registry.getLoadingStatus()
                 : Map.of();
+            // A model that is not loaded: say whether it can be loaded
+            Map<String, String> modelProblems = new java.util.LinkedHashMap<>();
+            for (Map.Entry<String, String> entry : modelStatus.entrySet()) {
+                String kind = "pending".equals(entry.getValue()) ? server.derivedModelProblemKind(entry.getKey()) : null;
+                if (kind != null) {
+                    entry.setValue(kind);
+                    modelProblems.put(entry.getKey(), server.derivedModelProblem(entry.getKey()));
+                }
+            }
 
             // Get overall model loading state
             boolean modelsLoading = server.isModelsLoading();
@@ -112,6 +121,9 @@ public class ServerCommand implements Callable<Integer> {
                     modelsNode.put(entry.getKey(), entry.getValue());
                 }
                 json.set("models", modelsNode);
+                if (!modelProblems.isEmpty()) {
+                    json.set("modelProblems", objectMapper.valueToTree(modelProblems));
+                }
                 try {
                     out.println(objectMapper.writeValueAsString(json));
                 } catch (Exception e) {
@@ -143,9 +155,12 @@ public class ServerCommand implements Callable<Integer> {
                         case "loaded" -> "✓";
                         case "loading" -> "⟳";
                         case "pending" -> "○";
+                        case "missing", "failed" -> "✗";
                         default -> "?";
                     };
-                    out.println("  " + statusIcon + " " + entry.getKey().toUpperCase() + " (" + entry.getValue() + ")");
+                    String problem = modelProblems.get(entry.getKey());
+                    out.println("  " + statusIcon + " " + entry.getKey().toUpperCase() + " (" + entry.getValue() + ")"
+                        + (problem != null ? ": " + problem : ""));
                 }
             }
 
