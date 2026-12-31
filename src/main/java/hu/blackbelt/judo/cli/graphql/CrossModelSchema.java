@@ -933,9 +933,9 @@ public class CrossModelSchema {
                 .type(GraphQLInt)
                 .argument(
                     GraphQLArgument.newArgument()
-                        .name("_type")
+                        .name("type")
                         .type(GraphQLString)
-                        .description("Filter by element type name")
+                        .description("Count only elements of this type, subtypes included (as totalCount of its list)")
                         .build()
                 )
                 .build()
@@ -948,14 +948,20 @@ public class CrossModelSchema {
                     modelType
                 );
                 String typeNameFilter = env.getArgument("type");
+                List<EClass> types = allEClasses.stream()
+                    .filter(type -> type.getName().equals(typeNameFilter))
+                    .toList();
+                if (typeNameFilter != null && types.isEmpty()) {
+                    throw new IllegalArgumentException(
+                        "Unknown type '" + typeNameFilter + "' in the " + modelType + " model"
+                    );
+                }
                 return (int) schema
-                    .getFqnCollection()
-                    .map(fqn -> schema.resolve(fqn).orElse(null))
-                    .filter(Objects::nonNull)
+                    .streamInstances(EcorePackage.Literals.EOBJECT)
                     .filter(
                         obj ->
                             typeNameFilter == null ||
-                            obj.eClass().getName().equals(typeNameFilter)
+                            types.stream().anyMatch(type -> type.isInstance(obj))
                     )
                     .count();
             }
