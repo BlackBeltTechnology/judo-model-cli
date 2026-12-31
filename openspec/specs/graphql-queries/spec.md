@@ -281,3 +281,18 @@ Multi-valued EReference fields SHALL support combining `where`, `limit`, and `of
 - **WHEN** user executes `{ psm { entitytypes(where: {name: {contains: "User"}}, limit: 5) { items { fqn attributes(where: {required: {eq: true}}, limit: 3) { items { name } totalCount } } } } }`
 - **THEN** filtering and pagination apply correctly at both the parent and nested levels independently
 
+### Requirement: Element count
+
+`<model> { count }` SHALL give the number of all elements in the model, independent of earlier queries.
+`count(type: "X")` SHALL give the same number as `totalCount` of the list of type X, subtypes included.
+An unknown type name SHALL give an error.
+
+#### Scenario: Count on a fresh server
+
+- **WHEN** `{ esm { count(type: "EntityType") } }` is the first query of a server
+- **THEN** the result equals `{ esm { entitytypes { totalCount } } }`
+
+#### Scenario: Unknown type
+
+- **WHEN** user executes `{ esm { count(type: "EntityTyp") } }`
+- **THEN** the response has an error that names the unknown type
