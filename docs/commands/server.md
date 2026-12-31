@@ -68,7 +68,16 @@ The status command shows the loading state of each model:
 | ✓ | `loaded` | Model is fully loaded and available for queries |
 | ⟳ | `loading` | Model is currently being loaded in background |
 | ○ | `pending` | Model has a loader but loading hasn't started |
+| ✗ | `missing` | There is no file for the model |
+| ✗ | `failed` | The file of the model could not be read |
 | ? | `registered` | Model schema is registered (no loader) |
+
+For `missing` and `failed` the reason follows the status; `--json` has it in `modelProblems`:
+```
+  ✗ PSM (missing): no *-psm.model in /home/user/project/application/model/target/cli-generated; run `transform`, ...
+```
+
+No restart is needed: the server looks for a missing model on every access, and reads a broken file again when it has changed.
 
 During startup, models load in parallel:
 ```
