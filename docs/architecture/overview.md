@@ -212,13 +212,15 @@ Subsequent queries for same model:
 
 ### Model Loading States
 
-Models can be in one of four states:
+Models can be in one of these states:
 
 | State | Description |
 |-------|-------------|
 | `loaded` | Model is fully loaded and available for queries |
 | `loading` | Model is currently being loaded in a background thread |
 | `pending` | Model has a loader registered but loading hasn't started |
+| `missing` | There is no file for the model |
+| `failed` | The file of the model could not be read; it is read again when it has changed |
 | `registered` | Model schema is registered (no loader, e.g., ESM) |
 
 Check loading status with `server status`:

@@ -82,7 +82,7 @@ public class ModelSchemaRegistry {
     /**
      * Tracks which models are currently being loaded (to prevent duplicate loading).
      */
-    private final Map<String, Object> loadingInProgress =
+    private final Map<String, Object> loadLocks =
         new ConcurrentHashMap<>();
 
     /**
@@ -186,7 +186,7 @@ public class ModelSchemaRegistry {
     }
 
     /**
-     * Checks if a model has been loaded.
+     * Checks if a model has been loaded, that is, its schema was bound to a model.
      *
      * @param modelType the model type identifier
      * @return true if the model has been loaded
@@ -227,7 +227,6 @@ public class ModelSchemaRegistry {
                     () -> {
                         try {
                             loader.run();
-                            loadedModels.add(modelType);
                         } catch (Exception e) {
                             LOG.warn(
                                 "Failed to load model {}: {}",
@@ -283,7 +282,7 @@ public class ModelSchemaRegistry {
      * <ul>
      *   <li>"loaded" - Model is fully loaded and available</li>
      *   <li>"loading" - Model is currently being loaded in background</li>
-     *   <li>"pending" - Model has a loader but loading hasn't started</li>
+     *   <li>"pending" - Model has a loader but is not loaded: not needed yet, or the loader found no usable file</li>
      *   <li>"registered" - Model schema is registered (no loader)</li>
      * </ul>
      *
@@ -304,7 +303,7 @@ public class ModelSchemaRegistry {
             } else if (loadingFutures.containsKey(normalized)) {
                 CompletableFuture<Void> future = loadingFutures.get(normalized);
                 if (future.isDone()) {
-                    status.put(modelType, "loaded");
+                    status.put(modelType, "pending"); // the loader bound nothing
                 } else {
                     status.put(modelType, "loading");
                 }
@@ -431,8 +430,8 @@ public class ModelSchemaRegistry {
             return;
         }
 
-        // Use loadingInProgress map as a lock to prevent duplicate loading
-        Object lock = loadingInProgress.computeIfAbsent(modelType, k ->
+        // One lock per model: concurrent queries do not load it twice
+        Object lock = loadLocks.computeIfAbsent(modelType, k ->
             new Object()
         );
         synchronized (lock) {
@@ -443,17 +442,16 @@ public class ModelSchemaRegistry {
 
             LOG.debug("Loading {} model...", modelType);
             try {
+                // bind() marks the model as loaded. A loader that found no usable file binds
+                // nothing: the model stays unloaded, and the next access tries again.
                 loader.run();
-                loadedModels.add(modelType);
-                LOG.debug("{} model loaded", modelType);
+                LOG.debug("{} model loaded: {}", modelType, loadedModels.contains(modelType));
             } catch (Exception e) {
                 LOG.warn(
                     "Failed to load {} model: {}",
                     modelType,
                     e.getMessage()
                 );
-            } finally {
-                loadingInProgress.remove(modelType);
             }
         }
     }
