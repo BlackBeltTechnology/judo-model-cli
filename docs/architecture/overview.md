@@ -263,8 +263,7 @@ type Query {
 }
 
 type EsmQuery {
-  count(type: String!): Int
-  list(type: String!, limit: Int, offset: Int, filter: String): [EsmElement]
+  count(type: String): Int
   entitytypes(limit: Int, offset: Int): EntityTypeConnection
   # ... more type-specific fields
 }
