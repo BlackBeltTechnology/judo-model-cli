@@ -1,0 +1,10 @@
+[
+  {
+    "path": "src/test/resources/models/DebateTest",
+    "reason": "Test data: input or expected output that tests read or compare"
+  },
+  {
+    "path": "src/test/resources/models/OperationParametersTest",
+    "reason": "Test data: input or expected output that tests read or compare"
+  }
+]
