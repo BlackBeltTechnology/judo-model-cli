@@ -854,9 +854,20 @@ public class JudoModelServer implements Callable<Integer> {
         }
     }
 
+    /** A derived model file that could not be loaded. It is read again only after it has changed. */
+    private record DerivedLoadFailure(File file, long modified, long size, String message) {
+        static DerivedLoadFailure of(File file, long modified, long size, Exception e) {
+            return new DerivedLoadFailure(file, modified, size, "failed to load " + file + ": " + e.getMessage());
+        }
+
+        boolean isFor(File other) {
+            return file.equals(other) && modified == other.lastModified() && size == other.length();
+        }
+    }
+
     /** Where each derived model was looked for, and why it is missing (for trace/query errors). */
     private final java.util.Map<String, java.util.List<Path>> derivedSearchDirs = new java.util.concurrent.ConcurrentHashMap<>();
-    private final java.util.Map<String, String> derivedLoadErrors = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Map<String, DerivedLoadFailure> derivedLoadFailures = new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.Map<String, String> derivedSuffixes = new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
@@ -887,7 +898,7 @@ public class JudoModelServer implements Callable<Integer> {
         uiDirs.add(projectRoot.resolve("application/frontend-react/model"));
         uiDirs.addAll(dirs);
 
-        derivedLoadErrors.clear();
+        derivedLoadFailures.clear();
         registerDerivedLoader("psm", "-psm.model", dirs);
         registerDerivedLoader("asm", "-asm.model", dirs);
         registerDerivedLoader("rdbms", "-rdbms_" + dbProvider + ".model", dirs);
@@ -899,16 +910,53 @@ public class JudoModelServer implements Callable<Integer> {
         derivedSuffixes.put(type, suffix);
         modelSchemaRegistry.setModelLoader(type, () -> {
             LOG.info("Loading {} model...", type.toUpperCase(java.util.Locale.ROOT));
-            for (Path dir : dirs) {
-                File[] files = Files.isDirectory(dir) ? dir.toFile().listFiles((d, name) -> name.endsWith(suffix)) : null;
-                if (files != null && files.length > 0) {
-                    loadDerivedModelFromFile(files[0], type);
-                    modelSchemaRegistry.registerFilePath(type, files[0].toPath());
-                    return;
-                }
+            File file = findDerivedFile(type);
+            if (file == null) {
+                LOG.debug("No *{} in {}", suffix, dirs);
+                return;
             }
-            LOG.debug("No *{} in {}", suffix, dirs);
+            if (currentLoadFailure(type, file) != null) {
+                LOG.debug("{} could not be loaded and has not changed since", file);
+                return;
+            }
+            loadDerivedModelFromFile(file, type);
+            modelSchemaRegistry.registerFilePath(type, file.toPath());
         });
+    }
+
+    /** The file a derived model is read from: the first match in the search directories, or null. */
+    private File findDerivedFile(String type) {
+        String suffix = derivedSuffixes.get(type);
+        for (Path dir : derivedSearchDirs.getOrDefault(type, java.util.List.of())) {
+            File[] files = Files.isDirectory(dir) ? dir.toFile().listFiles((d, name) -> name.endsWith(suffix)) : null;
+            if (files != null && files.length > 0) {
+                return files[0];
+            }
+        }
+        return null;
+    }
+
+    /** The failure of the last load, if it was this file and the file has not changed since. */
+    private DerivedLoadFailure currentLoadFailure(String type, File file) {
+        DerivedLoadFailure failure = derivedLoadFailures.get(type);
+        return failure != null && file != null && failure.isFor(file) ? failure : null;
+    }
+
+    /**
+     * Why a derived model that is not loaded cannot be loaded.
+     *
+     * @return {@code missing} (no file), {@code failed} (the file could not be read), or null if there is no
+     *         known problem: the model is loaded when it is first needed
+     */
+    public String derivedModelProblemKind(String type) {
+        if (!derivedSearchDirs.containsKey(type)) {
+            return null;
+        }
+        File file = findDerivedFile(type);
+        if (file == null) {
+            return "missing";
+        }
+        return currentLoadFailure(type, file) != null ? "failed" : null;
     }
 
     /**
@@ -916,9 +964,9 @@ public class JudoModelServer implements Callable<Integer> {
      * Model names are lower case (psm, asm, rdbms, ui).
      */
     public String derivedModelProblem(String type) {
-        String error = derivedLoadErrors.get(type);
-        if (error != null) {
-            return error;
+        DerivedLoadFailure failure = currentLoadFailure(type, findDerivedFile(type));
+        if (failure != null) {
+            return failure.message();
         }
         java.util.List<Path> dirs = derivedSearchDirs.get(type);
         if (dirs == null) {
@@ -931,6 +979,9 @@ public class JudoModelServer implements Callable<Integer> {
 
     private void loadDerivedModelFromFile(File file, String type) {
         LOG.debug("Loading {} model from file: {}", type, file.getAbsolutePath());
+        // taken before reading: a file that is still being written counts as changed on the next access
+        long modified = file.lastModified();
+        long size = file.length();
         try {
             switch (type) {
                 case "psm" -> {
@@ -976,6 +1027,7 @@ public class JudoModelServer implements Callable<Integer> {
                     modelSchemaRegistry.bind("ui", model.getResourceSet());
                 }
             }
+            derivedLoadFailures.remove(type);
         } catch (Exception e) {
             LOG.warn(
                 "Failed to load {} model from {}: {}",
@@ -983,7 +1035,7 @@ public class JudoModelServer implements Callable<Integer> {
                 file,
                 e.getMessage()
             );
-            derivedLoadErrors.put(type, "failed to load " + file + ": " + e.getMessage());
+            derivedLoadFailures.put(type, DerivedLoadFailure.of(file, modified, size, e));
         }
     }
 

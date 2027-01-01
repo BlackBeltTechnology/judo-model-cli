@@ -86,6 +86,7 @@ public final class CommandUtils {
         if (value == null) {
             return "";
         }
-        return value.replace("\\", "\\\\").replace("\"", "\\\"");
+        return value.replace("\\", "\\\\").replace("\"", "\\\"")
+            .replace("\n", "\\n").replace("\r", "\\r"); // a quoted GraphQL string cannot span lines
     }
 }

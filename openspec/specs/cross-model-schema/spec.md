@@ -45,3 +45,22 @@ the per-EClass connection types.
 - **THEN** the record's `name` field equals the value of
   `dataFilter.getName()` (e.g. `"codeFilter"`), not the stored attribute
 
+### Requirement: A derived model counts as loaded only when it is bound
+
+`ModelSchemaRegistry` SHALL treat a derived model (PSM, ASM, RDBMS, UI) as loaded only after its schema was
+bound to a model. A missing model SHALL be looked for again on the next access. A file that could not be read
+SHALL be read again only after it has changed. `server status` SHALL show `missing` or `failed` with the reason
+for a model that cannot be loaded.
+
+#### Scenario: Missing model appears later
+
+- **GIVEN** a PSM query was answered while there was no PSM file
+- **WHEN** `transform` writes the PSM file and the query is run again
+- **THEN** the PSM model is loaded without a restart or `discard`
+
+#### Scenario: Broken model file
+
+- **GIVEN** the PSM file cannot be read
+- **WHEN** PSM is queried and `server status` is run
+- **THEN** the status of PSM is `failed` with the error, and `_models` has `loaded: false`
+- **AND** the file is not read again until it changes

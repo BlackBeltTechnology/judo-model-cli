@@ -2,7 +2,7 @@
 
 | File | Purpose |
 |------|---------|
-| `CommandUtils.java` | Access to the running daemon: `getServer()` throws `IllegalStateException` without one, `getSchemaRegistry()` returns an empty registry instead. `parseAttributeValue` (Boolean → Integer → Double → String); `escapeGraphQL` escapes only `\` and `"`. |
+| `CommandUtils.java` | Access to the running daemon: `getServer()` throws `IllegalStateException` without one, `getSchemaRegistry()` returns an empty registry instead. `parseAttributeValue` (Boolean → Integer → Double → String); `escapeGraphQL` escapes backslash, quote and line breaks for a quoted GraphQL string. See change: JNG-6545. |
 | `DerivedAttributes.java` | Reflective getter-override detection: `findGetterOverride(EClass, EAttribute)` (cached), `readEffective(EObject, EAttribute)`. `isNameFallback(EClass, EAttribute)`: `name` + `EsmUtils.isNameFallback` (DataField, ReferenceField, OperationForm keep a manual name). See change: esm-authoring-api-migration (2.1). |
 | `EmfScalars.java` | `kind(EClassifier)` → STRING/INT/BOOLEAN/FLOAT/ENUM by instance class (boxed `EIntegerObject` etc. map too). Used for GraphQL edit input types (R20). See: rackinspect run. |
 | `EsmClassDiagram.java` | ESM → Mermaid classDiagram straight from EMF. `collect(scope,kinds)`, `neighbourhood(root,center,depth,kinds)`, `split(elements, AGGREGATE|PACKAGE|NONE, ...)`, `draw(title, only, kinds, members)`, `kindOf`, `card`. Spec mermaid-output "ESM class mapping". See change: add-mermaid-model-diagrams. |

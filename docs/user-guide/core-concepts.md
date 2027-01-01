@@ -157,6 +157,8 @@ Models:
 | ✓ | `loaded` | Model is fully loaded and available |
 | ⟳ | `loading` | Model is loading in background |
 | ○ | `pending` | Loading hasn't started yet |
+| ✗ | `missing` | There is no file for the model |
+| ✗ | `failed` | The file could not be read |
 | ? | `registered` | Schema registered (no loader) |
 
 ### Database Dialect
