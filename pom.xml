@@ -38,7 +38,7 @@
 
         <!-- CLI framework -->
         <picocli-version>4.7.6</picocli-version>
-        <graphql-java-version>22.3</graphql-java-version>
+        <graphql-java-version>25.0</graphql-java-version>
 
         <!-- Logging -->
         <slf4j-version>2.0.16</slf4j-version>
