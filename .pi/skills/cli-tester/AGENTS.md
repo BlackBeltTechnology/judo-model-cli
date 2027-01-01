@@ -6,7 +6,7 @@ Latest report: `results/latest.md` (only report kept, overwritten each run; neve
 | File | Purpose |
 |------|---------|
 | `SKILL.md` | Skill entry. Three modes: A Reconstruction (→ `model-reconstruction` skill), B Functional specs (categories, demo-model rule, results lifecycle, `cli-test-runner` orchestration, measured-count validation), C Usability benchmark (`list_roles` → ask roles/goals/reps → one copy per run → all `cli-usability-runner` spawns in one block with `model: "@<role>"` → score + analyze → report → `publish-results.sh … usability-latest`). See change: cli-tester-subagents, reconstruction-test, reconstruction-as-skill. |
-| `results/.gitkeep` | Keeps `results/` tracked. |
+| `results/.gitkeep` | Keeps `results/` tracked. Its text states the naming of stored test results, `YYYY-MM-DD-results.md`, and points to `../SKILL.md` for the result format. |
 | `results/latest.md` | Latest full test report (summary table + group reports). Overwritten by `publish-results.sh` each run. Anonymized (`demo`). |
 | `results/runs/` | Scratch per-run group reports `runs/<date>/<group>.md` + merged `TEST-RESULTS.md`. Gitignored. |
 | `findings/<id>-<slug>.md` | CLI findings from reconstruction runs (0019+, continuing the user-report numbering): status, what happens, repro, fix direction. 0021/0025/0026/0031 ignored (reference history); 0019/0027/0029/0030 closed; 0024/0032/0034 closed; 0033 open (flaky transaction). See change: reconstruction-test, reconstruction-as-skill. |
